@@ -812,7 +812,7 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 
 | key | kind | layer | status | meaning |
 |---|---|---|---|---|
-| `release` | fact | core |  | M.ovh.release: per release. The CPU time one release takes beside its callback: whatever wakes the executor at the release instant (on Linux the hrtimer or timerfd expiry and the wake-up; on an RTOS board the one-shot wake-timer compare interrupt that signals the executor), plus the executor's round that finds the job. Charged once per release of each task, on its CPU, at the level stated by `level` (play_launch: `own`, the executor's). A CPU cost, so it applies to every executor; `overrides.<node>.sleep_setup` is a different term, the delay of an executor that sleeps for a length. The periodic tick interrupt is `tick_handler`, charged per tick, not this. |
+| `release` | fact | core |  | M.ovh.release: per release. The CPU time one release takes beside its callback: whatever wakes the executor at the release instant (on Linux the hrtimer or timerfd expiry and the wake-up; on an RTOS board the one-shot wake-timer compare interrupt that signals the executor), plus the executor's round that finds the job. Charged once per release of each task, on its CPU, as part of that task's demand. A CPU cost, so it applies to every executor; `overrides.<node>.sleep_setup` is a different term, the delay of an executor that sleeps for a length. The periodic tick interrupt is `tick_handler`, charged per tick, not this. |
 | `scheduling` | fact | core |  | M.ovh.scheduling: per scheduling decision. |
 | `context_switch` | fact | core |  | M.ovh.context_switch: per switch. |
 | `tick_handler` | fact | core |  | M.ovh.tick_handler: per tick. |
