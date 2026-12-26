@@ -150,7 +150,7 @@ them. Each is one duration with its own provenance (section 4).
 
 | id | key | charged |
 |---|---|---|
-| M.ovh.release | `overheads.release` | per release |
+| M.ovh.release | `overheads.release` | per release: the CPU time a release takes beside its callback, i.e. waking the executor at the release instant (Linux: the hrtimer or timerfd expiry and the wake; an RTOS board: the one-shot wake-timer compare interrupt that signals the executor) and the executor's round that finds the job. Not the tick (`tick_handler`), and not `sleep_setup`, which is a delay, not a cost |
 | M.ovh.scheduling | `overheads.scheduling` | per scheduling decision |
 | M.ovh.context_switch | `overheads.context_switch` | per switch |
 | M.ovh.tick_handler | `overheads.tick_handler` | per tick |

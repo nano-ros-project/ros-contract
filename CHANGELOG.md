@@ -8,6 +8,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.72 (unreleased)
 
+- **What `overheads.release` covers, stated** (rlm #155). The CPU time one
+  timer release takes beside its callback (a timed wake: the hrtimer or
+  timerfd expiry on Linux, the one-shot wake-timer interrupt on an RTOS
+  board, and the executor's round that finds the job) is
+  `measured.<target>.overheads.release`, charged once per release at the
+  `level` it states (`own` for an executor's thread). No new key: play_launch
+  states its measured timer-wake cost there, and nano-ros's board wake timer
+  uses the same term. Distinct from `tick_handler` (per tick) and from
+  `sleep_setup` (a delay, not a cost). Docs only.
+
 - **Partial models, schema 8** (rlm #154, play_launch #386, for rosup's
   `check --launch`). `meta.partial` and `meta.unresolved_packages` (each a
   package with every reference: its `SourceOrigin`, the scope, and whether
