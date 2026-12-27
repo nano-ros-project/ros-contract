@@ -96,7 +96,9 @@ pub enum ModelError {
     /// A model that says it is partial with a version below 8: no writer
     /// of this crate produces it, and an older reader would take it for a
     /// complete model.
-    #[error("SystemModel is `partial` but has schema version {found}; a partial model is version 8")]
+    #[error(
+        "SystemModel is `partial` but has schema version {found}; a partial model is version 8"
+    )]
     PartialBelowV8 { found: u32 },
     /// [`SystemModel::ensure_complete`]: the model is partial, so it must not
     /// be built or spawned.
@@ -2798,6 +2800,14 @@ pub struct PathContract {
     /// carry `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<ChainRoute>,
+    /// Node-internal modes (contract `in_mode:`, since v0.3.59; carried in
+    /// the model since v0.3.72, issue 145). On a node path, a FACT: the path
+    /// runs only while each named mode has the value. On an event chain,
+    /// the modes its bounds are judged at, and since v0.3.72 the modes it
+    /// is ranked in: the scheduling derivation routes it only through paths
+    /// that run there. Empty: every mode, the reading of an older model.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub in_mode: BTreeMap<String, String>,
     /// What a missed deadline means for this path (phase 67): how many are
     /// tolerated, and what to do about one.
     ///
@@ -3175,12 +3185,21 @@ mod tests {
         m.meta.version = SCHEMA_VERSION;
         let complete = m.to_yaml_string().unwrap();
         assert!(complete.contains("version: 7"), "{complete}");
-        assert!(SystemModel::from_yaml_str(&complete).unwrap().ensure_complete().is_ok());
+        assert!(
+            SystemModel::from_yaml_str(&complete)
+                .unwrap()
+                .ensure_complete()
+                .is_ok()
+        );
         m.meta.partial = true;
         m.meta.unresolved_packages = vec![UnresolvedPackage {
             package: "lidar_driver".into(),
             referenced_by: vec![PackageReference {
-                origin: SourceOrigin { file: "bringup.launch.xml".into(), line: Some(12), key: None },
+                origin: SourceOrigin {
+                    file: "bringup.launch.xml".into(),
+                    line: Some(12),
+                    key: None,
+                },
                 scope: Some("bringup.launch.xml".into()),
                 skipped: Skipped::Include,
             }],
@@ -3204,7 +3223,10 @@ mod tests {
     fn path_exec_ms_round_trips_and_is_optional() {
         let src = "meta:\n  version: 7\nstructure: {}\nexecution:\n  path_exec_ms:\n    /safety/brake_controller/brake: 3.256\n    /safety/brake_controller/emergency_stop: 0.137\n";
         let m = SystemModel::from_yaml_str(src).unwrap();
-        assert_eq!(m.execution.path_exec_ms["/safety/brake_controller/emergency_stop"], 0.137);
+        assert_eq!(
+            m.execution.path_exec_ms["/safety/brake_controller/emergency_stop"],
+            0.137
+        );
         assert!(!m.execution.is_empty());
         let back = SystemModel::from_yaml_str(&m.to_yaml_string().unwrap()).unwrap();
         assert_eq!(back.execution.path_exec_ms, m.execution.path_exec_ms);
@@ -3736,7 +3758,10 @@ mod tests {
         let back: Meta = serde_yaml_ng::from_str(&y).unwrap();
         assert_eq!(back, meta);
         let unset = &back.middleware_env["FASTDDS_BUILTIN_TRANSPORTS"];
-        assert_eq!((unset.value.as_deref(), unset.source), (None, EnvSource::Shell));
+        assert_eq!(
+            (unset.value.as_deref(), unset.source),
+            (None, EnvSource::Shell)
+        );
     }
 
     #[test]

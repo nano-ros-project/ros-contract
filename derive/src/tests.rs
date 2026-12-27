@@ -244,6 +244,19 @@ impl Model {
         self
     }
 
+    /// `in_mode:` on a node path (`node/path`) or an event chain
+    /// (`scope/name`).
+    fn in_mode(mut self, key: &str, modes: &[(&str, &str)]) -> Self {
+        let c = &mut self.0.contracts;
+        let pc = c
+            .node_paths
+            .get_mut(key)
+            .or(c.event_chains.get_mut(key))
+            .expect("the path or chain exists");
+        pc.in_mode = modes.iter().map(|(m, v)| (s(m), s(v))).collect();
+        self
+    }
+
     fn done(self) -> SystemModel {
         self.0
     }
@@ -2410,4 +2423,106 @@ fn a_selector_read_carries_no_route() {
     assert!(true_route.contains("on_timer"), "{true_route}");
     assert!(true_route.contains("forward_emergency"), "{true_route}");
     assert!(!true_route.contains("forward_auto"), "{true_route}");
+}
+
+/// Issue 145: a chain judged in some node-internal modes is ranked only
+/// through the paths that run there. A command gate forwards `/auto` in
+/// AUTO and `/ext2` in EXTERNAL (the shape of play_launch's
+/// `contract_chain_modes`).
+fn two_mode_gate() -> SystemModel {
+    Model::new(&[("/s", None)])
+        .node("/s/planner", "/s", None)
+        .node("/s/ext", "/s", None)
+        .node("/s/gate2", "/s", Some("high"))
+        .node("/s/act", "/s", None)
+        .timer("/s/planner", "plan", 10.0, &["auto"], Some(5.0))
+        .timer("/s/ext", "send", 10.0, &["ext2"], Some(5.0))
+        .input("/s/gate2", "fwd_auto", &["auto"], &["cmd"], Some(2.0))
+        .input("/s/gate2", "fwd_external", &["ext2"], &["cmd"], Some(2.0))
+        .input("/s/act", "apply", &["cmd"], &["done"], Some(1.0))
+        .in_mode("/s/gate2/fwd_auto", &[("gate_mode", "AUTO")])
+        .in_mode("/s/gate2/fwd_external", &[("gate_mode", "EXTERNAL")])
+        .topic("/s/auto", &["/s/planner/auto"], &["/s/gate2/auto"])
+        .topic("/s/ext2", &["/s/ext/ext2"], &["/s/gate2/ext2"])
+        .topic("/s/cmd", &["/s/gate2/cmd"], &["/s/act/cmd"])
+        .topic("/s/done", &["/s/act/done"], &[])
+        .scope_path("/s", "auto", &["/s/auto"], &["/s/done"], Some(100.0))
+        .scope_path("/s", "ext2_auto", &["/s/ext2"], &["/s/done"], Some(100.0))
+        .scope_path("/s", "ext2_any", &["/s/ext2"], &["/s/done"], Some(100.0))
+        .in_mode("/s/auto", &[("gate_mode", "AUTO")])
+        .in_mode("/s/ext2_auto", &[("gate_mode", "AUTO")])
+        .done()
+}
+
+#[test]
+fn a_chain_is_ranked_only_through_the_paths_of_its_modes() {
+    let (input, report) = mapper_input_from_model(&two_mode_gate(), &DeriveFacts::default());
+    // The AUTO chain whose input only the EXTERNAL path takes has no route
+    // in AUTO: it ranks nothing, and no out-of-mode path gains from it.
+    let skipped: Vec<_> = report
+        .chains_skipped
+        .iter()
+        .map(|c| (c.scope_path.as_str(), c.reason))
+        .collect();
+    assert_eq!(skipped, [("/s/ext2_auto", ChainSkip::NoRoute)]);
+    let chain = |name: &str| {
+        input
+            .chains
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no chain {name}: {:?}", input.chains))
+    };
+    assert!(input.chains.iter().all(|c| c.name != "ext2_auto"));
+    // The AUTO chain through the AUTO path ranks only AUTO paths.
+    let members = |name: &str| -> Vec<(String, String)> {
+        chain(name)
+            .elements
+            .iter()
+            .flat_map(|e| match e {
+                ChainElement::Boundary { node, path, .. } => vec![(node.clone(), path.clone())],
+                ChainElement::Segment {
+                    nodes_in_topo_order,
+                } => nodes_in_topo_order
+                    .iter()
+                    .map(|n| (n.node.clone(), n.path.clone()))
+                    .collect(),
+            })
+            .collect()
+    };
+    assert_eq!(
+        members("auto"),
+        [
+            (s("/s/planner"), s("plan")),
+            (s("/s/gate2"), s("fwd_auto")),
+            (s("/s/act"), s("apply"))
+        ]
+    );
+    // A chain with no `in_mode` derives as before: every mode's paths.
+    assert_eq!(
+        members("ext2_any"),
+        [
+            (s("/s/ext"), s("send")),
+            (s("/s/gate2"), s("fwd_external")),
+            (s("/s/act"), s("apply"))
+        ]
+    );
+}
+
+/// Without any `in_mode` on its chains, the gate derives exactly as the
+/// same model does with the paths' modes removed: the filter acts only for
+/// a chain that names a mode.
+#[test]
+fn a_chain_without_modes_derives_as_before() {
+    let mut plain = two_mode_gate();
+    for pc in plain.contracts.event_chains.values_mut() {
+        pc.in_mode.clear();
+    }
+    let mut no_modes = plain.clone();
+    for pc in no_modes.contracts.node_paths.values_mut() {
+        pc.in_mode.clear();
+    }
+    assert_eq!(
+        mapper_input_from_model(&plain, &DeriveFacts::default()),
+        mapper_input_from_model(&no_modes, &DeriveFacts::default())
+    );
 }

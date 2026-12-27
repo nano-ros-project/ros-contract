@@ -780,7 +780,8 @@ reading would not consider.
 
 Every chain verdict reads the selected route: `chain-latency` its total,
 `chain-sampling-feasibility` and `jitter-feasibility` its sampling cost,
-and the scheduling derivation (`derive::resolve_chains`) ranks its paths,
+and the scheduling derivation (`derive::resolve_chains`) ranks its paths
+(those that run in the chain's `in_mode` only, since v0.3.72),
 so on an earliest chain only the first route's members are shaped for its
 deadline. The other routes still exist: a consumer that judges an earliest
 chain reports its latest route beside it, the route and its total, as
