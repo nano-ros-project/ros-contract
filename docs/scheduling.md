@@ -775,7 +775,7 @@ bare number there was microseconds).
   the port's address plan (nano-ros RFC-0079 section 6) places the task, and
   decides what a platform without a transport band does with it.
 - **`TaskPlatformSpec`** per target sub-table (`posix`, `freertos`,
-  `zephyr`, `threadx`, `nuttx`): `priority` (a level, `i64` to admit
+  `zephyr`, `threadx`, `nuttx`, `chibios` since v0.3.73): `priority` (a level, `i64` to admit
   Zephyr negative coop priorities, or `default`; below), `stack_bytes`,
   `core` (one CPU) or `cpus` (several, an affinity mask; not both),
   `sched_class`, `nice` (`-20..=19`, `SCHED_OTHER`/`SCHED_BATCH` only),

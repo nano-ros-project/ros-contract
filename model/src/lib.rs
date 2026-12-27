@@ -3136,7 +3136,7 @@ pub struct Deploy {
 /// Task definitions reuse the sched crate's schema (RT config v2, phase 41):
 /// a portable head (`class`, `deadline_us`, `period_us`, `budget_us`,
 /// `deadline_policy`, `spin_period_us`) plus fixed per-platform placement
-/// sub-tables (`posix`/`freertos`/`zephyr`/`threadx`/`nuttx` — `priority`,
+/// sub-tables (`posix`/`freertos`/`zephyr`/`threadx`/`nuttx`/`chibios` — `priority`,
 /// `stack_bytes`, `core`, `sched_class`, `preempt_threshold`, per-platform
 /// `deadline_us` override). One schema for the authoring form
 /// (`system.toml`), the model, and the `SchedMapper` pipeline.

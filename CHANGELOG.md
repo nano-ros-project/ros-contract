@@ -6,6 +6,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.73 (unreleased)
+
+- **A task's `chibios` sub-table.** `[tasks.<name>]` (and the model's
+  `execution.tasks`) gains a `chibios` placement table beside `posix`,
+  `freertos`, `zephyr`, `threadx` and `nuttx`, with the same fields
+  (`priority`, `stack_bytes`, `core`, ...), and `TaskDef::platform("chibios")`
+  returns it. Before, a ChibiOS image could not state a task priority: the
+  key was refused as unknown. A new public field on `TaskDef`.
+
 ## v0.3.72 - 2026-12-27
 
 GRAMMAR_VERSION moves to 0.3.72 and the workspace version to 0.44.0. The

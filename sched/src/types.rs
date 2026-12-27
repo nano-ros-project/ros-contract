@@ -48,6 +48,9 @@ pub struct TaskDef {
     pub threadx: Option<TaskPlatformSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nuttx: Option<TaskPlatformSpec>,
+    /// ChibiOS/RT (since v0.3.73).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chibios: Option<TaskPlatformSpec>,
 }
 
 /// A reserved band a task may be placed above (`[tasks.<name>] above`).
@@ -83,6 +86,7 @@ impl TaskDef {
             "zephyr" => self.zephyr.as_ref(),
             "threadx" => self.threadx.as_ref(),
             "nuttx" => self.nuttx.as_ref(),
+            "chibios" => self.chibios.as_ref(),
             _ => None,
         }
     }
@@ -284,4 +288,26 @@ pub struct AssignRule {
     pub nodes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A ChibiOS image states its task priority in a `chibios` sub-table,
+    /// as every other RTOS does (since v0.3.73); before, the field was
+    /// unknown and refused.
+    #[test]
+    fn a_chibios_task_states_its_priority() {
+        let t: TaskDef = toml::from_str(
+            "class = \"real_time\"\n[chibios]\npriority = 120\nstack_bytes = 4096\n",
+        )
+        .unwrap();
+        let c = t.platform("chibios").expect("chibios sub-table");
+        assert_eq!(c.priority.level(), Some(120));
+        assert_eq!(c.stack_bytes, Some(4096));
+        assert!(t.platform("nuttx").is_none());
+        let back: TaskDef = toml::from_str(&toml::to_string(&t).unwrap()).unwrap();
+        assert_eq!(back, t);
+    }
 }
