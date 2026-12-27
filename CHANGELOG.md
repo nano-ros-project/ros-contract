@@ -15,6 +15,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   returns it. Before, a ChibiOS image could not state a task priority: the
   key was refused as unknown. A new public field on `TaskDef`.
 
+- **The `external:` merge rule, stated for services and actions.** The
+  reference stated it for topics only. Two contracts may mark different
+  sides of one service or action (`external: client` on the server's,
+  `external: server` on the client's); in an image that loads both the
+  marks merge to `both` and the image's own endpoints answer each side.
+  Only a different `type:` is an error. No behaviour changes: this is
+  the rule the merged checks already applied.
+
 ## v0.3.72 - 2026-12-27
 
 GRAMMAR_VERSION moves to 0.3.72 and the workspace version to 0.44.0. The

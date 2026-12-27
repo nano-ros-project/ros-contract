@@ -2064,6 +2064,16 @@ topics:
   becomes a no-op automatically.
 - The `type:` of every scope's entry for the same FQN must agree
   (`consistency`); mismatches are reported as errors.
+- Services and actions follow the same rule, with `server`/`client` in
+  place of `pub`/`sub`. Two contracts may mark different sides of one
+  service: a server node's contract that says `external: client` and a
+  client node's contract that says `external: server` (for images that
+  run the client without that server) merge to `both` in an image that
+  loads both, and the image's own server and client then answer each
+  side. Different marks are not a disagreement; only a different `type:`
+  is. The merged side belongs to the image's launch tree, never to one
+  contract, so the same two contracts give a different merge in an image
+  that loads only one of them.
 
 **When to put it where:**
 
