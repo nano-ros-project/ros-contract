@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.72 (unreleased)
+## v0.3.72 - 2026-12-27
+
+GRAMMAR_VERSION moves to 0.3.72 and the workspace version to 0.44.0. The
+API break is additive: new public fields on `PathContract`, `Execution`,
+`Meta`, `EndpointProps`, `SrvEndpointProps`, `NodeRealization` and
+`InterruptSource`, and new `ModelError` variants, so a struct literal or an
+exhaustive match outside these crates needs the new names. A complete model is still written as
+schema 7, and only a partial model is written as 8.
 
 - **A chain is ranked in its modes only** (rlm #145, play_launch #255).
   `derive` routed an event chain with `in_mode` through every mode's paths,
