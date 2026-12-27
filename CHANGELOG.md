@@ -8,6 +8,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.72 (unreleased)
 
+- **Guarantees ledger, P1c (weakly-hard misses).** nano-ros now counts each
+  weakly-hard callback's last K jobs on the target, judged on a lower-bound
+  response, report only: the monitor column names it (still partial) with
+  its two monitor keys, and the runtime column notes that an exceeded window
+  starts no reaction.
+
 - **What `overheads.release` covers, stated** (rlm #155). The CPU time one
   timer release takes beside its callback (a timed wake: the hrtimer or
   timerfd expiry on Linux, the one-shot wake-timer interrupt on an RTOS

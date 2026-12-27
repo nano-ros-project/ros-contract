@@ -161,12 +161,15 @@ evidence = [
 ]
 [property.runtime]
 status = "planned"
+note = "Decided for nano-ros: an exceeded window is reported only; neither the miss-window nor the consecutive-miss rule starts a reaction, so nothing contains it."
 [property.monitor]
 status = "partial"
-note = "play_launch judges miss windows over event chains on Linux, not over a path's jobs, and only chains whose output carries the input's stamp (others report latency-unverified); counting starts at the chain's first matched output. nano-ros has no miss-window monitor yet."
+note = "nano-ros counts each weakly-hard callback's last K jobs on the target (generated Rust, C and C++ entries), judging each job on the response the deadline monitor measures, which is a lower bound: a report is a real excess, and silence proves nothing. play_launch judges miss windows over event chains on Linux, not over a path's jobs, and only chains whose output carries the input's stamp (others report latency-unverified); counting starts at the chain's first matched output."
 evidence = [
   { repo = "play_launch", kind = "monitor-key", ref = "miss-window-runtime" },
   { repo = "play_launch", kind = "monitor-key", ref = "miss-consecutive-runtime" },
+  { repo = "nano-ros", kind = "monitor-key", ref = "miss-window-runtime" },
+  { repo = "nano-ros", kind = "monitor-key", ref = "miss-consecutive-runtime" },
 ]
 
 [[property]]
