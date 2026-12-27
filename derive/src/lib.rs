@@ -326,9 +326,26 @@ fn chains_from_view(
     facts: &DeriveFacts,
     report: &mut DeriveReport,
 ) -> Vec<ResolvedChain> {
-    let graph = graph::build_global_graph(view);
+    let all_modes = graph::build_global_graph(view);
+    // A chain judged in some node-internal modes is ranked through the paths
+    // that run there only (issue 145): the out-of-mode paths never serve it,
+    // and with them it would take priorities and a budget share from other
+    // chains.
+    let mode_views: Vec<Option<ModelView>> = view
+        .event_chains
+        .iter()
+        .map(|sp| (!sp.in_mode.is_empty()).then(|| view.in_modes(&sp.in_mode)))
+        .collect();
     let mut out = Vec::new();
-    for sp in &view.event_chains {
+    for (sp, mode_view) in view.event_chains.iter().zip(&mode_views) {
+        let in_modes;
+        let (view, graph) = match mode_view {
+            None => (view, &all_modes),
+            Some(v) => {
+                in_modes = graph::build_global_graph(v);
+                (v, &in_modes)
+            }
+        };
         let mut skip = |reason, cycles| {
             report.chains_skipped.push(SkippedChain {
                 scope_path: sp.key.clone(),
@@ -349,7 +366,7 @@ fn chains_from_view(
             continue;
         }
         let subtree = graph::subtree_scopes(view, &sp.scope);
-        let sg = graph::subgraph_for_scope_path(&graph, subtree, &sp.inputs, &sp.outputs);
+        let sg = graph::subgraph_for_scope_path(graph, subtree, &sp.inputs, &sp.outputs);
         // `route:` (since v0.3.54): an earliest chain is derived on the
         // route that delivers first, so only that route's paths are ranked
         // for it.

@@ -53,6 +53,8 @@ pub(crate) struct PathFacts {
     /// The path states `sync:`: it waits for a matched set of its inputs,
     /// so it takes its slowest input even on an earliest route.
     pub sync: bool,
+    /// The node-internal modes the path runs in (`in_mode`); empty: every.
+    pub in_mode: BTreeMap<String, String>,
 }
 
 impl PathFacts {
@@ -271,6 +273,9 @@ pub(crate) struct EventChainView {
     pub max_latency_ms: Option<f64>,
     /// The route the bound is judged on (contract `route:`, since v0.3.54).
     pub route: ChainRoute,
+    /// The node-internal modes the chain is judged and ranked in (`in_mode`,
+    /// issue 145); empty: every mode.
+    pub in_mode: BTreeMap<String, String>,
 }
 
 /// The model as the derivation walks it.
@@ -293,6 +298,78 @@ pub(crate) struct ModelView {
 impl ModelView {
     pub fn node(&self, fqn: &str) -> Option<&NodeView> {
         self.nodes.iter().find(|n| n.fqn == fqn)
+    }
+
+    /// The model as it runs in the node-internal modes `modes` (an event
+    /// chain's `in_mode`, issue 145): the same view with every path that
+    /// runs only in another value of a named mode removed, the same rule as
+    /// `PathDecl::runs_in` and play_launch's `GlobalDataflowGraph::running_in`.
+    ///
+    /// An endpoint that a removed path took, read (by `reads:`) or published,
+    /// and that no remaining path does, is idle in these modes and leaves its
+    /// topic's wiring too. Otherwise the route would still reach the node
+    /// through the hop no declared path accounts for, and a chain whose
+    /// input only an out-of-mode path takes would still resolve and rank its
+    /// other hops; an idle input makes it rank nothing, as play_launch's
+    /// `idle_inputs` reports it unrouted. A timer's implicit read of a
+    /// sampled subscription does not carry it; an explicit `reads:` does.
+    /// Empty `modes` returns the view unchanged.
+    pub fn in_modes(&self, modes: &BTreeMap<String, String>) -> ModelView {
+        let mut out = self.clone();
+        if modes.is_empty() {
+            return out;
+        }
+        let runs = |p: &PathFacts| {
+            p.in_mode
+                .iter()
+                .all(|(mode, value)| modes.get(mode).is_none_or(|v| v == value))
+        };
+        let mut idle: BTreeSet<String> = BTreeSet::new();
+        for node in &mut out.nodes {
+            let (kept, dropped): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut node.paths)
+                .into_iter()
+                .partition(|(_, p)| runs(p));
+            node.paths = kept;
+            let carried = |p: &PathFacts| {
+                let inputs = match p.effective_trigger() {
+                    EffectiveTrigger::Input(eps) => eps,
+                    _ => Vec::new(),
+                };
+                inputs
+                    .into_iter()
+                    .chain(p.reads.iter().cloned())
+                    .chain(p.outputs.iter().cloned())
+                    .collect::<Vec<String>>()
+            };
+            for p in dropped.values() {
+                for ep in carried(p) {
+                    let still = node
+                        .paths
+                        .values()
+                        .any(|k| carried(k).iter().any(|e| e == &ep));
+                    if !still {
+                        // The endpoint ref in the wiring's spelling.
+                        let full = if ep.contains('/') {
+                            ep.clone()
+                        } else {
+                            format!("{}/{}", node.fqn, ep)
+                        };
+                        idle.insert(full);
+                    }
+                }
+            }
+        }
+        if !idle.is_empty() {
+            for topic in out.topics.values_mut() {
+                topic.subscribers.retain(|ep| !idle.contains(ep));
+                topic.publishers.retain(|ep| !idle.contains(ep));
+                topic
+                    .sub_max_transport_ms
+                    .retain(|ep, _| !idle.contains(ep));
+            }
+            out.state_subs.retain(|ep| !idle.contains(ep));
+        }
+        out
     }
 
     /// Read every fact the derivation needs out of the model.
@@ -387,6 +464,7 @@ impl ModelView {
                     outputs: pc.output.clone(),
                     max_latency_ms: pc.max_latency_ms,
                     route: pc.route.unwrap_or_default(),
+                    in_mode: pc.in_mode.clone(),
                 })
             })
             .collect();
@@ -423,6 +501,7 @@ fn path_facts(name: &str, pc: &PathContract) -> PathFacts {
         selector_reads: pc.selector_reads.clone(),
         reads_stated: pc.reads_stated,
         sync: pc.sync.is_some(),
+        in_mode: pc.in_mode.clone(),
     }
 }
 

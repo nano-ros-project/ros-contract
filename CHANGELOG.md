@@ -8,6 +8,19 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.72 (unreleased)
 
+- **A chain is ranked in its modes only** (rlm #145, play_launch #255).
+  `derive` routed an event chain with `in_mode` through every mode's paths,
+  so a chain with no route in its modes still took priorities and a budget
+  share for paths that never serve it, while the checker reported it
+  unrouted. The model's `PathContract` carries `in_mode` (node paths and
+  event chains; empty, and absent from older models, means every mode), and
+  `chains_from_view` routes each chain over `ModelView::in_modes`: the paths
+  that run in its modes, with an endpoint only out-of-mode paths take, read
+  or publish left out of the wiring, so such a chain is skipped (`NoRoute`)
+  and ranks nothing. A chain without `in_mode` derives as before. Spec
+  (contract-semantics 4.3 `paths.in_mode`, K40) and the field table say so.
+  A producer fills the field; play_launch does so with its bump.
+
 - **Guarantees ledger, P1c (weakly-hard misses).** nano-ros now counts each
   weakly-hard callback's last K jobs on the target, judged on a lower-bound
   response, report only: the monitor column names it (still partial) with
