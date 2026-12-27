@@ -2503,6 +2503,19 @@ pub struct SubContract {
     /// both -- so a consumer never has to invent a burst.
     #[serde(default, alias = "ingress", skip_serializing_if = "Option::is_none")]
     pub arrival_curve: Option<ArrivalCurve>,
+    /// How the target holds this input to its [`Self::arrival_curve`]
+    /// (since v0.3.73): the platform file's
+    /// `realization.nodes.<n>.arrival_ceiling.sub.<e>`, folded by
+    /// `Manifest::apply_realization` with its selector and refusals and
+    /// carried here, so a model consumer reads it per endpoint and never
+    /// re-resolves the selector. Absent means not stated: the curve is
+    /// neither monitored nor enforced.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "serde_yaml_ng::with::singleton_map"
+    )]
+    pub arrival_ceiling: Option<ros_launch_manifest_types::ArrivalCeiling>,
     /// The least time between two arrivals, ms (contract
     /// `sub.<e>.min_interarrival`, since v0.1.68; nano-ros RFC-0108 D1): a
     /// sporadic task's T_min. Absent means not stated.
@@ -2590,6 +2603,16 @@ pub struct SrvContract {
     /// [`SubContract::min_interarrival_ms`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_interarrival_ms: Option<f64>,
+    /// How the target holds this server's requests to their arrival curve
+    /// (since v0.3.73): the platform file's
+    /// `realization.nodes.<n>.arrival_ceiling.srv.<e>`, folded as for
+    /// [`SubContract::arrival_ceiling`]. Absent means not stated.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "serde_yaml_ng::with::singleton_map"
+    )]
+    pub arrival_ceiling: Option<ros_launch_manifest_types::ArrivalCeiling>,
     /// The execution budget per `budget_period_ms`, ms (since v0.1.68). See
     /// [`SubContract::budget_ms`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3219,6 +3242,50 @@ mod tests {
 
     /// rlm #153: a per-path execution figure round-trips, and a model
     /// without one still reads.
+    #[test]
+    fn arrival_ceiling_round_trips_and_is_optional() {
+        use ros_launch_manifest_types::{ArrivalCeiling, BeyondCurve};
+        for c in [
+            ArrivalCeiling::Monitor,
+            ArrivalCeiling::Enforce(BeyondCurve::Defer),
+            ArrivalCeiling::Enforce(BeyondCurve::Drop),
+        ] {
+            let sub = SubContract {
+                arrival_ceiling: Some(c),
+                ..Default::default()
+            };
+            let y = serde_yaml_ng::to_string(&sub).unwrap();
+            assert!(y.contains("arrival_ceiling"), "{y}");
+            // The platform file's spelling, never a YAML tag.
+            assert!(!y.contains('!'), "{y}");
+            assert_eq!(serde_yaml_ng::from_str::<SubContract>(&y).unwrap(), sub);
+            let srv = SrvContract {
+                arrival_ceiling: Some(c),
+                ..Default::default()
+            };
+            let y = serde_yaml_ng::to_string(&srv).unwrap();
+            assert_eq!(serde_yaml_ng::from_str::<SrvContract>(&y).unwrap(), srv);
+        }
+        let sub: SubContract =
+            serde_yaml_ng::from_str("arrival_ceiling: { enforce: defer }\n").unwrap();
+        assert_eq!(
+            sub.arrival_ceiling,
+            Some(ArrivalCeiling::Enforce(BeyondCurve::Defer))
+        );
+        let srv: SrvContract = serde_yaml_ng::from_str("arrival_ceiling: monitor\n").unwrap();
+        assert_eq!(srv.arrival_ceiling, Some(ArrivalCeiling::Monitor));
+        // A model written before it still reads, and writes nothing new.
+        let old: SubContract = serde_yaml_ng::from_str("min_rate_hz: 10.0\n").unwrap();
+        assert_eq!(old.arrival_ceiling, None);
+        assert!(
+            !serde_yaml_ng::to_string(&old)
+                .unwrap()
+                .contains("arrival_ceiling")
+        );
+        let old: SrvContract = serde_yaml_ng::from_str("max_response_ms: 5.0\n").unwrap();
+        assert_eq!(old.arrival_ceiling, None);
+    }
+
     #[test]
     fn path_exec_ms_round_trips_and_is_optional() {
         let src = "meta:\n  version: 7\nstructure: {}\nexecution:\n  path_exec_ms:\n    /safety/brake_controller/brake: 3.256\n    /safety/brake_controller/emergency_stop: 0.137\n";

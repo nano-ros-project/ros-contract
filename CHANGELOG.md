@@ -15,6 +15,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   returns it. Before, a ChibiOS image could not state a task priority: the
   key was refused as unknown. A new public field on `TaskDef`.
 
+- **`arrival_ceiling` on the model's subscriber and server entries.**
+  `SubContract` and `SrvContract` gain `arrival_ceiling`
+  (`Option<ArrivalCeiling>`): the platform file's
+  `realization.nodes.<n>.arrival_ceiling.<sub|srv>.<e>`, which
+  `Manifest::apply_realization` already folds onto the contract's
+  endpoints, selector and refusals included. Carried on the model, a
+  consumer that reads only the model reads it per endpoint instead of
+  resolving the selector a second time. The resolver fills it from the
+  folded manifest. New public fields; absent means not stated, and a model
+  written before it still reads. The schema version is unchanged.
+
 - **The `external:` merge rule, stated for services and actions.** The
   reference stated it for topics only. Two contracts may mark different
   sides of one service or action (`external: client` on the server's,
