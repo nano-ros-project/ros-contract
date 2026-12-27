@@ -52,11 +52,11 @@ mod satisfiability {
         }
     }
 }
+mod ceiling_callers;
 mod reads;
 mod scope_budget;
 mod service_type;
 mod service_wiring;
-mod ceiling_callers;
 mod state_consistency;
 mod sync_feasibility;
 mod transmission;

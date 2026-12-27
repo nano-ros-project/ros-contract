@@ -32,7 +32,10 @@ impl ValidationRule for CeilingCallersRule {
             let mut callers: Vec<(String, String)> = svc
                 .client
                 .iter()
-                .filter_map(|c| c.split_once('/').map(|(n, e)| (n.to_string(), e.to_string())))
+                .filter_map(|c| {
+                    c.split_once('/')
+                        .map(|(n, e)| (n.to_string(), e.to_string()))
+                })
                 .collect();
             for (n, node) in &manifest.nodes {
                 if node.cli.contains_key(svc_name.as_str()) {
