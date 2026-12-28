@@ -51,6 +51,8 @@
 pub mod graph;
 pub mod levels;
 pub mod publish_age;
+pub mod route;
+pub mod search;
 pub mod view;
 
 use std::collections::{BTreeMap, BTreeSet};

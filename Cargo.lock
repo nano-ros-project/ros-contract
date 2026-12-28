@@ -659,6 +659,8 @@ dependencies = [
  "ros-launch-manifest-model",
  "ros-launch-manifest-sched",
  "ros-launch-manifest-types",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
