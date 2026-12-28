@@ -8,25 +8,33 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.74 (unreleased)
 
-- **derive: one public route search.** `derive::search::longest_or_first` takes
-  a `derive::route::Graph` and returns the route a chain takes (`Found`):
-  its total, the vertices it traverses with the sampling each charged, the
-  readers whose wait is unknown, and `Decided`, what the total was decided
-  over, the losing branches included. It is the search derive's own chains
-  use. play_launch's resolver and nano-ros call it too, so the copy in
-  play_launch goes (play_launch #31, nano-ros#7164). It finds the route only.
-  Response times, and whether a total is a bound, stay with each realizer.
-- **derive: `route`, the search's input as data**, moved verbatim from
-  play_launch's `rt_engine::route`: paths with their stated latency and clock,
-  hops with their stated transport, cache and sampled-read wait, and where a
-  route may start. A value that may be unknown is an `Option` or
-  `Wait::Unknown`, never a number.
-- **Two terms the proof does not cover yet.** The search charges a sampled
-  read's wait on an edge and a start's wait. derive itself states neither;
-  play_launch does. `certified_route` proves the route sum without them, so
-  every wait a route charges is listed in `Found::assumed`. A certificate
-  claims only the total less those, or marks them as assumed. Derive's own
-  chain verdicts are unchanged.
+- **New crate `ros-launch-manifest-route`: one public route search.** It
+  depends on std and serde only, so a realizer's ROS-free timing engine
+  (play_launch's `rt-engine`, nano-ros) can depend on it without derive.
+  derive re-exports it as `derive::route` and `derive::search`.
+  - `search::longest_or_first` takes a `route::Graph` and returns the route
+    a chain takes (`Found`): its total, the vertices it traverses with the
+    sampling each charged, the readers whose wait is unknown, and `Decided`,
+    what the total was decided over, the losing branches included. derive's
+    own chains use it. play_launch's resolver and nano-ros call it too, so
+    the copy in play_launch goes (play_launch #31, nano-ros#7164). It finds
+    the route only. Response times, and whether a total is a bound, stay
+    with each realizer.
+  - `route` is the search's input as data, moved verbatim from play_launch's
+    `rt_engine::route`: paths with their stated latency and clock, hops with
+    their stated transport, cache and sampled-read wait, and where a route
+    may start. A value that may be unknown is an `Option` or
+    `Wait::Unknown`, never a number.
+- **Two terms the proof does not cover yet, and what a certificate claims.**
+  The search charges a sampled read's wait on an edge and a start's wait.
+  derive itself states neither; play_launch does. `certified_route` proves
+  the route sum without them. So `Found::proved_total_ms` is the same search
+  run with every wait dropped, and it is the only figure a certificate may
+  claim. It is not the total less the waits: the waits can change which
+  route wins, and the search without them may take another, longer route.
+  `Found::assumed` names each wait the route charged. A wait stated before a
+  stimulus is charged nowhere, since the chain starts at its publication.
+  derive's own chain verdicts are unchanged.
 
 ## v0.3.73 - 2026-12-28
 

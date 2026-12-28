@@ -657,10 +657,9 @@ version = "0.45.0"
 dependencies = [
  "indexmap",
  "ros-launch-manifest-model",
+ "ros-launch-manifest-route",
  "ros-launch-manifest-sched",
  "ros-launch-manifest-types",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -696,6 +695,14 @@ dependencies = [
  "sha2",
  "unicode-normalization",
  "z3",
+]
+
+[[package]]
+name = "ros-launch-manifest-route"
+version = "0.45.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

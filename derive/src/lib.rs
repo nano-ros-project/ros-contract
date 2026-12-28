@@ -51,9 +51,10 @@
 pub mod graph;
 pub mod levels;
 pub mod publish_age;
-pub mod route;
-pub mod search;
 pub mod view;
+
+/// The route search's input and the search, from `ros-launch-manifest-route`.
+pub use ros_launch_manifest_route::{route, search};
 
 use std::collections::{BTreeMap, BTreeSet};
 
