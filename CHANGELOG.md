@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.74 (unreleased)
+## v0.3.74 - 2026-12-28
+
+GRAMMAR_VERSION moves to 0.3.74 and the workspace version to 0.46.0. A new
+crate, `ros-launch-manifest-route`, holds the route search and its input
+data, with std and serde as its only dependencies; `derive` re-exports it
+as `derive::route` and `derive::search`. The API break is additive: new
+public modules and types. Derive's own chain verdicts are unchanged, and the
+model schema versions are unchanged.
 
 - **New crate `ros-launch-manifest-route`: one public route search.** It
   depends on std and serde only, so a realizer's ROS-free timing engine
