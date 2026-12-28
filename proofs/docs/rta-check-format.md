@@ -1,6 +1,6 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
@@ -157,6 +157,54 @@ level or a more urgent one (`answerTaskTailRel_sound`). A format 1 to 4 case
 that names `releases` is a decode error, and formats 1 to 4 keep their
 answers.
 
+**Format 6** (rlm #165) is a *system*: one line holding several cores'
+cases and the **streams** between them, which proves the releases of a
+callback that a message releases instead of taking them on trust.
+
+```json
+{"format": 6, "id": "...", "producer": {...},
+ "cases": [ <format 5 case>, ... ],
+ "streams": [ {"consumer": {"case": 1, "task": 0},
+               "producer": {"case": 0, "task": 0},
+               "best": 0, "dmin": 0, "dmax": 1} ]}
+```
+
+- Each case is format 5. A task may state `"releases": "stream"`. Outside a
+  system that value is a decode error.
+- A stream names its consumer (a task stated `"stream"`, one stream each),
+  its producer, the producer's stated best case `best` (0 where none), and
+  the delivery range `[dmin, dmax]`.
+- A stream **holds** when:
+  - its producer's claim is answered `bounded`, with `R`, under the releases
+    of the streams that held a round before;
+  - the two tasks have one `period`;
+  - `best + dmin ≤ R + dmax`;
+  - the consumer's `jitter` is at least the producer's plus
+    `(R + dmax) - (best + dmin)`: the hop of `meets_downstream`
+    (`Check/RouteArrivals.lean`).
+
+  The streams that hold are built up from none (`Check/System.lean`,
+  `established`), so a stream whose producer's bound reads its own consumer's
+  releases never holds. That covers a subscriber more urgent than its
+  publisher on one core, and two chains crossing two cores both ways: the
+  cycles rlm #140 leaves open are refused, not assumed.
+- Each case is answered as format 5, with a `"stream"` task's releases proved
+  when its stream holds and unproved otherwise. A stream that fails therefore
+  shows as `unanalysable releases` on the claims it holds up.
+  `established_stratified` states what holds: each stream rests only on
+  streams that held a round earlier, so ordered by round they feed forward,
+  as `meets_of_check` asks.
+- The answers are printed per case, under each case's `id`.
+
+A decode error anywhere in the system is one `error` line under the system's
+`id`. The `sys-` cases show:
+- a feed-forward pair, a chain of three cores, and a best case and delivery
+  floor that pass;
+- each with a twin whose jitter is one short, which is refused;
+- a crossed pair and an upward stream on one core, refused as cycles;
+- a period that differs, a best case above the bound, and a `"stream"` task
+  with no stream, all refused.
+
 **Equal ranks** (rlm #139, every format, no new field): tasks of one level
 with the same `rank` in different slots are served in any order, possibly a
 different one in each pass, and an answer holds for every such order. A
@@ -191,7 +239,7 @@ unit-free. A negative or fractional number is a decode error.
 |---|---|---|
 | `facts.tasks[m].level`, `rank`, `threshold`, `cost`, `period`, `jitter` | `CoreFacts.task m : Task` | all required |
 | `facts.tasks[m].budgeted`, `suspends`, `waits`, `bursts` | `CoreFacts.budgeted m` etc. | `bool` or absent |
-| `facts.tasks[m].releases` | `rel m` of `answerTaskTailRel` / `answerOwnTailRel` and their `answerAll` forms (`Check/Releases.lean`) | format 5 only; `"proved"` or `"unproved"`, absent or `null` is `"proved"` |
+| `facts.tasks[m].releases` | `rel m` of `answerTaskTailRel` / `answerOwnTailRel` and their `answerAll` forms (`Check/Releases.lean`) | format 5 only; `"proved"` or `"unproved"`, absent or `null` is `"proved"`; in a format 6 system also `"stream"`, `systemRel` (`Check/System.lean`) |
 | `facts.locks`, `facts.tail` | `CoreFacts.locks`, `tail` | `bool` or absent |
 | `facts.tail_cost` | `tc : Nat → Nat` of `answerTail` / `answerAllTail` (`Check/Tail.lean`) | formats 2 and 3; a list of `{ "level", "cost" }`, one entry per level at most; a level it does not list costs 0; absent means no cost is stated |
 | `facts.tail_cost` | `tc : Fin n → Nat` of `answerTaskTail` / `answerOwnTail` and their `answerAll` forms (`Check/OwnTail.lean`) | formats 4 and 5; a list of `{ "task", "cost" }`, one entry per task at most, `task < n`; a task it does not list costs 0; absent means no cost is stated |

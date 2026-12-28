@@ -4,6 +4,7 @@ import RlmProofs.Check.Tail
 import RlmProofs.Check.OwnTail
 import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
+import RlmProofs.Check.System
 
 /-!
 # `lake exe rta-check`
@@ -64,8 +65,10 @@ structure TaskIn where
   bursts : Option Bool
   /-- Format 5: whether its releases are proved to keep its period and jitter. -/
   releases : Bool
+  /-- In a system (format 6): proved only by a stream that holds. -/
+  stream : Bool
 
-def taskIn (fmt : Nat) (j : Json) (path : String) : Decode TaskIn := do
+def taskIn (fmt : Nat) (inSystem : Bool) (j : Json) (path : String) : Decode TaskIn := do
   let task : Task := {
     level := ← nat j path "level", rank := ← nat j path "rank",
     threshold := ← nat j path "threshold", cost := ← nat j path "cost",
@@ -77,15 +80,22 @@ def taskIn (fmt : Nat) (j : Json) (path : String) : Decode TaskIn := do
   -- Format 5: `releases`, "proved" or "unproved"; absent or
   -- `null` is proved. Formats 1 to 4 have no such field, so one that names
   -- it is refused rather than read as proved.
-  let releases ← match j.getObjVal? "releases" with
-    | .error _ | .ok .null => pure true
+  let (releases, stream) ← match j.getObjVal? "releases" with
+    | .error _ | .ok .null => pure (true, false)
     | .ok v => do
       unless fmt ≥ 5 do throw s!"{path}releases: formats 1 to 4 have no releases; state format 5"
       match v.getStr? with
-      | .ok "proved" => pure true
-      | .ok "unproved" => pure false
-      | _ => throw s!"{path}releases: not \"proved\" or \"unproved\""
-  pure { task, budgeted, suspends, waits, bursts, releases }
+      | .ok "proved" => pure (true, false)
+      | .ok "unproved" => pure (false, false)
+      -- Format 6 (rlm #165): proved only by a stream of the system that holds.
+      | .ok "stream" =>
+        unless inSystem do
+          throw s!"{path}releases: \"stream\" is read only in a system (format 6)"
+        pure (false, true)
+      | _ =>
+        if inSystem then throw s!"{path}releases: not \"proved\", \"unproved\" or \"stream\""
+        else throw s!"{path}releases: not \"proved\" or \"unproved\""
+  pure { task, budgeted, suspends, waits, bursts, releases, stream }
 
 def found (j : Json) (path : String) : Decode Found := do
   let p := path ++ "found."
@@ -105,15 +115,28 @@ def answerJson : Answer → Json
   | .not_shown => "not_shown"
   | .unanalysable w => Json.mkObj [("unanalysable", Json.str (whyName w))]
 
-/-- One case: an `error` line, or one line per claim. -/
-def check (line : String) : Decode (Json × Array Json) := do
-  let j ← match Json.parse line with
-    | .ok j => pure j
-    | .error e => throw s!"not JSON: {e}"
+/-- A case decoded: what a system reads of it, and its answers with the
+releases `rel` (task by task). Formats 1 to 4 read no releases. -/
+structure Decoded where
+  id : Json
+  /-- How many tasks it states. -/
+  size : Nat
+  view : CaseView
+  /-- A task stated `releases: "stream"`. -/
+  stream : Nat → Bool
+  answers : (Nat → Bool) → Array (Nat × Answer)
+  /-- Each claim's task and `R`. -/
+  claimed : Array (Nat × Nat)
+
+/-- One case's line: its facts and claims, and the answer each claim gets
+with the releases a system gives. -/
+def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   let id ← field j "" "id"
   let fmt ← nat j "" "format"
   unless fmt == 1 || fmt == 2 || fmt == 3 || fmt == 4 || fmt == 5 do
     throw s!"format: {fmt} is not a format this checker knows"
+  if inSystem && fmt != 5 then
+    throw s!"format: a case of a system is format 5, not {fmt}"
   let facts ← field j "" "facts"
   -- Format 2 (rlm #123): `facts.tail_cost`, each level's tail cost. A level
   -- it does not list costs 0. Format 1 has no such field, so one that names
@@ -136,7 +159,7 @@ def check (line : String) : Decode (Json × Array Json) := do
   let .ok ts := (← field facts "facts." "tasks").getArr? | throw "facts.tasks: not a list"
   let mut tasks := #[]
   for h : m in [0:ts.size] do
-    tasks := tasks.push (← taskIn fmt ts[m] s!"facts.tasks[{m}].")
+    tasks := tasks.push (← taskIn fmt inSystem ts[m] s!"facts.tasks[{m}].")
   let n := tasks.size
   let get (i : Fin n) : TaskIn := tasks[i.val]'(by omega)
   let slot ← match facts.getObjVal? "slot" with
@@ -247,40 +270,122 @@ def check (line : String) : Decode (Json × Array Json) := do
         throw s!"claims[{k}].task: task {t} already has a claim"
       claims := claims.push (⟨t, ht⟩, ← nat cs[k] p "R", ← found cs[k] p)
     else throw s!"claims[{k}].task: {t} is not < {n}"
-  let rel (i : Fin n) : Bool := (get i).releases
-  let line (i : Fin n) (a : Answer) : Json :=
-    Json.mkObj [("id", id), ("task", Json.num i.val), ("answer", answerJson a)]
+  -- The answers, with the releases `rel` a caller gives (format 5 only).
+  let answers (rel' : Nat → Bool) : Array (Nat × Answer) :=
+    let rel (i : Fin n) : Bool := rel' i.val
+    if all then
+      let byTask (i : Fin n) := claims.find? (·.1 == i)
+      let w (i : Fin n) : Found := ((byTask i).map (·.2.2)).getD ⟨0, 0, [], []⟩
+      let r (i : Fin n) : Nat := ((byTask i).map (·.2.1)).getD 0
+      if fmt == 5 then
+        if toCallback then
+          claims.map fun (i, _, _) => (i.val, answerAllOwnTailRel f rel tcTask tl w origin r i)
+        else
+          claims.map fun (i, _, _) => (i.val, answerAllTaskTailRel f rel tcTask tl w origin r i)
+      else if fmt == 4 then
+        if toCallback then
+          claims.map fun (i, _, _) => (i.val, answerAllOwnTail f tcTask tl w origin r i)
+        else
+          claims.map fun (i, _, _) => (i.val, answerAllTaskTail f tcTask tl w origin r i)
+      else
+        claims.map fun (i, _, _) => (i.val, answerAllTail f tc w origin r i)
+    else if fmt == 5 then
+      if toCallback then
+        claims.map fun (i, r, w) => (i.val, answerOwnTailRel f rel tcTask tl i w origin r)
+      else
+        claims.map fun (i, r, w) => (i.val, answerTaskTailRel f rel tcTask tl i w origin r)
+    else if fmt == 4 then
+      if toCallback then
+        claims.map fun (i, r, w) => (i.val, answerOwnTail f tcTask tl i w origin r)
+      else
+        claims.map fun (i, r, w) => (i.val, answerTaskTail f tcTask tl i w origin r)
+    else
+      claims.map fun (i, r, w) => (i.val, answerTail f tc i w origin r)
   if all then
     let byTask (i : Fin n) := claims.find? (·.1 == i)
     for h : m in [0:n] do
       if (byTask ⟨m, h.upper⟩).isNone then
         throw s!"claims: answerAll needs a claim for every task, and task {m} has none"
-    let w (i : Fin n) : Found := ((byTask i).map (·.2.2)).getD ⟨0, 0, [], []⟩
-    let r (i : Fin n) : Nat := ((byTask i).map (·.2.1)).getD 0
-    if fmt == 5 then
-      if toCallback then
-        pure (id, claims.map fun (i, _, _) => line i (answerAllOwnTailRel f rel tcTask tl w origin r i))
-      else
-        pure (id, claims.map fun (i, _, _) => line i (answerAllTaskTailRel f rel tcTask tl w origin r i))
-    else if fmt == 4 then
-      if toCallback then
-        pure (id, claims.map fun (i, _, _) => line i (answerAllOwnTail f tcTask tl w origin r i))
-      else
-        pure (id, claims.map fun (i, _, _) => line i (answerAllTaskTail f tcTask tl w origin r i))
-    else
-      pure (id, claims.map fun (i, _, _) => line i (answerAllTail f tc w origin r i))
-  else if fmt == 5 then
-    if toCallback then
-      pure (id, claims.map fun (i, r, w) => line i (answerOwnTailRel f rel tcTask tl i w origin r))
-    else
-      pure (id, claims.map fun (i, r, w) => line i (answerTaskTailRel f rel tcTask tl i w origin r))
-  else if fmt == 4 then
-    if toCallback then
-      pure (id, claims.map fun (i, r, w) => line i (answerOwnTail f tcTask tl i w origin r))
-    else
-      pure (id, claims.map fun (i, r, w) => line i (answerTaskTail f tcTask tl i w origin r))
-  else
-    pure (id, claims.map fun (i, r, w) => line i (answerTail f tc i w origin r))
+  let at? (m : Nat) : Option TaskIn := if h : m < n then some (get ⟨m, h⟩) else none
+  let claimed := claims.map fun (i, r, _) => (i.val, r)
+  let bound (rel : Nat → Bool) (m : Nat) : Option Nat :=
+    match claimed.find? (·.1 == m) with
+    | none => none
+    | some (_, r) =>
+      match (answers rel).find? (·.1 == m) with
+      | some (_, .bounded) => some r
+      | _ => none
+  pure {
+    id
+    size := n
+    view := {
+      period := fun m => ((at? m).map (·.task.period)).getD 0
+      jitter := fun m => ((at? m).map (·.task.jitter)).getD 0
+      stated := fun m => ((at? m).map (·.releases)).getD false
+      bound }
+    stream := fun m => ((at? m).map (·.stream)).getD false
+    answers
+    claimed }
+
+def line (id : Json) (m : Nat) (a : Answer) : Json :=
+  Json.mkObj [("id", id), ("task", Json.num m), ("answer", answerJson a)]
+
+/-- One case: an `error` line, or one line per claim. -/
+def check (line' : String) : Decode (Json × Array Json) := do
+  let j ← match Json.parse line' with
+    | .ok j => pure j
+    | .error e => throw s!"not JSON: {e}"
+  if (j.getObjVal? "streams").isOk then return ← checkSystem j
+  let d ← decode j false
+  pure (d.id, (d.answers d.view.stated).map fun (m, a) => line d.id m a)
+where
+  /-- Format 6 (rlm #165): a system of format-5 cases and its streams. Each
+  case is answered with the releases stated proved and those of the streams
+  that hold (`Check/System.lean`). -/
+  checkSystem (j : Json) : Decode (Json × Array Json) := do
+    let id ← field j "" "id"
+    let fmt ← nat j "" "format"
+    unless fmt == 6 do throw s!"format: a system is format 6, not {fmt}"
+    let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
+    let mut cases : Array Decoded := #[]
+    for h : c in [0:cs.size] do
+      match decode cs[c] true with
+      | .ok d => cases := cases.push d
+      | .error e => throw s!"cases[{c}].{e}"
+    let .ok ss := (← field j "" "streams").getArr? | throw "streams: not a list"
+    let mut streams : Array StreamFacts := #[]
+    for h : k in [0:ss.size] do
+      let p := s!"streams[{k}]."
+      let end' (key : String) : Decode (Nat × Nat) := do
+        let e ← field ss[k] p key
+        let q := s!"{p}{key}."
+        let ci ← nat e q "case"
+        let t ← nat e q "task"
+        match cases[ci]? with
+        | none => throw s!"{q}case: {ci} is not < {cases.size}"
+        | some d =>
+          unless t < d.size do throw s!"{q}task: {t} is not < {d.size}"
+          pure (ci, t)
+      let consumer ← end' "consumer"
+      let producer ← end' "producer"
+      match cases[consumer.1]? with
+      | some d =>
+        unless d.stream consumer.2 do
+          throw s!"{p}consumer: task {consumer.2} of case {consumer.1} is not stated \"stream\""
+      | none => pure ()
+      if streams.any (·.consumer == consumer) then
+        throw s!"{p}consumer: case {consumer.1} task {consumer.2} already has a stream"
+      streams := streams.push {
+        consumer, producer
+        best := ← nat ss[k] p "best", dmin := ← nat ss[k] p "dmin", dmax := ← nat ss[k] p "dmax" }
+    let views := cases.map (·.view)
+    let rel := systemRel views streams
+    let mut out := #[]
+    for h : c in [0:cases.size] do
+      let d := cases[c]
+      for (m, a) in d.answers (rel c) do
+        out := out.push (line d.id m a)
+    pure (id, out)
 
 end RtaCheck
 
