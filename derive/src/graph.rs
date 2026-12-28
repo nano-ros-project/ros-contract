@@ -18,6 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::view::{ModelView, NodeView, split_endpoint_ref};
+use crate::{route, search};
 use ros_launch_manifest_model::ChainRoute;
 
 /// A directed edge: one publisher endpoint to one subscriber endpoint over
@@ -395,7 +396,7 @@ pub(crate) enum RouteFailure {
 /// trigger CONSUMES it. Facts are declared per path, so a node with two
 /// causal outputs at different costs has two vertices, not one.
 fn build_path_graph(sg: &Subgraph) -> (Vec<PathVertex>, Vec<(usize, usize, f64)>) {
-    let (vertices, edges, _) = build_path_graph_with(sg, false);
+    let (vertices, edges, _, _) = build_path_graph_with(sg, false);
     (vertices, edges)
 }
 
@@ -404,10 +405,16 @@ fn build_path_graph(sg: &Subgraph) -> (Vec<PathVertex>, Vec<(usize, usize, f64)>
 /// else the node's timer paths), the reads a feedback loop's delay element
 /// is made of (docs/design/feedback-loops.md). The third list names, for
 /// those edges, the subscription whose cache is read. Same rule as play_launch's `build_path_graph_with`.
-fn build_path_graph_with(
-    sg: &Subgraph,
-    reads: bool,
-) -> (Vec<PathVertex>, Vec<WeightedEdge>, Vec<Option<String>>) {
+/// The fourth list is each edge's stated transport, `None` where the link
+/// states none (the weight reads it as 0).
+type PathGraph = (
+    Vec<PathVertex>,
+    Vec<WeightedEdge>,
+    Vec<Option<String>>,
+    Vec<Option<f64>>,
+);
+
+fn build_path_graph_with(sg: &Subgraph, reads: bool) -> PathGraph {
     let mut vset: BTreeSet<PathVertex> = BTreeSet::new();
     for node in &sg.graph.view.nodes {
         if !sg.subtree.contains(&node.scope) {
@@ -422,7 +429,9 @@ fn build_path_graph_with(
         }
     }
 
-    let mut raw: Vec<(PathVertex, PathVertex, f64, Option<String>)> = Vec::new();
+    // From, to, weight, the cache read, and the stated transport.
+    type RawEdge = (PathVertex, PathVertex, f64, Option<String>, Option<f64>);
+    let mut raw: Vec<RawEdge> = Vec::new();
     for edge in &sg.graph.edges {
         let (Some(from), Some(to)) = (sg.node(&edge.from), sg.node(&edge.to)) else {
             continue;
@@ -438,7 +447,7 @@ fn build_path_graph_with(
                 let b = (edge.to.clone(), Some(c.clone()));
                 vset.insert(a.clone());
                 vset.insert(b.clone());
-                raw.push((a, b, 0.0, read.then(|| edge.sub_ep.clone())));
+                raw.push((a, b, 0.0, read.then(|| edge.sub_ep.clone()), None));
             }
             continue;
         }
@@ -456,7 +465,13 @@ fn build_path_graph_with(
                     let b = (edge.to.clone(), Some(c.to_string()));
                     vset.insert(a.clone());
                     vset.insert(b.clone());
-                    raw.push((a, b, transport, Some(edge.sub_ep.clone())));
+                    raw.push((
+                        a,
+                        b,
+                        transport,
+                        Some(edge.sub_ep.clone()),
+                        edge.max_transport_ms,
+                    ));
                 }
             }
         }
@@ -482,7 +497,7 @@ fn build_path_graph_with(
                 let b = (edge.to.clone(), c.clone());
                 vset.insert(a.clone());
                 vset.insert(b.clone());
-                raw.push((a, b, transport, None));
+                raw.push((a, b, transport, None, edge.max_transport_ms));
             }
         }
     }
@@ -490,11 +505,16 @@ fn build_path_graph_with(
     let vertices: Vec<PathVertex> = vset.into_iter().collect();
     let index: BTreeMap<&PathVertex, usize> =
         vertices.iter().enumerate().map(|(i, v)| (v, i)).collect();
+    let mut stated = Vec::new();
     let (edges, marks) = raw
         .iter()
-        .filter_map(|(a, b, t, r)| Some(((*index.get(a)?, *index.get(b)?, *t), r.clone())))
+        .filter_map(|(a, b, t, r, x)| {
+            let e = ((*index.get(a)?, *index.get(b)?, *t), r.clone());
+            stated.push(*x);
+            Some(e)
+        })
         .unzip();
-    (vertices, edges, marks)
+    (vertices, edges, marks, stated)
 }
 
 /// The `node/path` members of every cycle among `edges`: each strongly
@@ -748,7 +768,7 @@ pub(crate) fn loop_path(sg: &Subgraph, route: ChainRoute) -> Result<CriticalPath
     if !found.is_empty() {
         return Err(RouteFailure::Cycle(found));
     }
-    let (mut vertices, edges, marks) = build_path_graph_with(sg, true);
+    let (mut vertices, edges, marks, stated) = build_path_graph_with(sg, true);
     let n0 = vertices.len();
     let ends: Vec<usize> = (0..n0)
         .filter(|&v| sg.stimulus_paths.contains(&vertices[v]))
@@ -772,15 +792,25 @@ pub(crate) fn loop_path(sg: &Subgraph, route: ChainRoute) -> Result<CriticalPath
     let n = vertices.len();
     let kept = fewest_reads(n, &split, &marks, &starts, &ends);
     let kept = between_ends(n, &split, &kept, &starts, &ends);
-    let edges: Vec<WeightedEdge> = kept.iter().map(|&e| split[e]).collect();
-    let caches: Vec<Option<String>> = kept.iter().map(|&e| marks[e].clone()).collect();
-    let mut start: Vec<Option<f64>> = vec![None; n];
-    let mut fixed = vec![false; n];
-    for &v in &starts {
-        start[v] = Some(0.0);
-        fixed[v] = true;
-    }
-    longest_or_first(sg, route, &vertices, &edges, &caches, &start, &fixed, &ends)
+    let g = route::Graph {
+        route: route_of(route),
+        vertices: (0..n)
+            .map(|v| {
+                let copy = starts.contains(&v);
+                let start = copy.then_some(route::Start {
+                    before_ms: 0.0,
+                    wait: None,
+                });
+                route_vertex(sg, &vertices[v], copy, start)
+            })
+            .collect(),
+        edges: kept
+            .iter()
+            .map(|&e| route_edge(&split[e], &marks[e], stated[e]))
+            .collect(),
+        ends,
+    };
+    searched(&g, &vertices)
 }
 
 /// A hop no path claims still has to land somewhere: on the node's fallback
@@ -793,29 +823,6 @@ fn attributed(paths: Vec<&str>) -> Vec<Option<String>> {
     }
 }
 
-/// Kahn's algorithm; `None` on a cycle. Ascending seed order keeps the
-/// result deterministic.
-fn topo_sort(n: usize, edges: &[(usize, usize, f64)]) -> Option<Vec<usize>> {
-    let mut indeg = vec![0usize; n];
-    let mut out: Vec<Vec<usize>> = vec![Vec::new(); n];
-    for &(a, b, _) in edges {
-        indeg[b] += 1;
-        out[a].push(b);
-    }
-    let mut queue: VecDeque<usize> = (0..n).filter(|i| indeg[*i] == 0).collect();
-    let mut order = Vec::with_capacity(n);
-    while let Some(v) = queue.pop_front() {
-        order.push(v);
-        for &w in &out[v] {
-            indeg[w] -= 1;
-            if indeg[w] == 0 {
-                queue.push_back(w);
-            }
-        }
-    }
-    (order.len() == n).then_some(order)
-}
-
 /// Whether a path waits for a matched set of its inputs (`sync:`), so that
 /// it takes its slowest input whichever route a chain is judged on.
 fn synchronises(sg: &Subgraph, v: &PathVertex) -> bool {
@@ -826,185 +833,6 @@ fn synchronises(sg: &Subgraph, v: &PathVertex) -> bool {
             .node(fqn)
             .and_then(|n| n.paths.get(p))
             .is_some_and(|f| f.sync)
-    })
-}
-
-/// A vertex's arrival, and the vertex it came from: whether through that
-/// one's first output or its last.
-#[derive(Clone, Copy)]
-struct Arrival {
-    ms: f64,
-    from: Option<(usize, Which)>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Which {
-    First = 0,
-    Last = 1,
-}
-
-fn later(a: Option<Arrival>, b: Arrival) -> Option<Arrival> {
-    match a {
-        Some(a) if a.ms >= b.ms => Some(a),
-        _ => Some(b),
-    }
-}
-
-fn earlier(a: Option<Arrival>, b: Arrival) -> Option<Arrival> {
-    match a {
-        Some(a) if a.ms <= b.ms => Some(a),
-        _ => Some(b),
-    }
-}
-
-/// The forward DP both kinds of chain are routed by. Each vertex has two
-/// instants: when it first puts out something that reflects the input, and
-/// when everything it puts out from then on does.
-///
-/// - The last is the largest over every way in, and is all a latest route
-///   needs.
-/// - The first is the smallest where the ways in are alternatives, and the
-///   largest at a `sync:` path, which waits for its matched set.
-/// - **A value read from a cache counts from the last instant of what wrote
-///   it, not the first** (rlm #71). Until every branch upstream has caught
-///   up, one of them can overwrite the new value with one made from an older
-///   input, and the reader finds that one (theorem 2, premise K). This holds
-///   wherever the branches met, also before the cached topic. `caches` names
-///   the subscription of an edge that is such a read. A hop no declared path
-///   accounts for may be one, so it is treated as one.
-///
-/// The last instant is right only if **each hop and path keeps the order** of
-/// what passes through it, and nothing off the route writes the cache. The
-/// cache holds the last value to arrive: with two messages swapped, that can
-/// be the older one, for as long as nothing follows it. No contract key
-/// states either, so a bound through a cache rests on both (rlm #72).
-///
-/// A path that reads two caches uses both values, so the first to be ready
-/// counts between two subscriptions, and the last writer within one.
-#[allow(clippy::too_many_arguments)]
-fn longest_or_first(
-    sg: &Subgraph,
-    route: ChainRoute,
-    vertices: &[PathVertex],
-    edges: &[WeightedEdge],
-    caches: &[Option<String>],
-    start: &[Option<f64>],
-    fixed: &[bool],
-    ends: &[usize],
-) -> Result<CriticalPath, RouteFailure> {
-    let n = vertices.len();
-    let order = topo_sort(n, edges).ok_or_else(|| RouteFailure::Cycle(cycles(vertices, edges)))?;
-    let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); n];
-    for (e, &(_, b, _)) in edges.iter().enumerate() {
-        incoming[b].push(e);
-    }
-    let mut out: Vec<[Option<Arrival>; 2]> = vec![[None; 2]; n];
-    for &v in &order {
-        let begin = start[v].map(|ms| Arrival { ms, from: None });
-        if fixed[v] {
-            out[v] = [begin; 2];
-            continue;
-        }
-        let (fqn, path) = &vertices[v];
-        let cost = sg
-            .graph
-            .view
-            .node(fqn)
-            .map_or(0.0, |node| node.traversal_latency_ms(path.as_deref()));
-        let sync = synchronises(sg, &vertices[v]);
-        let mut last: Option<Arrival> = None;
-        let mut ways: Vec<Arrival> = Vec::new();
-        let mut cached: BTreeMap<&str, Option<Arrival>> = BTreeMap::new();
-        for &e in &incoming[v] {
-            let (pred, _, transport) = edges[e];
-            let via = |which: Which| {
-                out[pred][which as usize].map(|a| Arrival {
-                    ms: a.ms + transport,
-                    from: Some((pred, which)),
-                })
-            };
-            let (Some(first_in), Some(last_in)) = (via(Which::First), via(Which::Last)) else {
-                continue;
-            };
-            last = later(last, last_in);
-            match (&caches[e], path) {
-                (Some(sub), _) => {
-                    let c = cached.entry(sub.as_str()).or_default();
-                    *c = later(*c, last_in);
-                }
-                (None, None) => {
-                    let c = cached.entry("").or_default();
-                    *c = later(*c, last_in);
-                }
-                (None, Some(_)) => ways.push(first_in),
-            }
-        }
-        ways.extend(cached.into_values().flatten());
-        let pick = if sync { later } else { earlier };
-        let mut first = ways.into_iter().fold(None, pick);
-        // A source may start the route but must not truncate one: when the
-        // input also comes from upstream, "nothing upstream" would drop the
-        // hop that produced its data. An arrival that adds nothing (from the
-        // stimulus, at no transport) still joins the route, so the stimulus
-        // stays on it and is ranked.
-        if let Some(b) = begin {
-            last = Some(match last {
-                Some(l) if l.ms >= b.ms => l,
-                _ => b,
-            });
-            first = Some(match first {
-                Some(f) if (sync && f.ms >= b.ms) || (!sync && f.ms <= b.ms) => f,
-                _ => b,
-            });
-        }
-        out[v] = [first, last].map(|a| {
-            a.map(|a| Arrival {
-                ms: a.ms + cost,
-                from: a.from,
-            })
-        });
-    }
-
-    let which = match route {
-        ChainRoute::Latest => Which::Last,
-        ChainRoute::Earliest => Which::First,
-    };
-    let mut best: Option<(usize, f64)> = None;
-    for &v in ends {
-        let Some(a) = out[v][which as usize] else {
-            continue;
-        };
-        if best.is_none_or(|(_, b)| match route {
-            ChainRoute::Latest => a.ms > b,
-            ChainRoute::Earliest => a.ms < b,
-        }) {
-            best = Some((v, a.ms));
-        }
-    }
-    let (sink, total_ms) = best.ok_or(RouteFailure::NoRoute)?;
-
-    // Walk back to the source. The sampling term is summed over the same
-    // walk, so it is the sampling cost of the winning route alone.
-    let mut traversed: Vec<PathVertex> = Vec::new();
-    let mut sampling_cost_ms = 0.0_f64;
-    let mut cur = Some((sink, which));
-    while let Some((v, w)) = cur {
-        let (fqn, path) = &vertices[v];
-        traversed.push((fqn.clone(), path.clone()));
-        if !fixed[v] {
-            sampling_cost_ms += sg
-                .graph
-                .view
-                .node(fqn)
-                .map_or(0.0, |node| node.sampling_cost_ms(path.as_deref()));
-        }
-        cur = out[v][w as usize].and_then(|a| a.from);
-    }
-    traversed.reverse();
-    Ok(CriticalPath {
-        total_ms,
-        sampling_cost_ms,
-        vertices: traversed,
     })
 }
 
@@ -1043,7 +871,7 @@ fn route_search(
     route: ChainRoute,
     reads: bool,
 ) -> Result<CriticalPath, RouteFailure> {
-    let (vertices, all_edges, marks) = build_path_graph_with(sg, reads);
+    let (vertices, all_edges, marks, stated) = build_path_graph_with(sg, reads);
     if vertices.is_empty() {
         return Err(RouteFailure::NoRoute);
     }
@@ -1085,9 +913,99 @@ fn route_search(
         let all: Vec<usize> = (0..all_edges.len()).collect();
         on_routes(n, &all_edges, &all, &starts, &ends)
     };
-    let (edges, caches): (Vec<WeightedEdge>, Vec<Option<String>>) = kept
-        .iter()
-        .map(|&e| (all_edges[e], marks[e].clone()))
-        .unzip();
-    longest_or_first(sg, route, &vertices, &edges, &caches, &start, &fixed, &ends)
+    let g = route::Graph {
+        route: route_of(route),
+        vertices: (0..n)
+            .map(|v| {
+                let start = start[v].map(|before_ms| route::Start {
+                    before_ms,
+                    wait: None,
+                });
+                route_vertex(sg, &vertices[v], fixed[v], start)
+            })
+            .collect(),
+        edges: kept
+            .iter()
+            .map(|&e| route_edge(&all_edges[e], &marks[e], stated[e]))
+            .collect(),
+        ends,
+    };
+    searched(&g, &vertices)
+}
+
+fn route_of(r: ChainRoute) -> route::Route {
+    match r {
+        ChainRoute::Latest => route::Route::Latest,
+        ChainRoute::Earliest => route::Route::Earliest,
+    }
+}
+
+/// One path as [`route::Graph`] states it: its stated latency (`None` where
+/// none is), its clock's sampling, and whether it synchronises.
+fn route_vertex(
+    sg: &Subgraph,
+    v: &PathVertex,
+    stimulus: bool,
+    start: Option<route::Start>,
+) -> route::Vertex {
+    let (fqn, path) = v;
+    let node = sg.graph.view.node(fqn);
+    let exec_ms = node.and_then(|n| match path.as_deref().and_then(|p| n.paths.get(p)) {
+        Some(facts) => facts.max_latency_ms,
+        // The node's longest stated path, as `traversal_latency_ms`.
+        None => n
+            .paths
+            .values()
+            .filter_map(|p| p.max_latency_ms)
+            .reduce(f64::max)
+            .map(|m| m.max(0.0)),
+    });
+    let sampling_ms = node.map_or(0.0, |n| n.sampling_cost_ms(path.as_deref()));
+    // The search charges a path this, which is what a traversal costs.
+    debug_assert_eq!(
+        sampling_ms + exec_ms.unwrap_or(0.0),
+        node.map_or(0.0, |n| n.traversal_latency_ms(path.as_deref())),
+        "{fqn} {path:?}"
+    );
+    route::Vertex {
+        node: fqn.clone(),
+        path: path.clone(),
+        exec_ms,
+        sampling_ms,
+        sync: synchronises(sg, v),
+        stimulus,
+        start,
+    }
+}
+
+/// A kept edge as [`route::Graph`] states it. derive charges no sampled
+/// read's wait: that is a realizer's term.
+fn route_edge(e: &WeightedEdge, cache: &Option<String>, stated: Option<f64>) -> route::Edge {
+    route::Edge {
+        from: e.0,
+        to: e.1,
+        transport_ms: stated,
+        cache: cache.clone(),
+        wait: None,
+    }
+}
+
+/// [`search::longest_or_first`], read as derive's own [`CriticalPath`].
+fn searched(g: &route::Graph, vertices: &[PathVertex]) -> Result<CriticalPath, RouteFailure> {
+    match search::longest_or_first(g) {
+        Ok(found) => Ok(CriticalPath {
+            total_ms: found.total_ms,
+            sampling_cost_ms: found.sampling_cost_ms,
+            vertices: found.vertices,
+        }),
+        Err(search::RouteError::Cycle) => {
+            let edges: Vec<WeightedEdge> = g
+                .edges
+                .iter()
+                .map(|e| (e.from, e.to, e.transport_ms.unwrap_or(0.0)))
+                .collect();
+            Err(RouteFailure::Cycle(cycles(vertices, &edges)))
+        }
+        Err(search::RouteError::NoRoute) => Err(RouteFailure::NoRoute),
+    }
 }

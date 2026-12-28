@@ -6,6 +6,28 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.74 (unreleased)
+
+- **derive: one public route search.** `derive::search::longest_or_first` takes
+  a `derive::route::Graph` and returns the route a chain takes (`Found`):
+  its total, the vertices it traverses with the sampling each charged, the
+  readers whose wait is unknown, and `Decided`, what the total was decided
+  over, the losing branches included. It is the search derive's own chains
+  use. play_launch's resolver and nano-ros call it too, so the copy in
+  play_launch goes (play_launch #31, nano-ros#7164). It finds the route only.
+  Response times, and whether a total is a bound, stay with each realizer.
+- **derive: `route`, the search's input as data**, moved verbatim from
+  play_launch's `rt_engine::route`: paths with their stated latency and clock,
+  hops with their stated transport, cache and sampled-read wait, and where a
+  route may start. A value that may be unknown is an `Option` or
+  `Wait::Unknown`, never a number.
+- **Two terms the proof does not cover yet.** The search charges a sampled
+  read's wait on an edge and a start's wait. derive itself states neither;
+  play_launch does. `certified_route` proves the route sum without them, so
+  every wait a route charges is listed in `Found::assumed`. A certificate
+  claims only the total less those, or marks them as assumed. Derive's own
+  chain verdicts are unchanged.
+
 ## v0.3.73 - 2026-12-28
 
 GRAMMAR_VERSION moves to 0.3.73 and the workspace version to 0.45.0. The
