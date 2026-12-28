@@ -6,7 +6,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.75 (unreleased)
+## v0.3.75 - 2026-12-28
+
+GRAMMAR_VERSION moves to 0.3.75 and the workspace version to 0.47.0. The
+API break is additive: a new public module, `route::every`, re-exported as
+`derive::every`. Nothing existing changes behaviour.
 
 - **Every route of a chain: `route::every::every_route`.** Over the same
   `route::Graph` as the search, it lists every route from a start to an end,
