@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.73 (unreleased)
+## v0.3.73 - 2026-12-28
+
+GRAMMAR_VERSION moves to 0.3.73 and the workspace version to 0.45.0. The
+API break is additive: new public fields on `TaskDef` (`chibios`),
+`SubContract` and `SrvContract` (`arrival_ceiling`), so a struct literal
+outside these crates needs the new names. The model schema versions are
+unchanged: a complete model is still written as schema 7 and a partial one
+as 8.
 
 - **A task's `chibios` sub-table.** `[tasks.<name>]` (and the model's
   `execution.tasks`) gains a `chibios` placement table beside `posix`,
