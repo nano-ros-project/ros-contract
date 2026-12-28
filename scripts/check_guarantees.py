@@ -51,7 +51,7 @@ PLAN_ROW_RE = re.compile(r"^\|\s*(P\d+[a-z]?)\s*\|")
 
 # Rust crates of this workspace; their non-test sources are what an rlm
 # `rule` or `symbol` pointer resolves against.
-CRATE_DIRS = ("types", "check", "sched", "model", "derive", "conformance", "oracle", "rlx")
+CRATE_DIRS = ("types", "check", "sched", "model", "derive", "route", "conformance", "oracle", "rlx")
 
 
 def plan_ids(text: str) -> list[str]:
