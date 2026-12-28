@@ -1,0 +1,13 @@
+[package]
+name = "ros-launch-manifest-route"
+version.workspace = true
+edition.workspace = true
+description = "A chain's route-search input as data, and the one route search over it, shared by derive and both realizers' timing engines. Depends on std and serde only, and must stay that way: play_launch's ROS-free rt-engine and nano-ros depend on it"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

@@ -1,6 +1,6 @@
 //! The one route search every chain is routed by (play_launch #31,
 //! nano-ros#7164): [`longest_or_first`] over a [`route::Graph`]. derive's own
-//! chains call it ([`crate::graph`]), and so do the realizers, which lower
+//! chains call it (`derive::graph`), and so do the realizers, which lower
 //! their own graphs into the same data. It finds the route and what its
 //! total was decided over; it gives no verdict. Response times, and whether
 //! a route's total is a bound, are the realizer's composition.
@@ -9,9 +9,12 @@
 //! (`certified_route`) proves the route sum over paths and transports. Two
 //! terms here are not in that statement yet: a sampled read's wait on an
 //! edge ([`route::Edge::wait`]) and a start's wait ([`route::Start::wait`]).
-//! Each one a route charges is listed in [`Found::assumed`], so that a
-//! certificate claims only what the proved search gives and marks these as
-//! assumed: they may be used for verdicts, never to widen a certified claim.
+//! So a certificate claims [`Found::proved_total_ms`], the same search run
+//! with every wait dropped, and never `total_ms`. The total less the waits
+//! is not that figure: the waits can change which route wins, so the proved
+//! search may take another route, with a larger total (ros-contract #163).
+//! [`Found::assumed`] names each wait the route charged. The waits may decide
+//! a verdict; they never widen a certified claim.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -36,6 +39,11 @@ pub struct Found {
     pub vertex_sampling_ms: Vec<f64>,
     /// The readers on the route whose wait is unknown, charged nothing.
     pub unknown_reads: Vec<String>,
+    /// The total the proved search gives: the same search with every edge
+    /// and start wait dropped, so on the route that search picks, which need
+    /// not be this one. The only figure a certificate may claim. Equal to
+    /// `total_ms` when the graph states no wait.
+    pub proved_total_ms: f64,
     /// The wait terms the route charged that `certified_route` does not yet
     /// cover, each named with its ms: stated, not proved.
     pub assumed: Vec<String>,
@@ -212,6 +220,29 @@ pub fn topo_sort(n: usize, edges: &[(usize, usize, f64)]) -> Option<Vec<usize>> 
 /// contract key states either, so a bound through a cache rests on both
 /// (rlm #72).
 pub fn longest_or_first(g: &route::Graph) -> Result<Found, RouteError> {
+    let mut found = search(g)?;
+    let waits = g.edges.iter().any(|e| e.wait.is_some())
+        || g.vertices
+            .iter()
+            .any(|v| v.start.is_some_and(|s| s.wait.is_some()));
+    if waits {
+        let mut proved = g.clone();
+        for e in &mut proved.edges {
+            e.wait = None;
+        }
+        for v in &mut proved.vertices {
+            if let Some(s) = &mut v.start {
+                s.wait = None;
+            }
+        }
+        // The same vertices and edges, so the same ends are reached.
+        found.proved_total_ms = search(&proved)?.total_ms;
+    }
+    Ok(found)
+}
+
+/// One run of [`longest_or_first`], waits and all.
+fn search(g: &route::Graph) -> Result<Found, RouteError> {
     let s = Search::of(g);
     let n = s.vertices.len();
     let order = topo_sort(n, &s.edges).ok_or(RouteError::Cycle)?;
@@ -420,18 +451,22 @@ pub fn longest_or_first(g: &route::Graph) -> Result<Found, RouteError> {
         let mut here = 0.0_f64;
         // A sampled read's wait for an input-triggered reader: on the edge
         // that reached it, or, at the route's start, before it.
+        // The stimulus starts the route at its publication: a wait stated
+        // before it is not charged, so it is neither summed nor named.
         let at_start = prev.is_none();
-        match wait_of(prev.map(|(p, _)| p), v) {
+        let wait = if at_start && s.fixed[v] {
+            None
+        } else {
+            wait_of(prev.map(|(p, _)| p), v)
+        };
+        match wait {
             Some(Some(ms)) => {
                 here += ms;
-                // Charged in the total unless the stimulus starts there.
-                if !(at_start && s.fixed[v]) {
-                    assumed.push(if at_start {
-                        format!("the start wait of {step}, {ms} ms")
-                    } else {
-                        format!("the sampled read's wait of {step}, {ms} ms")
-                    });
-                }
+                assumed.push(if at_start {
+                    format!("the start wait of {step}, {ms} ms")
+                } else {
+                    format!("the sampled read's wait of {step}, {ms} ms")
+                });
             }
             Some(None) => unknown_reads.push(step),
             None => {}
@@ -449,6 +484,7 @@ pub fn longest_or_first(g: &route::Graph) -> Result<Found, RouteError> {
     assumed.reverse();
     Ok(Found {
         total_ms,
+        proved_total_ms: total_ms,
         sampling_cost_ms,
         vertices: traversed,
         vertex_sampling_ms,
@@ -579,19 +615,82 @@ mod tests {
         );
     }
 
-    /// The certificate guard: every wait a route charges is listed as
-    /// assumed, and the total less those is the total the proved search
-    /// gives without them. A route with no wait assumes nothing.
+    /// The certificate guard: every wait a route charges is named as
+    /// assumed, and the proved total is the search without waits. A route
+    /// with no wait assumes nothing.
     #[test]
     fn a_charged_wait_is_assumed_never_proved() {
         let plain = longest_or_first(&hop(None)).unwrap();
         assert!(plain.assumed.is_empty());
+        assert_eq!(plain.proved_total_ms, plain.total_ms);
         let waited = longest_or_first(&hop(Some(Wait::Known { ms: 3.0 }))).unwrap();
         assert_eq!(waited.assumed, ["the sampled read's wait of /b/p, 3 ms"]);
-        assert_eq!(waited.total_ms - 3.0, plain.total_ms);
+        assert_eq!(waited.total_ms, 8.0);
+        assert_eq!(waited.proved_total_ms, plain.total_ms);
         // An unknown wait is charged nothing, so nothing is assumed of it:
         // it is named as unknown instead.
         let unknown = longest_or_first(&hop(Some(Wait::Unknown))).unwrap();
         assert!(unknown.assumed.is_empty());
+    }
+
+    /// The waits change which route wins, so the proved total is not the
+    /// total less the waits (ros-contract #163, nros 241's probe): through /A,
+    /// 10 ms with a 5 ms wait, 15; less the wait, 10; the search without
+    /// waits goes through /B, 12.
+    #[test]
+    fn the_proved_total_is_searched_again_not_subtracted() {
+        let g = Graph {
+            route: Route::Latest,
+            vertices: vec![
+                stimulus("/s"),
+                vertex("/A", Some(10.0)),
+                vertex("/B", Some(12.0)),
+                vertex("/end", Some(0.0)),
+            ],
+            edges: vec![
+                Edge {
+                    transport_ms: None,
+                    ..edge(0, 1, Some(Wait::Known { ms: 5.0 }))
+                },
+                Edge {
+                    transport_ms: None,
+                    ..edge(0, 2, None)
+                },
+                Edge {
+                    transport_ms: None,
+                    ..edge(1, 3, None)
+                },
+                Edge {
+                    transport_ms: None,
+                    ..edge(2, 3, None)
+                },
+            ],
+            ends: vec![3],
+        };
+        let found = longest_or_first(&g).unwrap();
+        assert_eq!(found.total_ms, 15.0);
+        assert!(found.vertices.iter().any(|(n, _)| n == "/A"));
+        assert_eq!(found.assumed, ["the sampled read's wait of /A/p, 5 ms"]);
+        assert_eq!(found.proved_total_ms, 12.0);
+    }
+
+    /// A stimulus starts the route at its publication: a start wait stated
+    /// on it is charged nowhere, neither in the total nor in the sampling.
+    #[test]
+    fn a_stimulus_start_wait_is_charged_nowhere() {
+        for wait in [Wait::Known { ms: 7.0 }, Wait::Unknown] {
+            let mut g = hop(None);
+            g.vertices[0].start = Some(Start {
+                before_ms: 0.0,
+                wait: Some(wait),
+            });
+            let found = longest_or_first(&g).unwrap();
+            assert_eq!(found.total_ms, 5.0);
+            assert_eq!(found.sampling_cost_ms, 0.0);
+            assert_eq!(found.vertex_sampling_ms, [0.0, 0.0]);
+            assert!(found.assumed.is_empty());
+            assert!(found.unknown_reads.is_empty());
+            assert_eq!(found.proved_total_ms, 5.0);
+        }
     }
 }
