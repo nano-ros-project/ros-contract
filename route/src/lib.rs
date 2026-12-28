@@ -4,8 +4,11 @@
 //!
 //! - [`route`]: the search's input as data.
 //! - [`search`]: the one route search over it.
+//! - [`every`]: every route of a chain, for a verdict per route.
 //!
-//! derive re-exports both as `derive::route` and `derive::search`.
+//! derive re-exports them as `derive::route`, `derive::search` and
+//! `derive::every`.
 
+pub mod every;
 pub mod route;
 pub mod search;

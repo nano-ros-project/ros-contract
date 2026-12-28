@@ -6,6 +6,21 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.75 (unreleased)
+
+- **Every route of a chain: `route::every::every_route`.** Over the same
+  `route::Graph` as the search, it lists every route from a start to an end,
+  each as its vertices and the edge of each hop (by index into the graph),
+  so a caller that gives one verdict per route reads each hop's `cache` and
+  `wait` to tell a sampled read from a triggering one. Routes begin at the
+  stimulus or a vertex with a `start`, never enter the stimulus, and end at
+  any of `ends`. A cycle is skipped, not refused: an edge that would repeat
+  a vertex already on the route is not taken and is listed in
+  `Routes::closing_edges`, so a bound over these routes covers each loop
+  once at most, and says so. The caller's `limit` is never a silent cut: more
+  routes is `EveryRouteError::TooMany`. derive re-exports it as
+  `derive::every`. New public module and types.
+
 ## v0.3.74 - 2026-12-28
 
 GRAMMAR_VERSION moves to 0.3.74 and the workspace version to 0.46.0. A new
