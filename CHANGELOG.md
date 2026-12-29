@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.88 (unreleased)
+## v0.3.88 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.88; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` gains formats 15 (a cluster with
+non-preemptive sections and FIFO spin locks) and 16 (with FIFO suspension
+locks whose holder is boosted). `np` or `requests` in a format 9 or 12 case,
+which was ignored, is now a decode error. Formats 1 to 14 are otherwise
+answered as before.
 
 - **`rta-check` reads FIFO suspension locks on a cluster (format 16, #151).**
   Format 16 is format 15 plus locks of protocol `fifo_suspend`: FIFO
