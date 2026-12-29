@@ -423,4 +423,5 @@
 {"answer":{"unanalysable":"releases"},"id":"below-unproved","task":0}
 {"error":"core.facts.tasks[0].level: level 0 is the pool's","id":"below-err-level0"}
 {"error":"cpu: 7 is not in pool.facts.pool.set","id":"below-err-cpu"}
-{"error":"core.check: format 14 answers \"answer\" only","id":"below-err-answerall"}
+{"answer":"bounded","assumed":{"cpu":1,"pool":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"pool_R":10},"id":"below-answerall","task":0}
+{"answer":"bounded","assumed":{"cpu":1,"pool":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"pool_R":10},"id":"below-callback","task":0}

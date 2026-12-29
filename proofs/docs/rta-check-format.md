@@ -465,9 +465,10 @@ also run on. It joins a format-11 pool and a format-5 core:
 - Level 0 is the pool's. Every task level, threshold and lock ceiling of the
   core must be 1 or more, or the case is a decode error. A lock shared
   between a pool callback and the core therefore cannot be stated.
-- The core is answered with `answer` (`check: "answer"`, `r_ends: "tail"`, no
-  `tail_cost` or `tail_lock`, or it is a decode error), and with its stated
-  releases, as format 5.
+- The core is answered as format 5, with its stated releases: `answer` or
+  `answerAll`, `r_ends` `"tail"` or `"callback"`, and `tail_cost` and
+  `tail_lock` as format 5 reads them (since v0.3.86; v0.3.85 took `answer`
+  with no tail only). The pool's task has no tail.
 - `cpu` not in the pool's `set` is a decode error.
 
 A `bounded` line adds `"assumed": {"cpu", "pool_R", "pool": <format 11's
@@ -477,12 +478,13 @@ assumed>}`.
 in every run where the pool keeps format 11's premises and the core keeps
 its executor's rules except where `cpu` runs the pool or a load above it,
 and is idle there, every job of the claimed task is done within `R` of its
-release. Not answered: `answerAll`, own tails and the pass and burst paths
-below a pool. They come later.
+release (`pool_below_task_tail`, `pool_below_task_tail_all`,
+`pool_below_callback`, `pool_below_callback_all` in `Check/PoolBelowAll.lean`
+carry every format-5 path).
 
 The `below-` cases show a bounded core, one not shown, one bounded only under the `within` charge (`below-within-tighter`), the same core on the
 CPU that also carries an `above` load, a pool not shown, the stock dispatch,
-unproved releases, and the decode errors.
+unproved releases, `answerAll`, a callback with its own tail, and the decode errors.
 
 **Format 13** (rlm #206) is format 6, a system of format-5 cases and its
 streams, with the streams **judged jointly**. Format 6 builds the streams

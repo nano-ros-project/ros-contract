@@ -13,6 +13,7 @@ import RlmProofs.Check.GlobalIrq
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
 import RlmProofs.Check.PoolBelowWithin
+import RlmProofs.Check.PoolBelowAll
 
 /-!
 # `lake exe rta-check`
@@ -815,10 +816,6 @@ where
       | .ok d => pure d
       | .error e => throw s!"core.{e}"
     let some k := d.case5 | throw "core.format: the core is a format-5 case"
-    if k.all then throw "core.check: format 14 answers \"answer\" only"
-    if k.toCallback then throw "core.r_ends: format 14 answers \"tail\" only"
-    if k.tc.isSome then throw "core.facts.tail_cost: format 14 takes none"
-    if k.tl.isSome then throw "core.facts.tail_lock: format 14 takes none"
     for h : m in [0:k.n] do
       let t := k.f.task ⟨m, h.2.1⟩
       unless 1 ≤ t.level do throw s!"core.facts.tasks[{m}].level: level 0 is the pool's"
@@ -832,14 +829,24 @@ where
     if !(RlmProofs.Rta.Pool.poolCheck pp.f pp.R) then
       return (id, k.claims.map fun x => lineOf x.1.val (Json.mkObj [("pool", "not_shown")]) [])
     if hok : pp.f.ok = true then
-      let f' := k.f.withTop 0 (RlmProofs.Rta.Pool.withinCurve pp.f hok pp.R cpu)
-      let rel : Fin (k.n + 1) → Bool := Fin.lastCases true fun i => k.stated i.val
+      -- The core with the pool on top as task `n`, answered as format 5
+      -- (`Case5.answers`): sound by `pool_below_task_tail`,
+      -- `pool_below_task_tail_all`, `pool_below_callback` and
+      -- `pool_below_callback_all` (`Check/PoolBelowAll.lean`) on the curve
+      -- `withinCurve`.
+      let k' : Case5 := {
+        n := k.n + 1
+        f := k.f.withTop 0 (RlmProofs.Rta.Pool.withinCurve pp.f hok pp.R cpu)
+        tc := k.tc.map liftTail
+        tl := k.tl.map fun t => ⟨t.lock, t.hold, t.handoff⟩
+        all := k.all, toCallback := k.toCallback, origin := k.origin
+        claims := k.claims.map fun (i, R, w) => (i.castSucc, R, w)
+        stated := fun m => m == k.n || k.stated m }
       let assumed := Json.mkObj [("cpu", Json.num cpu), ("pool_R", Json.num pp.R), ("pool", pp.assumed)]
-      return (id, k.claims.map fun (i, R, w) =>
-        let a := withReleases f' rel i.castSucc (answer f' i.castSucc w k.origin R)
+      return (id, (k'.answers k'.stated).map fun (m, a) =>
         match a with
-        | .bounded => lineOf i.val (answerJson a) [("assumed", assumed)]
-        | _ => lineOf i.val (answerJson a) [])
+        | .bounded => lineOf m (answerJson a) [("assumed", assumed)]
+        | _ => lineOf m (answerJson a) [])
     else
       return (id, k.claims.map fun x => lineOf x.1.val (Json.mkObj [("pool", "not_shown")]) [])
   taskJson (g : Nat × Nat) : Json := Json.mkObj [("case", Json.num g.1), ("task", Json.num g.2)]

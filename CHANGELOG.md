@@ -8,6 +8,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.86 (unreleased)
 
+- **Format 14 answers every format-5 path below a pool (#208).** The core
+  may now be `answerAll` and `r_ends: "callback"`, with `tail_cost` and
+  `tail_lock`. It is answered as a format-5 case on the core with the pool
+  on top, sound by `Check/PoolBelowAll.lean`. A case v0.3.85 refused as a
+  decode error (`answerAll`) is now answered. Every other answer is
+  unchanged.
+
 - **Format 14 charges a burst-1 pool callback by `within` (#208).** The core
   below a pool is now answered on `withinCurve`. A burst-1 pool callback is
   charged Bertogna and Cirinei's `within` at the pool's `R`, and any other
