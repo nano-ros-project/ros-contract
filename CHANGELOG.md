@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.81 (unreleased)
+## v0.3.81 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.81; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` gains format 7, routes across a system's
+cores; formats 1 to 6 are answered as before. The rest is proofs (a periodic
+server's supply and demand, run-level sustainability, the supply-bound
+groundwork and the system trace) and documentation (an arrival curve counts
+deliveries).
 
 - **Sustainability at the level of runs** (`Check/RunSustain.lean`, P18,
   #173): a route `rta-check` certifies keeps its bound whatever its jobs'
