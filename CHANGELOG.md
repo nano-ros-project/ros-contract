@@ -8,6 +8,19 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.82 (unreleased)
 
+- **`rta-check` answers chains through nodes outside the system (format 10,
+  #30).** Format 10 is format 7 plus `chains`: `legs` alternating routes
+  (a first task and streams, as format 7) and external legs
+  (`{"external": {"from_out": ..., "bound": D}}`), starting and ending with
+  a route, and a `bound`. An external leg is a stated bound from the route
+  before it publishing on its output to the route after it taking from
+  outside, covering whatever lies between (transport and a node with no
+  case). A chain is `certified` with its total (each route's total plus
+  each leg's bound) when every route walks and the total is within the
+  bound, listing its streams under `assumed.lossless` and its external
+  legs under `assumed.legs`; `exceeds`; or `unknown` naming the segment
+  and the fault. `chain_check_sound` (`Link/RouteChain.lean`).
+
 - **Dispatch lag on the cluster** (`Rta/GlobalLag.lean`, #151, P15): the
   global fixed-priority bound under a dispatch lag `Δ`. A waiting job may go
   unserved while a CPU idles or runs less urgent work only within `Δ` after

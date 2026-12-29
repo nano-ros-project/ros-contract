@@ -30,6 +30,7 @@ as predicates over σ.
 | `RlmProofs/Check/RouteArrivals.lean` | a run's arrivals along a route without a cycle meet the propagated ones: one hop from a checked bound, and every stream of a route whose arrivals pass the check (rlm #140) |
 | `RlmProofs/Check/System.lean` | format 6's system check: which streams between cores' cases hold, built up from none so a cycle never does, each resting only on streams that held a round earlier (rlm #165) |
 | `RlmProofs/Link/RouteCheck.lean` | format 7's route check: a route across a system's streams is `certified`, `exceeds` or `unknown`, and `route_check_sound` bounds a certified one on every run that keeps the system and delivers its streams (rlm #30) |
+| `RlmProofs/Link/RouteChain.lean` | format 10's chain check: format 7 routes joined by stated external legs through nodes with no case, `certified`, `exceeds` or `unknown`, and `chain_check_sound` (rlm #30) |
 | `RlmProofs/Check/Chain.lean` | checks of a claimed end-to-end bound: one route, all routes, the first output when some routes lose the change |
 | `RlmProofs/Check/Joins.lean` | the same where routes meet: two instants per point, the first output that reflects the change and the last that may not |
 | `RlmProofs/Compose/Order.lean` | when a cache keeps the change: one route feeds it, and each path and hop keeps the order |

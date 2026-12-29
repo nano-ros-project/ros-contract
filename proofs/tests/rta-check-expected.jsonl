@@ -240,3 +240,14 @@
 {"answer":"bounded","id":"gfp-lag-zero","task":1}
 {"answer":"bounded","id":"gfp-lag-zero","task":2}
 {"error":"facts.cluster.lag: not a natural number","id":"gfp-lag-bad"}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"chain-ext","stream":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"chain-ext","stream":1}
+{"answer":"certified","assumed":{"legs":[{"bound":5,"from_out":"/relay/out"}],"lossless":[1]},"chain":0,"id":"chain-ext","total":12}
+{"answer":"exceeds","chain":1,"id":"chain-ext","total":12}
+{"answer":{"unknown":{"segment":1,"why":{"not_from":{"stream":1,"task":{"case":2,"task":0}}}}},"chain":2,"id":"chain-ext"}
+{"answer":"certified","assumed":{"legs":[],"lossless":[1,0]},"chain":3,"id":"chain-ext","total":8}
+{"error":"chains[0].legs: routes and external legs alternate, starting and ending with a route","id":"chain-even-legs"}
+{"error":"chains: format 7 has no chains; state format 10","id":"chain-format-7"}

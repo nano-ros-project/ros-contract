@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) and format 9 (a cluster under global fixed priority) from v0.3.82.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
-claims on one core (format 8), and a cluster under global fixed priority
-(format 9). Certificates for hazard bounds are a
+claims on one core (format 8), a cluster under global fixed priority
+(format 9), and chains of routes through nodes outside a system (format 10). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -272,6 +272,49 @@ by the system's streams, each checked against a stated bound.
 The `route-` cases show a certified route, one over its bound, a route
 stated against its stream, a stream that does not exist, a stream that does
 not hold, a three-core chain, and `routes` refused in format 6.
+
+**Format 10** (rlm #30) is format 7 plus **chains**: routes joined by
+external legs, for a chain that passes through a node with no case of its
+own (not real-time, or on a CPU outside the system).
+
+```json
+{"format": 10, ..., "cases": [...], "streams": [...], "routes": [...],
+ "chains": [{"legs": [
+     {"route": {"start": {"case": 0, "task": 0}, "streams": [1]}},
+     {"external": {"from_out": "/relay/out", "bound": 5}},
+     {"route": {"start": {"case": 2, "task": 0}, "streams": []}}],
+   "bound": 12}]}
+```
+
+- `legs` alternate routes (as format 7's: a first task and the streams it
+  crosses) and external legs, starting and ending with a route.
+- An external leg's `bound` is stated: from the route before it publishing
+  on its output to the route after it taking that change from outside,
+  covering transport in, the node with no case, and transport out.
+  `from_out` names where it comes from, for the reader; the checker does
+  not read it. The route after an external leg starts at a task released
+  from outside the system.
+- One line per chain, after the routes' lines:
+  `{"id": ..., "chain": k, "answer": "certified", "total": n, "assumed":
+  {"lossless": [...], "legs": [{"from_out": ..., "bound": D}, ...]}}` when
+  every route walks as format 7's does and `n`, the routes' totals plus the
+  legs' bounds, is at most `bound`; `"exceeds"` with `total` when it is
+  over; `{"unknown": {"segment": i, "why": ...}}` naming the first route at
+  fault, counted from 0, with format 7's reasons.
+- **What `certified` means** (`Link/RouteChain.lean`,
+  `chain_check_sound`): on every run that keeps the system and delivers its
+  streams as stated, and in which every external leg holds (`ExtHop`: each
+  output of the route before it that reflects the change is followed within
+  the bound by an outside input of the route after it that reflects it), a
+  change the first route's first task takes from outside at `t` shows in
+  the last route's output by `t + bound`. The legs are never checked, hence
+  `assumed.legs`: a chain through a stated leg is certified on that
+  statement, not proved end to end.
+- `chains` in format 6 or 7 is a decode error.
+
+The `chain-` cases show a certified chain, one over its bound, a route
+stated against its stream inside a chain, a chain of one route, an even
+number of legs refused, and `chains` refused in format 7.
 
 **Format 8** (rlm #32) is format 5 plus an optional **`twca` block** on any
 claim: a typical worst-case analysis of how many of the claim's jobs can

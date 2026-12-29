@@ -5,14 +5,14 @@ import RlmProofs.Check.OwnTail
 import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
-import RlmProofs.Link.RouteCheck
+import RlmProofs.Link.RouteChain
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
 
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 9), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 10), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -435,7 +435,8 @@ where
   checkSystem (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
     let fmt ← nat j "" "format"
-    unless fmt == 6 || fmt == 7 do throw s!"format: a system is format 6 or 7, not {fmt}"
+    unless fmt == 6 || fmt == 7 || fmt == 10 do
+      throw s!"format: a system is format 6, 7 or 10, not {fmt}"
     let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
     let mut cases : Array Decoded := #[]
     for h : c in [0:cs.size] do
@@ -473,7 +474,7 @@ where
     match j.getObjVal? "routes" with
     | .error _ | .ok .null => pure ()
     | .ok rj =>
-      unless fmt == 7 do throw "routes: format 6 has no routes; state format 7"
+      unless fmt == 7 || fmt == 10 do throw "routes: format 6 has no routes; state format 7"
       let .ok rs := rj.getArr? | throw "routes: not a list"
       for h : k in [0:rs.size] do
         let p := s!"routes[{k}]."
@@ -483,6 +484,41 @@ where
         let ls ← natList (← field rs[k] p "streams") s!"{p}streams"
         let B ← nat rs[k] p "bound"
         routes := routes.push (ci, t, ls, B)
+    -- Format 10 (rlm #30): chains of routes joined by stated external legs.
+    let mut chains : Array (RlmProofs.Link.Seg × List (Nat × RlmProofs.Link.Seg) × List (String × Nat) × Nat) := #[]
+    match j.getObjVal? "chains" with
+    | .error _ | .ok .null => pure ()
+    | .ok cj =>
+      unless fmt == 10 do throw s!"chains: format {fmt} has no chains; state format 10"
+      let .ok chs := cj.getArr? | throw "chains: not a list"
+      for h : k in [0:chs.size] do
+        let p := s!"chains[{k}]."
+        let .ok legs := (← field chs[k] p "legs").getArr? | throw s!"{p}legs: not a list"
+        let seg (l : Json) (q : String) : Decode RlmProofs.Link.Seg := do
+          let r ← field l q "route"
+          let st ← field r s!"{q}route." "start"
+          let ci ← nat st s!"{q}route.start." "case"
+          let t ← nat st s!"{q}route.start." "task"
+          let ls ← natList (← field r s!"{q}route." "streams") s!"{q}route.streams"
+          pure ⟨(ci, t), ls, "", ""⟩
+        unless legs.size % 2 == 1 do
+          throw s!"{p}legs: routes and external legs alternate, starting and ending with a route"
+        let first ← seg legs[0]! s!"{p}legs[0]."
+        let mut rest : List (Nat × RlmProofs.Link.Seg) := []
+        let mut ext : List (String × Nat) := []
+        let mut x := 1
+        while x < legs.size do
+          let q := s!"{p}legs[{x}]."
+          let e ← field legs[x]! q "external"
+          let from' ← match (← field e s!"{q}external." "from_out").getStr? with
+            | .ok v => pure v
+            | .error _ => throw s!"{q}external.from_out: not a string"
+          let D ← nat e s!"{q}external." "bound"
+          let s' ← seg legs[x+1]! s!"{p}legs[{x+1}]."
+          rest := rest ++ [(D, s')]
+          ext := ext ++ [(from', D)]
+          x := x + 2
+        chains := chains.push (first, rest, ext, ← nat chs[k] p "bound")
     let mut cs5 : Array Case5 := #[]
     for d in cases do
       match d.case5 with
@@ -514,7 +550,26 @@ where
     for h : k in [0:routes.size] do
       let (ci, t, ls, B) := routes[k]
       out := out.push (routeLine id k ls (RlmProofs.Link.routeCheck cs5 streams (ci, t) ls B))
+    -- Each chain: `chainCheck` (`Link/RouteChain.lean`), sound by
+    -- `chain_check_sound`. A certified chain takes its streams' no loss and
+    -- its external legs on trust.
+    for h : k in [0:chains.size] do
+      let (s0, rest, ext, B) := chains[k]
+      let ls := s0.ls ++ rest.flatMap (·.2.ls)
+      out := out.push (chainLine id k ls ext (RlmProofs.Link.chainCheck cs5 streams s0 rest B))
     pure (id, out)
+  chainLine (id : Json) (k : Nat) (ls : List Nat) (ext : List (String × Nat)) :
+      RlmProofs.Link.ChainAnswer → Json
+    | .certified tot => Json.mkObj [("id", id), ("chain", Json.num k), ("answer", "certified"),
+        ("total", Json.num tot),
+        ("assumed", Json.mkObj [
+          ("lossless", Json.arr (ls.map (fun (s : Nat) => (Json.num s : Json))).toArray),
+          ("legs", Json.arr (ext.map (fun (f, D) =>
+            Json.mkObj [("from_out", Json.str f), ("bound", Json.num D)])).toArray)])]
+    | .exceeds tot => Json.mkObj [("id", id), ("chain", Json.num k), ("answer", "exceeds"),
+        ("total", Json.num tot)]
+    | .unknown seg w => Json.mkObj [("id", id), ("chain", Json.num k),
+        ("answer", Json.mkObj [("unknown", Json.mkObj [("segment", Json.num seg), ("why", whyJson w)])])]
   /-- Format 9 (rlm #151): one cluster of identical CPUs under global fixed
   priority with dispatch lag `lag` (0 is work conserving), answered by
   `answerGlobal` (`Check/Global.lean`), sound by `answer_global_sound`. The claims hold jointly, so each claim is
