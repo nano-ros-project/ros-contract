@@ -195,6 +195,21 @@ callback that a message releases instead of taking them on trust.
   streams that held a round earlier, so ordered by round they feed forward,
   as `meets_of_check` asks.
 - The answers are printed per case, under each case's `id`.
+- Then, for each stream that holds, one line under the system's `id`:
+  `{"id": ..., "stream": k, "assumed": {"best": b, "dmin": l, "dmax": h}}`
+  (`best` only where above 0). These are stated, never checked: one
+  overstated makes the consumer's jitter too small, so a reader that takes a
+  `bounded` as proved also takes these as assumed.
+- **What `bounded` means in a system** (`Check/SystemRuns.lean`):
+  `system_sound`, every claim answered `bounded` holds in every run that
+  keeps each core's scheduling rules, each `"proved"` task's period and
+  jitter, and each stream's link: the consumer's job `j` is released by the
+  message the producer's job `σ j` emits no sooner than `best` after its
+  release and no later than its end (its callback, for `r_ends:
+  "callback"`), delivered within `[dmin, dmax]`. `system_meets` gives the
+  consumer of each stream that holds its stated period and jitter. The
+  checker answers with the definitions these theorems are about
+  (`Case5.answers`, `views`, `systemRel`).
 
 A decode error anywhere in the system is one `error` line under the system's
 `id`. The `sys-` cases show:

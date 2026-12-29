@@ -31,10 +31,9 @@ refused, not assumed.
 **What a passing check gives** (`established_stratified`): every stream that
 holds rests only on streams that held a round earlier. Ordered by round, the
 streams feed forward (`Streams.FeedForward`), each hop is `meets_downstream`'s
-with the producer's checked bound, and `meets_of_check` gives every consumer's
-releases. The composition of a whole system's runs is not stated here; it is
-`meets_of_check` with the per-core soundness of the answers, as #140 composes
-one hop.
+with the producer's checked bound. What that gives a whole system's runs is
+`system_meets` and `system_sound` in `Check/SystemRuns.lean`, by induction
+over the rounds.
 -/
 
 namespace RlmProofs.Check
@@ -60,7 +59,7 @@ structure CaseView where
   bound : (Nat → Bool) → Nat → Option Nat
 
 /-- Monotone in the releases: more releases proved never takes a bound away.
-`withReleases` is, since `releasesKept` only reads `rel` positively. -/
+The view `rta-check` builds is (`Case5.view_monotone`). -/
 def CaseView.Monotone (c : CaseView) : Prop :=
   ∀ r r' : Nat → Bool, (∀ m, r m = true → r' m = true) →
     ∀ m R, c.bound r m = some R → c.bound r' m = some R

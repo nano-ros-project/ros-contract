@@ -139,10 +139,12 @@
 {"answer":{"unanalysable":"releases"},"id":"otb-format5-subscription-unproved","task":2}
 {"answer":"bounded","id":"ff-a","task":0}
 {"answer":"bounded","id":"ff-b","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sys-feed-forward","stream":0}
 {"answer":"bounded","id":"js-a","task":0}
 {"answer":{"unanalysable":"releases"},"id":"js-b","task":0}
 {"answer":"bounded","id":"bc-a","task":0}
 {"answer":"bounded","id":"bc-b","task":0}
+{"assumed":{"best":1,"dmax":1,"dmin":1},"id":"sys-best-case","stream":0}
 {"answer":"bounded","id":"ba-a","task":0}
 {"answer":{"unanalysable":"releases"},"id":"ba-b","task":0}
 {"answer":"bounded","id":"pd-a","task":0}
@@ -153,13 +155,17 @@
 {"answer":{"unanalysable":"releases"},"id":"cr-b","task":0}
 {"answer":"bounded","id":"sb-a","task":0}
 {"answer":"bounded","id":"sb-a","task":1}
+{"assumed":{"dmax":1,"dmin":0},"id":"sys-same-core-below","stream":0}
 {"answer":{"unanalysable":"releases"},"id":"su-a","task":0}
 {"answer":{"unanalysable":"releases"},"id":"su-a","task":1}
 {"answer":"bounded","id":"ch-a","task":0}
 {"answer":"bounded","id":"ch-b","task":0}
 {"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sys-chain","stream":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sys-chain","stream":1}
 {"answer":"bounded","id":"cs-a","task":0}
 {"answer":"bounded","id":"cs-b","task":0}
 {"answer":{"unanalysable":"releases"},"id":"cs-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sys-chain-short","stream":1}
 {"error":"streams[0].consumer: task 0 of case 1 is not stated \"stream\"","id":"sys-not-stream"}
 {"error":"facts.tasks[0].releases: \"stream\" is read only in a system (format 6)","id":"stream-outside"}
