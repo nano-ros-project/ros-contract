@@ -546,6 +546,24 @@ sources**, `facts.cluster.irq` (required, a list, possibly empty):
   the sources' stated response bounds.
 - With `irq: []` every answer is format 9's (`answerIrq_nil`).
 
+**A held job's home CPUs** (since v0.3.87, rlm #151 scope note v1.3; all
+optional, and with none of them format 12 answers exactly as before):
+- A source may state `"cpus": [..]`, the CPUs it can interrupt. Absent means
+  every CPU of the cluster. A CPU not below `cpus` is a decode error. A
+  per-CPU tick is a source with one CPU.
+- A claim may state `"migrations": M`: in its window the claimed job is at
+  home on at most `M + 1` CPUs. That takes the premise that a running job is
+  not moved mid-run, so the cluster must state `"no_midrun_migration": true`.
+  A claim with `migrations` and no such flag is a decode error. On Linux,
+  push and pull move only a task that is not running, and an interrupted task
+  is still current on its CPU, so the premise holds for SCHED_FIFO. Zephyr SMP
+  needs its own argument.
+- Such a claim's held charge is the least of today's and
+  `Σ_{sources not pinned} U_s(R) + min(m, M + 1) · max_c Σ_{sources pinned to c} U_s(R)`
+  (`answerIrqHeld`, sound by `answer_irq_held_sound`). It is never more than
+  before. A `bounded` line adds `"no_midrun_migration": true` and the claim's
+  `"migrations"` under `assumed`.
+
 **What `bounded` means** (`Check/GlobalIrq.lean`, `answer_irq_sound`): as
 format 9, in every run that also keeps each source's arrivals and response
 bound and the interrupt rule (`Rta.Global.ObeysIrq`: besides the lag rule, a

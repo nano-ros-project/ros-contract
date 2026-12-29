@@ -8,6 +8,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.87 (unreleased)
 
+- **`rta-check` format 12 reads a held job's home CPUs (#151).** These keys
+  are optional: a source's `cpus`, a claim's `migrations`, and the cluster's
+  `no_midrun_migration`. A claim that states `migrations` is charged only the
+  sources of the CPUs its job can be at home on (`answerIrqHeld`), never more
+  than before. With none of the keys, format 12 answers as before
+  (`answerIrqHeld_none`). 6 `irq-home-` and `irq-err-home-` goldens.
+
 - **A held job is charged only the sources of the CPUs it is at home on (#151, scope note v1.3, B1).** `ObeysIrqBy` is `ObeysIrq` with any held escape (`ObeysIrqBy.wide` takes an escape inside "some CPU is in a handler" back to `ObeysIrq`), and `global_irq_by_sound` is `global_irq_sound`'s argument for it with a per-claim held charge. With the escape on the job's home CPU (`IRun.heldOn`), each source on its affinity (`AffOk`) and each job at home on at most `M + 1` CPUs in its window (`Visits`), its held instants are at most `heldChargeOn`: the sources not pinned to one CPU undivided, plus `min(m, M + 1)` times the most any one CPU's pinned sources run (`held_on_le`); `heldChargeBy` takes the smaller of that and `heldCharge`, and `global_irq_home_sound` uses it. `Check.Global.answerIrqHeld` is format 12's check with a per-claim `migrations` and per-source `cpus` (since v0.3.87); with no claim stating `M` it answers exactly as `answerIrq` (`answerIrqHeld_none`), and `answer_irq_held_sound` is its soundness. On two CPUs with a tick pinned to each, claims of 5 pass at `M = 0` where `heldCharge` leaves them not shown (`GlobalIrqHeldExample`).
 
 ## v0.3.86 - 2026-12-30

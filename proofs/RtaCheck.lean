@@ -10,6 +10,7 @@ import RlmProofs.Link.RouteChain
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
+import RlmProofs.Check.GlobalIrqHeld
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
 import RlmProofs.Check.PoolBelowWithin
@@ -621,12 +622,20 @@ where
         period := ← nat ts[m] p "period", jitter := ← nat ts[m] p "jitter" }
     let .ok cs := (← field j "" "claims").getArr? | throw "claims: not a list"
     let mut claims : Array (Nat × Nat) := #[]
+    let mut migs : Array (Nat × Nat) := #[]
     for h : k in [0:cs.size] do
       let p := s!"claims[{k}]."
       let t ← nat cs[k] p "task"
       unless t < n do throw s!"{p}task: {t} is not < {n}"
       if claims.any (·.1 == t) then throw s!"{p}task: task {t} already has a claim"
       claims := claims.push (t, ← nat cs[k] p "R")
+      -- Format 12, since v0.3.87 (rlm #151, scope note v1.3): how many CPUs
+      -- the claimed job can be at home on in its window, less one.
+      match cs[k].getObjVal? "migrations" with
+      | .error _ | .ok .null => pure ()
+      | .ok v => match v.getNat? with
+        | .ok M => migs := migs.push (t, M)
+        | .error _ => throw s!"{p}migrations: not a natural number"
     -- The dispatch lag Δ (`Rta/GlobalLag.lean`); absent is 0, work
     -- conservation exactly.
     let lag ← match cl.getObjVal? "lag" with
@@ -643,6 +652,7 @@ where
     let fmt ← nat j "" "format"
     let mut srcs : Array RlmProofs.Rta.Global.IrqSrc := #[]
     let mut echo : Array Json := #[]
+    let mut affs : Array (List Nat) := #[]
     if fmt == 12 then
       let .ok is := (← field cl "facts.cluster." "irq").getArr? | throw "facts.cluster.irq: not a list"
       for h : k in [0:is.size] do
@@ -657,9 +667,29 @@ where
         unless x.cost ≤ x.period do throw s!"{p}cost: above the period"
         unless x.cost ≤ x.resp do throw s!"{p}R: below the cost"
         srcs := srcs.push x
+        -- The CPUs it can interrupt (since v0.3.87); absent, every CPU.
+        let aff ← match is[k].getObjVal? "cpus" with
+          | .error _ | .ok .null => pure (List.range cpus)
+          | .ok v =>
+            let l ← natList v s!"{p}cpus"
+            for c in l do
+              unless c < cpus do throw s!"{p}cpus: {c} is not < {cpus}"
+            pure l
+        affs := affs.push aff
         echo := echo.push (Json.mkObj [("name", Json.str name), ("R", Json.num x.resp)])
+    -- Stated migration counts take the premise that a running job is not
+    -- moved mid-run (`Rta/GlobalIrqBy.lean`); without it they are refused.
+    let noMid ← optBool cl "facts.cluster." "no_midrun_migration"
+    unless migs.isEmpty do
+      unless fmt == 12 do throw "claims: migrations is read only in format 12"
+      unless noMid == some true do
+        throw "facts.cluster.no_midrun_migration: a claim states migrations, so it must be true"
+    let srcL := srcs.toList
+    let aff : Fin srcL.length → List (Fin f.cpus) := fun s =>
+      (affs.getD s.val []).filterMap fun c => if h : c < cpus then some ⟨c, h⟩ else none
+    let mig : Fin n → Option Nat := fun m => (migs.find? (·.1 == m.val)).map (·.2)
     let (a, irqAt) : RlmProofs.Check.Global.GlobalAnswer n × Option Nat :=
-      match RlmProofs.Check.Global.answerIrq f srcs.toList cf with
+      match RlmProofs.Check.Global.answerIrqHeld f srcL aff mig cf with
       | .answer a => (a, none)
       | .irq_exceeds c => (.bounded, some c.val)
     let ans (k : Nat) : Json := match irqAt with
@@ -677,7 +707,10 @@ where
     pure (id, claims.map fun (k, _) =>
       if fmt == 12 && irqAt.isNone && (match a with | .bounded => true | _ => false) then
         Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k),
-          ("assumed", Json.mkObj [("irq", Json.arr echo)])]
+          ("assumed", Json.mkObj ([("irq", Json.arr echo)] ++
+            match migs.find? (·.1 == k) with
+            | some (_, M) => [("no_midrun_migration", Json.bool true), ("migrations", Json.num M)]
+            | none => []))]
       else Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
   /-- Format 11 (rlm #172): a pool of workers sharing one ready set on a set
   of CPUs, bounded by its serialised core. Answered by `Rta.Pool.poolCheck`,
