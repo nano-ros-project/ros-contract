@@ -152,7 +152,12 @@ evidence = [
 id = "P1c"
 title = "Weakly-hard deadline misses: at most m in any K"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "Typical worst-case analysis, generic: from four hypotheses (activations in the order of their busy windows, at most `N_b` activations in a window, a window holding a miss impacted by an unschedulable combination of overload activations, and at most `Ω j K` overload activations of task `j` impacting the windows of `K` consecutive activations), the misses among any `K` consecutive activations are at most `N_b · ⌊Σ_j y j · Ω j K / s⌋`, for any dual certificate (weights `y` under which every unschedulable combination weighs at least `s`), so a checker tests a certificate rather than solving the packing problem. The hypotheses follow Quinton et al. (2012) and Xu et al. (2015), to be renamed after the generic Coq proof (Fradet et al., 2018). Not yet shown of a fixed-priority level, nor tied to `miss`."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.dmm_bound" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.Example.hyps" },
+]
 [property.static]
 status = "partial"
 note = "The analysis accepts a response over the deadline when the stated miss tolerance allows it; the (m, K) bound is not derived by a typical-worst-case analysis. It rests on the same response times, which miss several messages of one subscription waiting together."
