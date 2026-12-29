@@ -556,6 +556,8 @@ where
         else Json.mkObj [("joint", Json.num c.val)]
       | .not_shown c =>
         if c.val == k then "not_shown" else Json.mkObj [("joint", Json.num c.val)]
+      | .lag_exceeds c =>
+        if c.val == k then "lag_exceeds" else Json.mkObj [("joint", Json.num c.val)]
     pure (id, claims.map fun (k, _) =>
       Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
   taskJson (g : Nat × Nat) : Json := Json.mkObj [("case", Json.num g.1), ("task", Json.num g.2)]

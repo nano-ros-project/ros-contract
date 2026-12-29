@@ -20,7 +20,7 @@ def tasks : Fin 3 → GTask
   | 1 => ⟨1, 1, 4, 0⟩
   | 2 => ⟨2, 2, 4, 0⟩
 
-def facts : GFacts 3 := ⟨2, tasks⟩
+def facts : GFacts 3 := { cpus := 2, task := tasks }
 
 def claims : Fin 3 → Option Nat
   | 0 => some 1
@@ -198,7 +198,7 @@ theorem obeys : Obeys facts.task run where
 /-- **The check's bound holds of the run**: task 2's jobs are done within 3 of
 their release. -/
 theorem task2_bound (k : Nat) : 2 ≤ run.service ⟨2, k⟩ (run.release 2 k + 3) :=
-  answer_global_sound bounded run obeys (k := 2) rfl k
+  answer_global_sound_wc bounded rfl run obeys (k := 2) rfl k
 
 /-- **And 3 is reached**: done at 3, not at 2. -/
 example (k : Nat) : run.service ⟨2, k⟩ (4 * k + 3) = 2 ∧ run.service ⟨2, k⟩ (4 * k + 2) = 1 := by

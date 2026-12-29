@@ -371,6 +371,23 @@ producer's premise. Not answered: a dispatch lag, non-preemptible sections,
 locks, affinity narrower than the cluster, callbacks on a worker pool. A job may
 take any time up to its `cost`.
 
+**The producer's premises on a real cluster.** The Lean check also carries
+the cluster's dispatch lag Δ (`GFacts.lag`, `Rta/GlobalLag.lean`): a waiting
+job may go unserved while a CPU idles or runs less urgent work only within Δ
+after a release or completion of a job at least as urgent, and a claim
+covering its cost but not its lag events is answered `"lag_exceeds"`. Where
+Δ comes from is the producer's:
+- **Linux**: SCHED_FIFO with RT throttling off (`sched_rt_runtime_us = -1`;
+  throttling idles a CPU while ready RT work waits, which no Δ covers) and no
+  isolated CPU (`isolcpus`) in the cluster (the balancer never pushes to or
+  pulls from one). Δ is the push and pull lag, measured, so a bound is
+  Certified with Δ listed.
+- **Zephyr SMP**: Δ argued from the scheduler IPI path. Without the IPI,
+  another CPU reschedules only at its next tick, so Δ is at least a tick
+  period.
+- **Not counted anywhere yet**: per-CPU interrupt and softirq time, which
+  takes CPU time from the threads. It is its own item after Δ.
+
 The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
 period, and `cpus` 0 and another policy refused.

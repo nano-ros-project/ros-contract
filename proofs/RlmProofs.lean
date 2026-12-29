@@ -102,3 +102,5 @@ import RlmProofs.Link.RunTraceTail
 import RlmProofs.Rta.Global
 import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalExample
+import RlmProofs.Rta.GlobalLag
+import RlmProofs.Check.GlobalLagExample
