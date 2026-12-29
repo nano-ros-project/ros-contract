@@ -64,6 +64,10 @@ import RlmProofs.Rta.PoolCarry
 import RlmProofs.Rta.PoolBelow
 import RlmProofs.Rta.PoolBelowExample
 import RlmProofs.Check.PoolBelow
+import RlmProofs.Rta.PoolCarryWithin
+import RlmProofs.Rta.PoolBelowWithin
+import RlmProofs.Rta.PoolBelowWithinExample
+import RlmProofs.Check.PoolBelowWithin
 import RlmProofs.Rta.Workload
 import RlmProofs.Rta.OptionCExample
 import RlmProofs.Rta.SharedSlotExample
