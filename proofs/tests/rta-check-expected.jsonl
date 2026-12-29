@@ -227,3 +227,16 @@
 {"answer":"not_shown","id":"gfp-jitter-over-period","task":2}
 {"error":"facts.cluster.cpus: must be at least 1","id":"gfp-no-cpus"}
 {"error":"facts.cluster.policy: not \"global_fixed_priority\"","id":"gfp-policy"}
+{"answer":"bounded","id":"gfp-lag-bounded","task":0}
+{"answer":"bounded","id":"gfp-lag-bounded","task":1}
+{"answer":"bounded","id":"gfp-lag-bounded","task":2}
+{"answer":{"joint":2},"id":"gfp-lag-not-shown","task":0}
+{"answer":{"joint":2},"id":"gfp-lag-not-shown","task":1}
+{"answer":"not_shown","id":"gfp-lag-not-shown","task":2}
+{"answer":"lag_exceeds","id":"gfp-lag-exceeds","task":0}
+{"answer":{"joint":0},"id":"gfp-lag-exceeds","task":1}
+{"answer":{"joint":0},"id":"gfp-lag-exceeds","task":2}
+{"answer":"bounded","id":"gfp-lag-zero","task":0}
+{"answer":"bounded","id":"gfp-lag-zero","task":1}
+{"answer":"bounded","id":"gfp-lag-zero","task":2}
+{"error":"facts.cluster.lag: not a natural number","id":"gfp-lag-bad"}

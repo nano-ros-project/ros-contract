@@ -342,7 +342,7 @@ under work-conserving global fixed priority, where at every instant the
 
 ```json
 {"format": 9, "id": "...", "producer": {...},
- "facts": {"cluster": {"cpus": 2, "policy": "global_fixed_priority"},
+ "facts": {"cluster": {"cpus": 2, "policy": "global_fixed_priority", "lag": 1},
            "tasks": [{"level": 0, "cost": 1, "period": 4, "jitter": 0}, ...]},
  "claims": [{"task": 0, "R": 1}, {"task": 1, "R": 1}, {"task": 2, "R": 3}]}
 ```
@@ -352,31 +352,32 @@ under work-conserving global fixed priority, where at every instant the
 - Every task at or above a claimed one needs a claim of its own, because
   the test reads its `R`. No `found` part: the test is one inequality per
   claim, Bertogna and Cirinei's with jitter, with no search.
+- `lag` (optional, absent is 0): the cluster's dispatch lag Δ, in the
+  cases' time unit. A waiting job may go unserved while a CPU idles or runs
+  less urgent work only within Δ after its own release or a release or
+  completion of a job at least as urgent. 0 is work conservation exactly,
+  and the test is then Bertogna and Cirinei's unchanged.
 - `cpus` of 0 and a `policy` other than `"global_fixed_priority"` are
   decode errors.
 
 One line per claim. The claims hold jointly, so each is
 `{"answer": "bounded"}` only when every claim passes. Otherwise the claim at
 fault is `"not_shown"` (its inequality fails) or `{"unclaimed": m}` (task `m`,
-at or above it, has no claim), and every other claim is `{"joint": k}`,
-naming the claim at fault.
+at or above it, has no claim) or `"lag_exceeds"` (with `lag` above 0, its
+`R` covers its cost but not the lag it can be charged), and every other
+claim is `{"joint": k}`, naming the claim at fault.
 
 **What `bounded` means** (`Check/Global.lean`, `answer_global_sound`): in
 every run on the cluster that keeps each task's period and jitter, runs a
-job only while released and unfinished and on one CPU at a time, and is work
-conserving under global fixed priority, every job of each claimed task is
-done within its `R` of its release. Linux SCHED_FIFO on a cluster only
-approximates work conservation (push and pull balancing); that is the
-producer's premise. Not answered: a dispatch lag, non-preemptible sections,
+job only while released and unfinished and on one CPU at a time, and keeps
+global fixed priority up to the dispatch lag `lag` (`Rta.GlobalLag.ObeysLag`),
+every job of each claimed task is done within its `R` of its release. Not
+answered: non-preemptible sections,
 locks, affinity narrower than the cluster, callbacks on a worker pool. A job may
 take any time up to its `cost`.
 
-**The producer's premises on a real cluster.** The Lean check also carries
-the cluster's dispatch lag Δ (`GFacts.lag`, `Rta/GlobalLag.lean`): a waiting
-job may go unserved while a CPU idles or runs less urgent work only within Δ
-after a release or completion of a job at least as urgent, and a claim
-covering its cost but not its lag events is answered `"lag_exceeds"`. Where
-Δ comes from is the producer's:
+**The producer's premises on a real cluster.** Where `lag` comes from is
+the producer's:
 - **Linux**: SCHED_FIFO with RT throttling off (`sched_rt_runtime_us = -1`;
   throttling idles a CPU while ready RT work waits, which no Δ covers) and no
   isolated CPU (`isolcpus`) in the cluster (the balancer never pushes to or
@@ -390,7 +391,8 @@ covering its cost but not its lag events is answered `"lag_exceeds"`. Where
 
 The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
-period, and `cpus` 0 and another policy refused.
+period, `cpus` 0 and another policy refused, and with `lag` 1 a bounded set,
+a claim not shown and a claim whose `R` covers its cost but not its lag.
 
 **Equal ranks** (rlm #139, every format, no new field): tasks of one level
 with the same `rank` in different slots are served in any order, possibly a

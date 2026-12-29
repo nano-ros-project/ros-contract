@@ -515,9 +515,9 @@ where
       let (ci, t, ls, B) := routes[k]
       out := out.push (routeLine id k ls (RlmProofs.Link.routeCheck cs5 streams (ci, t) ls B))
     pure (id, out)
-  /-- Format 9 (rlm #151): one cluster of identical CPUs under work-conserving
-  global fixed priority, answered by `answerGlobal` (`Check/Global.lean`),
-  sound by `answer_global_sound`. The claims hold jointly, so each claim is
+  /-- Format 9 (rlm #151): one cluster of identical CPUs under global fixed
+  priority with dispatch lag `lag` (0 is work conserving), answered by
+  `answerGlobal` (`Check/Global.lean`), sound by `answer_global_sound`. The claims hold jointly, so each claim is
   `bounded` only when all are. -/
   checkCluster (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
@@ -544,8 +544,15 @@ where
       unless t < n do throw s!"{p}task: {t} is not < {n}"
       if claims.any (·.1 == t) then throw s!"{p}task: task {t} already has a claim"
       claims := claims.push (t, ← nat cs[k] p "R")
+    -- The dispatch lag Δ (`Rta/GlobalLag.lean`); absent is 0, work
+    -- conservation exactly.
+    let lag ← match cl.getObjVal? "lag" with
+      | .error _ | .ok .null => pure 0
+      | .ok v => match v.getNat? with
+        | .ok d => pure d
+        | .error _ => throw "facts.cluster.lag: not a natural number"
     let f : RlmProofs.Check.Global.GFacts n :=
-      { cpus, task := fun m => tasks.getD m.val ⟨0, 0, 0, 0⟩ }
+      { cpus, task := fun m => tasks.getD m.val ⟨0, 0, 0, 0⟩, lag }
     let cf : Fin n → Option Nat := fun m => (claims.find? (·.1 == m.val)).map (·.2)
     let a := RlmProofs.Check.Global.answerGlobal f cf
     let ans (k : Nat) : Json := match a with
