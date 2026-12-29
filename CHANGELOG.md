@@ -17,6 +17,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   (`nros-bounded-chain-waits-proved`) answers `bounded` for all 26, which is
   what the joint stream check of #206 is meant to reach.
 
+## v0.3.83 (unreleased)
+
+- **Interrupt time on a global-FP cluster (#151).** `Rta/GlobalIrq.lean` charges each interrupt source (an IRQ line, or a per-CPU source such as a local tick) by its cost, inter-arrival, jitter and response: a job held by a handler is charged every source undivided, `H = Σ_s within(C_s, T_s, R_s + J_s, R)`, and each source is one more capped interferer in Bertogna and Cirinei's sum (`global_irq_sound`). With no sources the test is the dispatch-lag test (`claimTestIrq_nil`). `Check.Global.answerIrq` is the check for rta-check format 12, format 9's fields plus the cluster's sources; with none it answers exactly as format 9 (`answerIrq_nil`), and it refuses a claim the held charge alone overruns as `irq_exceeds` (`answer_irq_sound`). The decoder comes separately.
+
 ## v0.3.82 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.82; the workspace version stays 0.51.0, since
