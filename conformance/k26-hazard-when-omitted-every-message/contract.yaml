@@ -1,0 +1,8 @@
+# Register K26: with no `when`, every guard message is the fault; the first
+# at 50 ms is answered at 80 ms, within the FTTI.
+hazards:
+  alarm:
+    monitors: [/alarm]
+    on: reported
+    ftti: 100ms
+    reaction: stop

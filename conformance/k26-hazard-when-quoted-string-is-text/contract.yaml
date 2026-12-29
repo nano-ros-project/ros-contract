@@ -1,0 +1,9 @@
+# Register K26 (and rlm #170): a quoted `when` value is the text, so the
+# guard message carrying "LAND" at 40 ms is the fault, answered at 90 ms.
+hazards:
+  landing:
+    monitors: [/flight_mode]
+    on: reported
+    when: { field: mode, equals: "LAND" }
+    ftti: 100ms
+    reaction: stop

@@ -32,6 +32,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   message type warns on one (`predicate-quoted-constant-name`): unquote it.
   ros-contract's own `migrate` cannot see message types, so it does not
   rewrite these.
+- **Trace cases for a hazard's `reported` fault (#169, register K26).**
+  `k26-hazard-when-*` judge the definition contract-semantics 4.3 already
+  gave: a guard message satisfying `when` (any guard message, with no
+  `when`) is the fault, and the reaction is due within the hazard's
+  `ftti`, linked back to it. The cases cover the reaction in time, a
+  missing reaction (breach at fault + FTTI), no fault, a hazard whose `on:`
+  leaves out `reported`, a `when` value read from the launch tree
+  (unverified), an output with no link (unverified), and a quoted string
+  value. `check::conformance::hazard_when_verdict` and `predicate_holds`
+  are the definition as code, for a realizer's monitor to call.
+- **API:** `TraceCheck::HazardWhen` is a new variant, so a realizer's
+  exhaustive match over `TraceCheck` needs an arm for it.
 - **API:** `PosixOverride::tail`, `Execution::node_exec_ms` and
   `Execution::node_tail_ms` are new public fields, so a struct literal
   without `..Default::default()` needs them.

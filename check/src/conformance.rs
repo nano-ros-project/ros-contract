@@ -447,6 +447,17 @@ struct TraceSpec {
     /// absent when none is stated.
     #[serde(default)]
     release_jitter_ms: Option<f64>,
+    /// Judge this hazard's `reported` fault (its `when`) and its reaction
+    /// within its `ftti` (since v0.3.77, register K26, rlm #169).
+    #[serde(default)]
+    hazard: Option<String>,
+    /// `hazard`: the guard's messages, ms.
+    #[serde(default)]
+    guard_ms: Vec<u64>,
+    /// `hazard`: each guard message's value of the `when` field, in the
+    /// field's own unit (one per `guard_ms`; may be omitted with no `when`).
+    #[serde(default)]
+    guard_values: Vec<serde_json::Value>,
 }
 
 /// A subscriber's trace, with its bounds resolved: publish i (from 1) is at
@@ -492,6 +503,29 @@ pub struct TraceCase {
 /// What a run-time case judges, with the trace.
 #[derive(Debug, Clone)]
 pub enum TraceCheck {
+    /// `hazards.<h>.when` with `reported` (since v0.3.77, register K26; the
+    /// definition is contract-semantics.md 4.3). A guard message satisfying
+    /// `when` (any guard message, with no `when`) is the fault; the reaction
+    /// is due within the hazard's `ftti` of it. It holds when an output of
+    /// the reaction, linked back to that guard message, comes in `[f, f +
+    /// ftti]`; it is violated when none comes by `f + ftti`, and unverified
+    /// when outputs come with no such link, when the trace ends first, or
+    /// when a guard value cannot be judged (a value read from the launch
+    /// tree and not evaluated, or a message constant whose value the case
+    /// cannot know). A fault inside an earlier fault's window is covered by
+    /// that window. Without `reported` among the hazard's classes, no guard
+    /// message is this fault, and nothing is due.
+    HazardWhen {
+        hazard: String,
+        when: Option<ros_launch_manifest_types::types::ValuePredicate>,
+        reported: bool,
+        ftti_ms: Option<f64>,
+        guard_ms: Vec<u64>,
+        guard_values: Vec<serde_json::Value>,
+        outputs_ms: Vec<u64>,
+        traced_ms: Vec<u64>,
+        end_ms: u64,
+    },
     /// `sub.<e>.max_outage` (since v0.3.48, contract-semantics.md 4.3): no
     /// interval with no on-time take accrues more than `max_outage`, the
     /// first (from the subscription's creation at 0) more than `max_outage +
@@ -628,6 +662,98 @@ pub enum CallReaction {
     Chain(String),
     /// `{ enters: <mode> }`.
     Mode(String),
+}
+
+/// Whether a guard message's field value satisfies a predicate
+/// (contract-semantics.md 4.3): `None` when the case cannot judge it, a
+/// value read from the launch tree and not evaluated, a message constant
+/// (its value is the message type's, which a case does not read), or a
+/// value of another kind than the predicate's constant.
+pub fn predicate_holds(
+    pred: &ros_launch_manifest_types::types::ValuePredicate,
+    value: &serde_json::Value,
+) -> Option<bool> {
+    use ros_launch_manifest_types::types::{CompareOp, PredicateValue};
+    use std::cmp::Ordering;
+    let ord = match (&pred.value, value) {
+        (PredicateValue::Bool(c), serde_json::Value::Bool(v)) => v.cmp(c),
+        (PredicateValue::Str(c), serde_json::Value::String(v)) => v.as_str().cmp(c.as_str()),
+        (PredicateValue::Int(_) | PredicateValue::Float(_), serde_json::Value::Number(n)) => {
+            n.as_f64()?.partial_cmp(&pred.value.as_f64()?)?
+        }
+        _ => return None,
+    };
+    let ordering = matches!(
+        pred.op,
+        CompareOp::Lt | CompareOp::Le | CompareOp::Gt | CompareOp::Ge
+    );
+    if ordering && !matches!(value, serde_json::Value::Number(_)) {
+        return None;
+    }
+    Some(match pred.op {
+        CompareOp::Equals => ord == Ordering::Equal,
+        CompareOp::NotEquals => ord != Ordering::Equal,
+        CompareOp::Lt => ord == Ordering::Less,
+        CompareOp::Le => ord != Ordering::Greater,
+        CompareOp::Gt => ord == Ordering::Greater,
+        CompareOp::Ge => ord != Ordering::Less,
+    })
+}
+
+/// K26's verdict on a hazard's `reported` fault, with the first breach
+/// instant when violated ([`TraceCheck::HazardWhen`]). The one definition:
+/// a realizer's monitor judging a real run calls this rather than a copy.
+#[allow(clippy::too_many_arguments)]
+pub fn hazard_when_verdict(
+    when: Option<&ros_launch_manifest_types::types::ValuePredicate>,
+    reported: bool,
+    ftti_ms: Option<f64>,
+    guard_ms: &[u64],
+    guard_values: &[serde_json::Value],
+    outputs_ms: &[u64],
+    traced_ms: &[u64],
+    end_ms: u64,
+) -> (Verdict, Option<f64>) {
+    if !reported {
+        return (Verdict::Holds, None);
+    }
+    let mut unverified = false;
+    let mut window_end: Option<f64> = None;
+    for (i, &g) in guard_ms.iter().enumerate() {
+        let fault = match when {
+            None => true,
+            Some(p) => match guard_values.get(i).and_then(|v| predicate_holds(p, v)) {
+                Some(b) => b,
+                None => {
+                    unverified = true;
+                    continue;
+                }
+            },
+        };
+        let f = g as f64;
+        if !fault || window_end.is_some_and(|w| f <= w) {
+            continue;
+        }
+        let Some(ftti) = ftti_ms else {
+            return (Verdict::Unverified, None);
+        };
+        let due = f + ftti;
+        window_end = Some(due);
+        let within = |o: &u64| (*o as f64) >= f && (*o as f64) <= due;
+        if traced_ms.iter().any(within) {
+            continue;
+        }
+        if outputs_ms.iter().any(within) || (end_ms as f64) < due {
+            unverified = true;
+            continue;
+        }
+        return (Verdict::Violated, Some(due));
+    }
+    if unverified {
+        (Verdict::Unverified, None)
+    } else {
+        (Verdict::Holds, None)
+    }
 }
 
 /// The static bound a route through the call is charged on its failure
@@ -1076,12 +1202,44 @@ fn trace_case_from(
                 end_ms,
             }
         }
+        (None, None) if spec.hazard.is_some() => {
+            let name = spec.hazard.clone().unwrap();
+            let h = manifest
+                .hazards
+                .get(&name)
+                .ok_or_else(|| format!("[{reg}] no hazard {name}"))?;
+            if h.when.is_some() && spec.guard_values.len() != spec.guard_ms.len() {
+                return Err(format!(
+                    "[{reg}] `guard_values` gives one value per `guard_ms` for a hazard with `when`"
+                ));
+            }
+            let end_ms = spec.end_ms.unwrap_or_else(|| {
+                [&spec.guard_ms, &spec.reaction_outputs_ms]
+                    .iter()
+                    .flat_map(|v| v.iter().copied())
+                    .max()
+                    .unwrap_or(0)
+            });
+            TraceCheck::HazardWhen {
+                hazard: name.clone(),
+                when: h.when.clone(),
+                reported: h
+                    .classes()
+                    .contains(&ros_launch_manifest_types::types::FaultKind::Reported),
+                ftti_ms: h.ftti.as_ref().and_then(|b| b.ms()),
+                guard_ms: spec.guard_ms,
+                guard_values: spec.guard_values,
+                outputs_ms: spec.reaction_outputs_ms,
+                traced_ms: spec.reaction_traced_ms,
+                end_ms,
+            }
+        }
         _ => {
             return Err(format!(
                 "[{reg}] a trace names exactly one of `max_outage`, `availability`, `outages`, \
                  `lossless`, \
                  `min_rate`, `sub_min_rate`, `miss`, `creations`, `source_latency_external`, \
-                 `call_timeout`"
+                 `call_timeout`, `hazard`"
             ));
         }
     };
@@ -1117,6 +1275,29 @@ pub fn trace_cases() -> Result<Vec<TraceCase>, String> {
 /// The reference judge: each key's definition (dynamic.md) over the trace.
 pub fn judge_trace(check: &TraceCheck) -> Verdict {
     match check {
+        TraceCheck::HazardWhen {
+            when,
+            reported,
+            ftti_ms,
+            guard_ms,
+            guard_values,
+            outputs_ms,
+            traced_ms,
+            end_ms,
+            ..
+        } => {
+            hazard_when_verdict(
+                when.as_ref(),
+                *reported,
+                *ftti_ms,
+                guard_ms,
+                guard_values,
+                outputs_ms,
+                traced_ms,
+                *end_ms,
+            )
+            .0
+        }
         TraceCheck::Outage(t) => undecided(|assume| {
             if down_intervals(t, assume).is_empty() {
                 Verdict::Holds
@@ -1443,6 +1624,27 @@ pub fn breach(check: &TraceCheck) -> Option<Breach> {
         }
         // Its trace carries no publish instants, only ages.
         TraceCheck::SourceLatencyExternal { .. } => None,
+        TraceCheck::HazardWhen {
+            when,
+            reported,
+            ftti_ms,
+            guard_ms,
+            guard_values,
+            outputs_ms,
+            traced_ms,
+            end_ms,
+            ..
+        } => at(hazard_when_verdict(
+            when.as_ref(),
+            *reported,
+            *ftti_ms,
+            guard_ms,
+            guard_values,
+            outputs_ms,
+            traced_ms,
+            *end_ms,
+        )
+        .1?),
         TraceCheck::CallTimeout {
             timeout_ms,
             attempts,

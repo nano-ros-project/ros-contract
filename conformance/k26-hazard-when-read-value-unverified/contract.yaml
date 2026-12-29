@@ -1,0 +1,9 @@
+# Register K26: the `when` value is read from the launch tree and the case
+# has none, so it is never judged while unknown.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    on: reported
+    when: { field: level, ge: $(var limit) }
+    ftti: 100ms
+    reaction: stop

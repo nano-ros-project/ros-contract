@@ -1,0 +1,8 @@
+# Register K26: no guard message satisfies `when`, so no fault occurs and nothing is due.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    on: reported
+    when: { field: level, ge: 2 }
+    ftti: 100ms
+    reaction: stop

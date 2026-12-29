@@ -19,7 +19,7 @@ subscriber's `max_outage`, `availability` or `outages` (since v0.3.55) and a top
 `null` for a sample never taken; optionally `active_ms`, the intervals the
 mode has a path publishing the topic, and `synced: false`; the target may
 state `discovery: { allowance }`), a publisher's or a subscriber's
-`min_rate`, or an event chain's `miss`. A topic's `drop` was judged here
+`min_rate`, an event chain's `miss`, or (since v0.3.77) a hazard's `reported` fault: `hazard`, the guard's messages `guard_ms` and their `when` field's `guard_values`, and the reaction's outputs (`reaction_outputs_ms`, and `reaction_traced_ms` for those linked back to the fault). A topic's `drop` was judged here
 until v0.3.48. rlm resolves the bound and its tolerance from the contract and the
 case's `target` (its `measured:` folded in) and judges the trace with
 `judge_trace`, the definition written as code. A realizer runs its own

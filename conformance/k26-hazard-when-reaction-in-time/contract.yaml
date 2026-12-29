@@ -1,0 +1,8 @@
+# Register K26: the guard message satisfying `when` at 20 ms is the fault; the reaction's output at 70 ms, linked to it, is within the FTTI.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    on: reported
+    when: { field: level, ge: 2 }
+    ftti: 100ms
+    reaction: stop

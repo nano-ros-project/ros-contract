@@ -1,0 +1,1 @@
+{"register": "K26", "trace": {"hazard": "alarm", "guard_ms": [50], "reaction_outputs_ms": [80], "reaction_traced_ms": [80], "end_ms": 300}, "verdict": "holds"}

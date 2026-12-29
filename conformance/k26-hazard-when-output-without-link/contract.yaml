@@ -1,0 +1,9 @@
+# Register K26: an output of the reaction comes within the FTTI, but the
+# trace does not link it to the fault: unverified, as K52's reaction.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    on: reported
+    when: { field: level, ge: 2 }
+    ftti: 100ms
+    reaction: stop

@@ -1,0 +1,9 @@
+# Register K26: `on:` leaves out `reported`, so a guard message satisfying
+# `when` is not this fault and no reaction is due.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    on: omission
+    when: { field: level, ge: 2 }
+    ftti: 100ms
+    reaction: stop

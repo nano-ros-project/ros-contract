@@ -1,0 +1,8 @@
+# Register K26: the fault at 20 ms has no reaction by its FTTI: violated at 20 + 100 ms.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    on: reported
+    when: { field: level, ge: 2 }
+    ftti: 100ms
+    reaction: stop
