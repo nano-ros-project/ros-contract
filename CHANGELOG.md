@@ -6,6 +6,34 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.76 (unreleased)
+
+- **A system of cores in `rta-check` (format 6, #165).** One line holds
+  several format 5 cases and the **streams** between them: a consumer task
+  stated `"releases": "stream"`, its producer, the producer's best case and
+  the delivery range. A consumer's releases are proved only through a stream
+  that holds: its producer's claim is answered `bounded` under the releases
+  of the streams that held a round before, the two have one period, and the
+  consumer's stated jitter covers the producer's plus the spread of response
+  and delivery. A stream whose producer reads its own consumer's releases (a
+  cycle) never holds. A stream that does not hold shows as `unanalysable
+  releases` on the claims it holds up.
+- **What a passing system means is proved** (`Check/SystemRuns.lean`).
+  `system_meets`: in every run that keeps each core's scheduling rules, each
+  timer's stated releases and each stream's link, the consumer of every
+  stream that holds has releases that meet its stated period and jitter.
+  `system_sound`: every claim the system check answers `bounded` holds in
+  such a run. The checker answers with the definitions these are proved
+  about (`Case5.answers`, `views`, `systemRel`), and their view is proved
+  monotone (`Case5.view_monotone`), the premise `established_mono` took as a
+  hypothesis.
+- **What it assumes is printed.** For every stream that holds the checker
+  prints `{"id", "stream", "assumed": {"best", "dmin", "dmax"}}` (`best`
+  only where above 0). Nothing checks them, and one overstated makes a
+  consumer's jitter too small, so a `bounded` never hides one.
+- The guarantees ledger's P4d cites `system_meets`, `system_sound` and
+  `Case5.view_monotone`.
+
 ## v0.3.75 - 2026-12-28
 
 GRAMMAR_VERSION moves to 0.3.75 and the workspace version to 0.47.0. The
