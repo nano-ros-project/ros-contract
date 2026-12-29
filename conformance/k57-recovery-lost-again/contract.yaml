@@ -1,0 +1,8 @@
+# Register K57: nominal is available from 100 ms to 2200 ms only, lost again before the move is due at 2500 ms: nothing was owed, holds.
+modes:
+  nominal:
+    requires: [lidar]
+    fallback: [degraded]
+    recovery: { within: 500ms }
+  degraded:
+    dwell: { min: 2s }

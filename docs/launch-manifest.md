@@ -2955,6 +2955,25 @@ So one fault carries every time the safety concept states: the island's
 minimal risk condition on the floor, without a second hazard on the same
 monitor.
 
+**Leaving a level (`recovery:`, `latched:`; v0.3.78).** A fallback sequence
+says how the system goes down; `recovery: { within: <duration> }` on a level
+says how fast it comes back to it. Once the level is available again (its
+`requires` hold) while a level below is active, the level below is held for
+what remains of its `dwell.min`, and the level is then due within `within`
+(`recovery-late`). `latched: true` on a level says it is left only by an
+action outside the contract, such as an operator's reset, so nothing is owed
+out of it. A level below another that states neither is warned of
+(`recovery-unstated`), so a stop that never releases is never silently legal.
+When the level is entered its own `commands` bind; where it states none, what
+it sends is not judged.
+
+```yaml
+modes:
+  nominal:   { requires: [lidar], fallback: [degraded, stop], recovery: { within: 500ms } }
+  degraded:  { dwell: { min: 2s } }
+  stop:      { latched: true }
+```
+
 **A level entered on a loss (`{ lost: }` in `requires:`).** `requires: [g,
 { lost: f }, ...]` makes a level available only while at least one of the
 capabilities named `lost` is lost (and every other item holds;
@@ -3185,6 +3204,8 @@ The consumer's rules for these keys:
 | `transition-unwired` | Error | No node publishing the dwelling level's reaction output takes a transition guard's capability's topic on a path trigger, so there is no take to trace (renamed in v0.3.33) |
 | `requires-lost-at-mrc` | Error | The last degradation level of a fallback sequence requires a `{ lost: }` capability (v0.3.18) |
 | `level-within` | Error | A level's row (detection + the dwelling levels above + route + settle) exceeds its own `within` (v0.3.18) |
+| `recovery-unstated` | Warning | A degradation level with a level above it in a fallback sequence is not `latched`, and the level above states no `recovery.within`: nothing says when the system leaves it (v0.3.78, `types::recovery_unstated`) |
+| `recovery-late` | Run time | Once the level above is available again and the dwell left below has run out, the `mode` event entering it does not come within its `recovery.within` (v0.3.78, `check::conformance::recovery_verdict`) |
 | `degradation-level-time` | Error | Now cumulative: detection + every degradation level with a `dwell` passed (route + dwell, a range's `max`) + the degradation level's route + settle, against the interval. Not on a dwelling level, which is judged against its own `within` only |
 | `settle-derived` | Info | The derivation's trace, printed (any extension's settle) |
 | `settle-entry-missing` | Warning | A derived settle reached by a hazard that writes no value for a key the derivation needs (a braking profile and no `entry_speed`) |

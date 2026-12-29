@@ -1,0 +1,8 @@
+# Register K57: nominal is available again from 100 ms; degraded holds its 2 s dwell, so the move is due by 2000 + 500 ms and comes at 2300: holds.
+modes:
+  nominal:
+    requires: [lidar]
+    fallback: [degraded]
+    recovery: { within: 500ms }
+  degraded:
+    dwell: { min: 2s }

@@ -563,6 +563,14 @@ pub const BOUND_KEYS: &[BoundKey] = &[
         Form::Map,
     ),
     bk(
+        "within",
+        Context::Recovery,
+        BoundKind::Deadline,
+        Limit::Max,
+        "duration",
+        Form::Map,
+    ),
+    bk(
         "settle",
         Context::SafeState,
         BoundKind::Response,
@@ -734,6 +742,12 @@ impl crate::types::Manifest {
         for (m, d) in &self.modes {
             put(&mut out, &format!("modes.{m}"), "dwell", &d.min_dwell);
             put(&mut out, &format!("modes.{m}"), "within", &d.within);
+            put(
+                &mut out,
+                &format!("modes.{m}"),
+                "recovery.within",
+                &d.recovery_within,
+            );
         }
         for (n, nd) in &self.nodes {
             for (p, pd) in &nd.paths {

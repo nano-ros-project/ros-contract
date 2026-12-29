@@ -381,6 +381,8 @@ The **layer** column (play_launch phase 107) separates the core grammar every co
 | `requires_lost` |  | safety | **removed** | Refused since v0.3.36 (deprecated in v0.3.33, play_launch phase 107 D): a capability that must be lost is an item of `requires:`, `{ lost: <capability> }`. `play_launch migrate <contract> --write` rewrites it. |
 | `advance` |  | safety | **removed** | Refused since v0.3.36 (deprecated in v0.3.33, play_launch phase 107 D): `{ holds: <capability> }` is the transition of `transitions:` to the next level of the fallback sequence, `{ to: <next level>, guard: { holds: <capability> } }`. `play_launch migrate <contract> --write` rewrites it. |
 | `within` | requirement | safety | since v0.3.18 | This level's own deadline: the longest from the fault to the level being entered, a duration or `{ duration, source }`. For every hazard whose walk reaches the level, the level's row (detection + every dwelling level waited out above it, its route and its charged dwell + the level's route + its settle) must fit it (`level-within`). Judged beside the hazard's `ftti`, not instead of it: a level without a dwell is judged against both, a dwelling level against its `within` only. A level a hazard skips is not judged for that hazard. |
+| `recovery` | requirement | safety | since v0.3.78 | How fast this level is re-entered from a level below it once it is available again: `{ within: <duration> }`. The obligation starts when this level's `requires` hold again while a level below is active, plus whatever remains of that level's `dwell.min`; the `mode` event entering this level is due within `within` of that (`recovery-late`, breached at available + remaining dwell + within). Absent: recovery into this level is unverified, and a level below that is not `latched` is warned of (`recovery-unstated`). Once this level is entered, its own `commands` bind; the level below's stop no longer does. |
+| `latched` | design | safety | since v0.3.78 | `true`: the level is never left automatically, only by an action outside the contract such as an operator's reset. No recovery out of it is judged, and the report states the latch. Absent: `false`, and a level with a level above it states either this or the level above's `recovery`, else `recovery-unstated` warns. |
 
 ## `hazards.<name>.monitors[]`
 
@@ -442,6 +444,12 @@ The **layer** column (play_launch phase 107) separates the core grammar every co
 | `max` | design | safety | since v0.3.33 | The longest the level lasts while available, at least `min`: the level below starts no later than this plus its own route, and every level below is charged it. Absent: `min`. |
 | `param` | design | safety | since v0.3.33 | `<node>.<parameter>`, the parameter that enforces the dwell; its value, in seconds, must lie between `min` and `max` (`dwell-param`). Absent: unbound (`dwell-unbound`). |
 | `source` | meta | safety | since v0.3.33 | Where the dwell's numbers come from, as a bound's `source:`. Not beside a value read from the launch tree. |
+
+## `modes.<name>.recovery`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `within` | requirement | safety | since v0.3.78 | The longest from this level being available again (plus the dwell left in the level below) to its being entered, a duration or `{ duration, source }`. Required. |
 
 ## `modes.<name>.transitions[]`
 
@@ -664,6 +672,7 @@ Every key below is a spelling of one bound: a value with a unit, what it limits 
 | `fdti` | `hazards.<name>` | latency | at most | duration | `{ duration, source }` |
 | `dwell` | `modes.<name>` | least time | at least | duration | `{ min, max, param, source }` only (no bare form); `param`: `<node>.<parameter>`, seconds (`dwell-param`) |
 | `within` | `modes.<name>` | deadline | at most | duration | `{ duration, source }` |
+| `within` | `modes.<name>.recovery` | deadline | at most | duration | `{ duration, source }` |
 | `settle` | `safe_state` | response | at most | duration | `{ duration ; response ; source }` plus a used extension's keys (`settle: <d>` is `{ duration: <d> }`) |
 | `duration` | `safe_state.settle` | response | at most | duration |  |
 | `response` | `safe_state.settle` | response | at most | duration | `{ duration, source }` |

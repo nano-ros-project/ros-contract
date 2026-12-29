@@ -1546,6 +1546,15 @@ pub struct ModeContract {
     /// (its row's total), judged for every hazard that runs the level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within_ms: Option<f64>,
+    /// `recovery.within`, ms (v0.3.78): the longest from this level being
+    /// available again, plus the dwell left in the level below, to its
+    /// being entered (`recovery-late`). Absent: recovery is unverified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_within_ms: Option<f64>,
+    /// `latched` (v0.3.78): never left automatically, so no recovery out of
+    /// it is judged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub latched: bool,
     /// What this level commands (v0.3.13): topic FQN to the predicates every
     /// message on it satisfies while the level is active. A topic named in
     /// any mode's `commands` is a final element.

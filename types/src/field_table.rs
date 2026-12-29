@@ -124,6 +124,8 @@ pub enum Context {
     Dwell,
     /// One `modes.<name>.transitions[i]` (v0.3.33): `{ to, guard }`.
     Transition,
+    /// `modes.<name>.recovery` (v0.3.78): `{ within }`.
+    Recovery,
     /// A transition's `guard` (v0.3.33): `{ holds }`.
     Guard,
     /// One mapping item of `modes.<name>.requires` (v0.3.33): `{ lost }`.
@@ -242,6 +244,7 @@ impl Context {
             Context::Advance => "modes.<name>.advance",
             Context::DwellRange => "modes.<name>.min_dwell.duration (range form)",
             Context::Dwell => "modes.<name>.dwell",
+            Context::Recovery => "modes.<name>.recovery",
             Context::Transition => "modes.<name>.transitions[]",
             Context::Guard => "modes.<name>.transitions[].guard",
             Context::RequiresItem => "modes.<name>.requires[] (map item)",
@@ -387,6 +390,7 @@ impl Context {
             | Context::Advance
             | Context::DwellRange
             | Context::Dwell
+            | Context::Recovery
             | Context::Transition
             | Context::Guard
             | Context::RequiresItem
@@ -1846,6 +1850,18 @@ pub const FIELDS: &[Field] = &[
         Kind::Requirement,
         "This level's own deadline: the longest from the fault to the level being entered, a duration or `{ duration, source }`. For every hazard whose walk reaches the level, the level's row (detection + every dwelling level waited out above it, its route and its charged dwell + the level's route + its settle) must fit it (`level-within`). Judged beside the hazard's `ftti`, not instead of it: a level without a dwell is judged against both, a dwelling level against its `within` only. A level a hazard skips is not judged for that hazard.",
     ),
+    live(
+        "recovery",
+        Context::Mode,
+        Kind::Requirement,
+        "How fast this level is re-entered from a level below it once it is available again: `{ within: <duration> }`. The obligation starts when this level's `requires` hold again while a level below is active, plus whatever remains of that level's `dwell.min`; the `mode` event entering this level is due within `within` of that (`recovery-late`, breached at available + remaining dwell + within). Absent: recovery into this level is unverified, and a level below that is not `latched` is warned of (`recovery-unstated`). Once this level is entered, its own `commands` bind; the level below's stop no longer does.",
+    ),
+    live(
+        "latched",
+        Context::Mode,
+        Kind::Design,
+        "`true`: the level is never left automatically, only by an action outside the contract such as an operator's reset. No recovery out of it is judged, and the report states the latch. Absent: `false`, and a level with a level above it states either this or the level above's `recovery`, else `recovery-unstated` warns.",
+    ),
     // ── hazards.<name>.monitors[] ──
     removed(
         "all_of",
@@ -2005,6 +2021,13 @@ pub const FIELDS: &[Field] = &[
         Context::Dwell,
         Kind::Meta,
         "Where the dwell's numbers come from, as a bound's `source:`. Not beside a value read from the launch tree.",
+    ),
+    // -- modes.<name>.recovery --
+    live(
+        "within",
+        Context::Recovery,
+        Kind::Requirement,
+        "The longest from this level being available again (plus the dwell left in the level below) to its being entered, a duration or `{ duration, source }`. Required.",
     ),
     // -- modes.<name>.transitions[] --
     live(
@@ -3257,6 +3280,9 @@ pub const SINCE: &[(Context, &str, &str)] = &[
     (Context::Dwell, "max", "0.3.33"),
     (Context::Dwell, "param", "0.3.33"),
     (Context::Dwell, "source", "0.3.33"),
+    (Context::Mode, "recovery", "0.3.78"),
+    (Context::Mode, "latched", "0.3.78"),
+    (Context::Recovery, "within", "0.3.78"),
     (Context::Transition, "to", "0.3.33"),
     (Context::Transition, "guard", "0.3.33"),
     (Context::Guard, "holds", "0.3.33"),

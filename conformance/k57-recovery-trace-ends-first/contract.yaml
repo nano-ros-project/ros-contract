@@ -1,0 +1,8 @@
+# Register K57: the trace ends at 2400 ms, before the move is due at 2500 ms: unverified.
+modes:
+  nominal:
+    requires: [lidar]
+    fallback: [degraded]
+    recovery: { within: 500ms }
+  degraded:
+    dwell: { min: 2s }

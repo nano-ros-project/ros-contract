@@ -27,6 +27,20 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   reduction is proved, a case carrying it is refused with a reason naming
   #172; before, the unknown key was ignored and the case judged as an
   ordinary core. Case `reduction-refused`.
+- **Leaving a degradation level (#167, register K57).** A level states how
+  fast it is re-entered from below, `modes.<m>.recovery: { within }`, and a
+  level that is never left automatically says so, `latched: true`. Once the
+  level above is available again, the level below is held for what remains
+  of its `dwell.min`, and the move up is then due within `within`
+  (`recovery-late`, `TraceCheck::Recovery`, `recovery_verdict`, the one
+  definition a monitor calls). With no `within` it is unverified, never
+  judged against another bound. `types::recovery_unstated` lists the levels
+  with neither a latch nor a bound on the level above, for a consumer's
+  `recovery-unstated` warning: a stop that never releases is no longer
+  silently legal, so existing fallback sequences gain that warning until
+  they state one. New public fields: `ModeDecl::recovery_within`,
+  `ModeDecl::latched`, `ModeContract::recovery_within_ms`,
+  `ModeContract::latched`. Cases `k57-recovery-*`.
 
 ## v0.3.77 - 2026-12-29
 

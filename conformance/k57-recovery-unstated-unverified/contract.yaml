@@ -1,0 +1,7 @@
+# Register K57: nominal states no recovery bound, so a system that never moves up is unverified, not judged against a default.
+modes:
+  nominal:
+    requires: [lidar]
+    fallback: [degraded]
+  degraded:
+    dwell: { min: 2s }

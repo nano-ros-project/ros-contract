@@ -458,6 +458,24 @@ struct TraceSpec {
     /// field's own unit (one per `guard_ms`; may be omitted with no `when`).
     #[serde(default)]
     guard_values: Vec<serde_json::Value>,
+    /// Judge recovery into this level from the level `below` (since
+    /// v0.3.78, register K57, rlm #167).
+    #[serde(default)]
+    recovery: Option<String>,
+    /// `recovery`: the level being left, active from `entered_ms`.
+    #[serde(default)]
+    below: Option<String>,
+    /// `recovery`: when `below` was entered, ms (default 0).
+    #[serde(default)]
+    entered_ms: Option<u64>,
+    /// `recovery`: the intervals `[from, to]` ms in which the level above is
+    /// available (its `requires` hold); `to` at the trace's end means it
+    /// still is.
+    #[serde(default)]
+    available_ms: Vec<(u64, u64)>,
+    /// `recovery`: the `mode` events entering the level above, ms.
+    #[serde(default)]
+    moves_ms: Vec<u64>,
 }
 
 /// A subscriber's trace, with its bounds resolved: publish i (from 1) is at
@@ -503,6 +521,26 @@ pub struct TraceCase {
 /// What a run-time case judges, with the trace.
 #[derive(Debug, Clone)]
 pub enum TraceCheck {
+    /// `modes.<M'>.recovery.within` and `modes.<M>.latched` (since v0.3.78,
+    /// register K57, rlm #167; contract-semantics.md 4.3). While M is
+    /// active, M' becoming available starts an obligation: M is held for
+    /// what remains of its `dwell.min`, and then the `mode` event entering
+    /// M' is due within `within`, so the breach is at available + remaining
+    /// dwell + within (`recovery-late`). An availability that ends before
+    /// the move is due owes nothing. It holds when every obligation's move
+    /// comes in time, and is unverified with no `within` or when the trace
+    /// ends first. A latched M is never left automatically: nothing is due.
+    Recovery {
+        level: String,
+        below: String,
+        within_ms: Option<f64>,
+        dwell_min_ms: Option<f64>,
+        latched: bool,
+        entered_ms: u64,
+        available_ms: Vec<(u64, u64)>,
+        moves_ms: Vec<u64>,
+        end_ms: u64,
+    },
     /// `hazards.<h>.when` with `reported` (since v0.3.77, register K26; the
     /// definition is contract-semantics.md 4.3). A guard message satisfying
     /// `when` (any guard message, with no `when`) is the fault; the reaction
@@ -744,6 +782,62 @@ pub fn hazard_when_verdict(
             continue;
         }
         if outputs_ms.iter().any(within) || (end_ms as f64) < due {
+            unverified = true;
+            continue;
+        }
+        return (Verdict::Violated, Some(due));
+    }
+    if unverified {
+        (Verdict::Unverified, None)
+    } else {
+        (Verdict::Holds, None)
+    }
+}
+
+/// K57's verdict on recovery into a level, with the first breach instant
+/// when violated ([`TraceCheck::Recovery`]). The one definition: a
+/// realizer's monitor judging a real run calls this rather than a copy.
+#[allow(clippy::too_many_arguments)]
+pub fn recovery_verdict(
+    within_ms: Option<f64>,
+    dwell_min_ms: Option<f64>,
+    latched: bool,
+    entered_ms: u64,
+    available_ms: &[(u64, u64)],
+    moves_ms: &[u64],
+    end_ms: u64,
+) -> (Verdict, Option<f64>) {
+    if latched {
+        return (Verdict::Holds, None);
+    }
+    // The first move up leaves the level below: nothing after it is owed.
+    let left = moves_ms.iter().copied().filter(|&m| m >= entered_ms).min();
+    let held_until = entered_ms as f64 + dwell_min_ms.unwrap_or(0.0);
+    let mut unverified = false;
+    let mut intervals = available_ms.to_vec();
+    intervals.sort_unstable();
+    for (from, to) in intervals {
+        if to < entered_ms || left.is_some_and(|m| m < from) {
+            continue;
+        }
+        let start = (from.max(entered_ms) as f64).max(held_until);
+        if start > to as f64 {
+            // Lost again before the dwell ran out: nothing was due.
+            continue;
+        }
+        let Some(within) = within_ms else {
+            unverified = true;
+            continue;
+        };
+        let due = start + within;
+        if left.is_some_and(|m| (m as f64) <= due) {
+            break;
+        }
+        if (to as f64) < due && to < end_ms {
+            // Lost again before the move was due.
+            continue;
+        }
+        if (end_ms as f64) < due {
             unverified = true;
             continue;
         }
@@ -1202,6 +1296,40 @@ fn trace_case_from(
                 end_ms,
             }
         }
+        (None, None) if spec.recovery.is_some() => {
+            let level = spec.recovery.clone().unwrap();
+            let below = spec
+                .below
+                .clone()
+                .ok_or_else(|| format!("[{reg}] `recovery` names the level `below` it"))?;
+            let up = manifest
+                .modes
+                .get(&level)
+                .ok_or_else(|| format!("[{reg}] no mode {level}"))?;
+            let down = manifest
+                .modes
+                .get(&below)
+                .ok_or_else(|| format!("[{reg}] no mode {below}"))?;
+            let end_ms = spec.end_ms.unwrap_or_else(|| {
+                spec.available_ms
+                    .iter()
+                    .map(|&(_, t)| t)
+                    .chain(spec.moves_ms.iter().copied())
+                    .max()
+                    .unwrap_or(0)
+            });
+            TraceCheck::Recovery {
+                level,
+                below,
+                within_ms: up.recovery_within.as_ref().and_then(|b| b.ms()),
+                dwell_min_ms: down.min_dwell.as_ref().and_then(|b| b.ms()),
+                latched: down.latched,
+                entered_ms: spec.entered_ms.unwrap_or(0),
+                available_ms: spec.available_ms,
+                moves_ms: spec.moves_ms,
+                end_ms,
+            }
+        }
         (None, None) if spec.hazard.is_some() => {
             let name = spec.hazard.clone().unwrap();
             let h = manifest
@@ -1239,7 +1367,7 @@ fn trace_case_from(
                 "[{reg}] a trace names exactly one of `max_outage`, `availability`, `outages`, \
                  `lossless`, \
                  `min_rate`, `sub_min_rate`, `miss`, `creations`, `source_latency_external`, \
-                 `call_timeout`, `hazard`"
+                 `call_timeout`, `hazard`, `recovery`"
             ));
         }
     };
@@ -1275,6 +1403,27 @@ pub fn trace_cases() -> Result<Vec<TraceCase>, String> {
 /// The reference judge: each key's definition (dynamic.md) over the trace.
 pub fn judge_trace(check: &TraceCheck) -> Verdict {
     match check {
+        TraceCheck::Recovery {
+            within_ms,
+            dwell_min_ms,
+            latched,
+            entered_ms,
+            available_ms,
+            moves_ms,
+            end_ms,
+            ..
+        } => {
+            recovery_verdict(
+                *within_ms,
+                *dwell_min_ms,
+                *latched,
+                *entered_ms,
+                available_ms,
+                moves_ms,
+                *end_ms,
+            )
+            .0
+        }
         TraceCheck::HazardWhen {
             when,
             reported,
@@ -1624,6 +1773,25 @@ pub fn breach(check: &TraceCheck) -> Option<Breach> {
         }
         // Its trace carries no publish instants, only ages.
         TraceCheck::SourceLatencyExternal { .. } => None,
+        TraceCheck::Recovery {
+            within_ms,
+            dwell_min_ms,
+            latched,
+            entered_ms,
+            available_ms,
+            moves_ms,
+            end_ms,
+            ..
+        } => at(recovery_verdict(
+            *within_ms,
+            *dwell_min_ms,
+            *latched,
+            *entered_ms,
+            available_ms,
+            moves_ms,
+            *end_ms,
+        )
+        .1?),
         TraceCheck::HazardWhen {
             when,
             reported,

@@ -1,0 +1,8 @@
+# Register K57: stop is latched, left only by an action outside the contract: staying in it while nominal is available holds.
+modes:
+  nominal:
+    requires: [lidar]
+    fallback: [stop]
+    recovery: { within: 500ms }
+  stop:
+    latched: true

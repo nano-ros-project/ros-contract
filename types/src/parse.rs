@@ -2779,11 +2779,35 @@ fn parse_modes(doc: &Yaml, ctx: &str) -> Result<BTreeMap<String, ModeDecl>, Pars
                 advance,
                 requires_lost,
                 within: yaml_bound(v, "within", &mctx, Context::Mode)?,
+                recovery_within: parse_recovery(v, &mctx)?,
+                latched: yaml_bool(v, "latched", &mctx)?.unwrap_or(false),
                 commands: parse_commands(v, &mctx)?,
             },
         );
     }
     Ok(out)
+}
+
+/// `modes.<m>.recovery: { within }` (v0.3.78): how fast the level is
+/// re-entered once it is available again. `within` is required in the map.
+fn parse_recovery(v: &Yaml, ctx: &str) -> Result<Option<Bound>, ParseError> {
+    let section = &v["recovery"];
+    if section.is_badvalue() {
+        return Ok(None);
+    }
+    let rctx = format_path(ctx, "recovery");
+    if section.as_hash().is_none() {
+        return Err(type_err(ctx, "recovery", "a mapping `{ within }`", section));
+    }
+    reject_unknown_keys(section, &rctx, Context::Recovery)?;
+    match yaml_bound(section, "within", &rctx, Context::Recovery)? {
+        Some(b) => Ok(Some(b)),
+        None => Err(field_err(
+            &rctx,
+            "within",
+            "is required: the longest from the level being available again to its being entered",
+        )),
+    }
 }
 
 /// `overrides:` is a nested mapping mirroring the contract's own shape, and
@@ -8575,6 +8599,43 @@ capabilities:
         assert!(e.contains("no dwell"), "{e}");
         let e = err_of(&m("{ min: 8s, max: 15s, mid: 10s }"));
         assert!(e.contains("mid"), "{e}");
+    }
+
+    /// v0.3.78 (rlm #167): `recovery: { within }` on the level re-entered,
+    /// `latched` on the level left, and the levels with neither.
+    #[test]
+    fn a_level_states_its_recovery_or_a_latch() {
+        let src = "modes:\n  nominal: { fallback: [degraded, stop], recovery: { within: 500ms } }\n  \
+                   degraded: { dwell: { min: 2s } }\n  stop: { latched: true }\n";
+        let ok = parse_manifest_str(src).unwrap();
+        assert_eq!(
+            ok.modes["nominal"]
+                .recovery_within
+                .as_ref()
+                .and_then(Bound::ms),
+            Some(500.0)
+        );
+        assert!(ok.modes["stop"].latched && !ok.modes["degraded"].latched);
+        // degraded -> nominal has a bound; stop is latched below degraded,
+        // which states no recovery, so nothing is unstated.
+        assert!(crate::types::recovery_unstated(&ok.modes).is_empty());
+        let open = parse_manifest_str(
+            "modes:\n  nominal: { fallback: [degraded, stop] }\n  degraded: {}\n  stop: {}\n",
+        )
+        .unwrap();
+        assert_eq!(
+            crate::types::recovery_unstated(&open.modes),
+            [
+                ("degraded".to_string(), "nominal".to_string()),
+                ("stop".to_string(), "degraded".to_string())
+            ]
+        );
+        let e = err_of("modes:\n  m: { recovery: {} }\n");
+        assert!(e.contains("within"), "{e}");
+        let e = err_of("modes:\n  m: { recovery: { within: 1s, after: 2s } }\n");
+        assert!(e.contains("after"), "{e}");
+        let e = err_of("modes:\n  m: { recovery: 1s }\n");
+        assert!(e.contains("mapping"), "{e}");
     }
 
     /// v0.3.18 (rlm#3, #4, #6): leaving a dwell early (a transition to the

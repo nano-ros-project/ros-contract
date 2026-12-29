@@ -1,0 +1,1 @@
+{"register": "K57", "trace": {"recovery": "nominal", "below": "degraded", "entered_ms": 0, "available_ms": [[100, 5000]], "moves_ms": [2300], "end_ms": 5000}, "verdict": "holds"}

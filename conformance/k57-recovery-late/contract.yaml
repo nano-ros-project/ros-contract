@@ -1,0 +1,8 @@
+# Register K57: nominal is available again from 100 ms and the system never moves up: violated at 100 + the remaining dwell of 1900 + 500 ms.
+modes:
+  nominal:
+    requires: [lidar]
+    fallback: [degraded]
+    recovery: { within: 500ms }
+  degraded:
+    dwell: { min: 2s }

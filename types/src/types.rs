@@ -616,6 +616,17 @@ pub struct ModeDecl {
     /// walk reaches it (`level-within`), beside the hazard's `ftti`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub within: Option<crate::bound::Bound>,
+    /// How fast this level is re-entered from below (`recovery: { within
+    /// }`, v0.3.78): the longest from the level being available again, plus
+    /// whatever dwell remains in the level below, to its `mode` event
+    /// (`recovery-late`). Absent: recovery into this level is unverified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_within: Option<crate::bound::Bound>,
+    /// `latched: true` (v0.3.78): this level is never left automatically,
+    /// only by an action outside the contract (an operator's reset), so no
+    /// recovery out of it is judged, and the report states the latch.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub latched: bool,
     /// The one way out of a dwelling level that is not the next level
     /// (v0.1.46): while this mode is active, the named function holding ends
     /// the fallback sequence successfully in `to`. Only a level with a
@@ -631,6 +642,32 @@ pub struct ModeDecl {
     /// and silence are derived by the consumer. Keyed by topic as written.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub commands: BTreeMap<String, Vec<ValuePredicate>>,
+}
+
+/// The degradation levels with no stated way back up (`recovery-unstated`,
+/// v0.3.78, rlm #167), as `(level, the level above it)`: in some fallback
+/// sequence (the mode that lists it, then its `fallback:` in order) the
+/// level is not `latched` and the level directly above states no
+/// `recovery.within`. So a stop that never releases is never silently
+/// legal: either the latch or the bound on leaving it is written down.
+/// The one definition; consumers report each pair as a warning.
+#[must_use]
+pub fn recovery_unstated(modes: &BTreeMap<String, ModeDecl>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (owner, m) in modes {
+        let seq: Vec<&String> = std::iter::once(owner).chain(m.fallback.iter()).collect();
+        for w in seq.windows(2) {
+            let (above, level) = (w[0], w[1]);
+            let (Some(a), Some(l)) = (modes.get(above), modes.get(level)) else {
+                continue;
+            };
+            let pair = (level.clone(), above.clone());
+            if !l.latched && a.recovery_within.is_none() && !out.contains(&pair) {
+                out.push(pair);
+            }
+        }
+    }
+    out
 }
 
 /// One `independence:` entry: `{ of: [...], not_sharing: [...] }`.
