@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), and a system whose streams are judged jointly (format 13). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), and a core below a pool on one of its CPUs (format 14). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -436,6 +436,47 @@ The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
 period, `cpus` 0 and another policy refused, and with `lag` 1 a bounded set,
 a claim not shown and a claim whose `R` covers its cost but not its lag.
+
+**Format 14** (rlm #208) is a core on one CPU of a pool's set, **below the
+pool**: a thread at a priority under the pool's, on a CPU the pool's workers
+also run on. It joins a format-11 pool and a format-5 core:
+
+```
+{"format": 14, "id": ..., "producer": {...}, "cpu": 1,
+ "pool": { <a format-11 case: facts and claim> },
+ "core": { <a format-5 case, check "answer", r_ends "tail"> }}
+```
+
+- The pool is answered as format 11 first. The core's claims are answered
+  only if the pool is `bounded`. Otherwise each claim is
+  `{"pool": "not_shown"}` or `{"pool": <the pool's unknown>}`.
+- The pool is charged on `cpu` as one more task, more urgent than all of the
+  core, whose work in any window of length `L` is at most the `above` and
+  `equal` loads pinned to `cpu` plus the pool's demand over `L + R - 1`, where
+  `R` is the pool's format-11 bound (`carryCharge`). A pool job that runs in
+  the window was released at most `R - 1` before it. No pinning is assumed,
+  so this holds for a free pool and a pinned one alike.
+- Level 0 is the pool's. Every task level, threshold and lock ceiling of the
+  core must be 1 or more, or the case is a decode error. A lock shared
+  between a pool callback and the core therefore cannot be stated.
+- The core is answered with `answer` (`check: "answer"`, `r_ends: "tail"`, no
+  `tail_cost` or `tail_lock`, or it is a decode error), and with its stated
+  releases, as format 5.
+- `cpu` not in the pool's `set` is a decode error.
+
+A `bounded` line adds `"assumed": {"cpu", "pool_R", "pool": <format 11's
+assumed>}`.
+
+**What `bounded` means** (`Check/PoolBelow.lean`, `pool_below_bounded`):
+in every run where the pool keeps format 11's premises and the core keeps
+its executor's rules except where `cpu` runs the pool or a load above it,
+and is idle there, every job of the claimed task is done within `R` of its
+release. Not answered: `answerAll`, own tails and the pass and burst paths
+below a pool. They come later.
+
+The `below-` cases show a bounded core, one not shown, the same core on the
+CPU that also carries an `above` load, a pool not shown, the stock dispatch,
+unproved releases, and the decode errors.
 
 **Format 13** (rlm #206) is format 6, a system of format-5 cases and its
 streams, with the streams **judged jointly**. Format 6 builds the streams

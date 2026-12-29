@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.85 (unreleased)
 
+- **`rta-check` answers a core below a pool (format 14, #208).** A format-14
+  case joins a format-11 pool and a format-5 core on one CPU of the pool's
+  set. The pool is charged on that CPU as its carry-in work, and the core is
+  answered with `answer` on `CoreFacts.withTop`. Sound by
+  `pool_below_bounded`. A core is answered only when its pool is `bounded`.
+  Level 0 is reserved for the pool. Formats 1 to 13 are answered as before.
+  9 `below-` goldens.
+
 - **A core below a pool is charged the pool's carry-in work (#208).** `pool_carry_cpu`: once every job of a pool is done within `R` of its release, a CPU of its set runs work at the pool's priority or above for at most `carryCharge f R c L = loadsOn f c L + demandAt f (L + R − 1)` instants of any window of length `L`, with no pinning premise (`pool_carry_check` from a format 11 answer). `pool_below_check`: a core on that CPU, idle where the pool holds it and preempted by it at once, is, extended with the pool as a top task charged by that curve (`Handler.ofSet`, `Core.withCurve`, `belowCore`), a run that keeps every rule. `Check.pool_below_bounded` carries `answer`'s `bounded` to the executor's own run, on facts built by `CoreFacts.withTop` (`withTop_belowCore`), the shape format 14 will decode. `PoolBelowExample` shows the premises are met by a core whose first job waits out the pool.
 
 ## v0.3.84 - 2026-12-30

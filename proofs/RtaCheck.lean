@@ -11,11 +11,12 @@ import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
 import RlmProofs.Rta.PoolSporadic
+import RlmProofs.Check.PoolBelow
 
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 13), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 14), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -421,6 +422,19 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
 def line (id : Json) (m : Nat) (a : Answer) : Json :=
   Json.mkObj [("id", id), ("task", Json.num m), ("answer", answerJson a)]
 
+/-- A format-11 pool, decoded (`RtaCheck.check.poolParse`). -/
+structure PoolParsed where
+  id : Json
+  f : RlmProofs.Rta.Pool.PoolFacts
+  R : Nat
+  set : List Nat
+  names : Array String
+  jitters : Array Nat
+  /-- The answer every job gets before the check: the dispatch, a premise
+  or releases unknown. -/
+  unknown : Option Json
+  assumed : Json
+
 /-- One case: an `error` line, or one line per claim. -/
 def check (line' : String) : Decode (Json × Array Json) := do
   let j ← match Json.parse line' with
@@ -430,6 +444,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
   if (j.getObjValAs? Nat "format").toOption == some 9 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 12 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 11 then return ← checkPool j
+  if (j.getObjValAs? Nat "format").toOption == some 14 then return ← checkBelow j
   let d ← decode j false
   pure (d.id, (d.answers d.stated).map (fun (m, a) => line d.id m a) ++ d.twca)
 where
@@ -667,7 +682,7 @@ where
   sound by `poolCheck_sound` (`Rta/PoolSporadic.lean`), under the stated
   dispatch rule, the five platform premises and the stated stream releases
   and equal-priority response bounds, all echoed under `assumed`. -/
-  checkPool (j : Json) : Decode (Json × Array Json) := do
+  poolParse (j : Json) : Decode PoolParsed := do
     let id ← field j "" "id"
     let facts ← field j "" "facts"
     let pl ← field facts "facts." "pool"
@@ -760,26 +775,71 @@ where
     let R ← nat (← field j "" "claim") "claim." "R"
     let f : RlmProofs.Rta.Pool.PoolFacts :=
       { wake, handoff, jobs := jobs.toList, above := above.toList, equal := equal.toList }
+    let assumed := Json.mkObj [("dispatch", Json.str dispatch), ("pinned_by", Json.mkObj pinOut),
+      ("wake", Json.num wake), ("handoff", Json.num handoff),
+      ("premises", Json.mkObj (flags.map fun (k, v) => (k, Json.bool v))),
+      ("above_bounds", Json.arr bounds), ("streams", Json.arr streams)]
+    let unknown : Option Json :=
+      if dispatch != "work-conserving" then some (Json.mkObj [("unknown", "dispatch")])
+      else if let some k := broken then some (Json.mkObj [("unknown", Json.str k)])
+      else if unproved then some (Json.mkObj [("unknown", Json.mkObj [("unanalysable", "releases")])])
+      else none
+    pure { id, f, R, set, names, jitters := jobs.map (·.jitter), unknown, assumed }
+  checkPool (j : Json) : Decode (Json × Array Json) := do
+    let pp ← poolParse j
+    let id := pp.id
     let lineOf (k : Nat) (a : Json) (extra : List (String × Json)) : Json :=
-      Json.mkObj ([("id", id), ("job", Json.num k), ("task", Json.str (names.getD k "")),
+      Json.mkObj ([("id", id), ("job", Json.num k), ("task", Json.str (pp.names.getD k "")),
         ("answer", a)] ++ extra)
-    let all (a : Json) : Array Json := (Array.range jobs.size).map fun k => lineOf k a []
-    if dispatch != "work-conserving" then
-      return (id, all (Json.mkObj [("unknown", "dispatch")]))
-    if let some k := broken then
-      return (id, all (Json.mkObj [("unknown", Json.str k)]))
-    if unproved then
-      return (id, all (Json.mkObj [("unknown", Json.mkObj [("unanalysable", "releases")])]))
-    if RlmProofs.Rta.Pool.poolCheck f R then
-      let assumed := Json.mkObj [("dispatch", Json.str dispatch), ("pinned_by", Json.mkObj pinOut),
-        ("wake", Json.num wake), ("handoff", Json.num handoff),
-        ("premises", Json.mkObj (flags.map fun (k, v) => (k, Json.bool v))),
-        ("above_bounds", Json.arr bounds), ("streams", Json.arr streams)]
-      return (id, (Array.range jobs.size).map fun k =>
-        lineOf k "bounded" [("R", Json.num R),
-          ("from_nominal", Json.num (R + (jobs.getD k {cost := 0, period := 1, jitter := 0}).jitter)),
-          ("assumed", assumed)])
+    let all (a : Json) : Array Json := (Array.range pp.names.size).map fun k => lineOf k a []
+    if let some u := pp.unknown then return (id, all u)
+    if RlmProofs.Rta.Pool.poolCheck pp.f pp.R then
+      return (id, (Array.range pp.names.size).map fun k =>
+        lineOf k "bounded" [("R", Json.num pp.R),
+          ("from_nominal", Json.num (pp.R + pp.jitters.getD k 0)), ("assumed", pp.assumed)])
     return (id, all "not_shown")
+  /-- Format 14 (rlm #208): a core on CPU `cpu` of a pool's set, below the
+  pool. The core is a format-5 case answered with `answer` on
+  `CoreFacts.withTop` at level 0, the pool charged as its carry-in work
+  (`Rta.PoolCarry.carryCharge`, the pool's format-11 bound `R`); sound by
+  `pool_below_bounded`. Level 0 is the pool's: every task, threshold and
+  lock ceiling of the core is at level 1 or below. -/
+  checkBelow (j : Json) : Decode (Json × Array Json) := do
+    let id ← field j "" "id"
+    let cpu ← nat j "" "cpu"
+    let pp ← poolParse (← field j "" "pool")
+    unless pp.set.contains cpu do throw s!"cpu: {cpu} is not in pool.facts.pool.set"
+    let d ← match decode (← field j "" "core") false with
+      | .ok d => pure d
+      | .error e => throw s!"core.{e}"
+    let some k := d.case5 | throw "core.format: the core is a format-5 case"
+    if k.all then throw "core.check: format 14 answers \"answer\" only"
+    if k.toCallback then throw "core.r_ends: format 14 answers \"tail\" only"
+    if k.tc.isSome then throw "core.facts.tail_cost: format 14 takes none"
+    if k.tl.isSome then throw "core.facts.tail_lock: format 14 takes none"
+    for h : m in [0:k.n] do
+      let t := k.f.task ⟨m, h.2.1⟩
+      unless 1 ≤ t.level do throw s!"core.facts.tasks[{m}].level: level 0 is the pool's"
+      unless 1 ≤ t.threshold do throw s!"core.facts.tasks[{m}].threshold: level 0 is the pool's"
+    for L in k.f.lockFacts do
+      unless 1 ≤ L.ceiling do throw "core.facts.lock_facts: a ceiling at level 0 is the pool's"
+    let lineOf (m : Nat) (a : Json) (extra : List (String × Json)) : Json :=
+      Json.mkObj ([("id", id), ("task", Json.num m), ("answer", a)] ++ extra)
+    if let some u := pp.unknown then
+      return (id, k.claims.map fun x => lineOf x.1.val (Json.mkObj [("pool", u)]) [])
+    if !(RlmProofs.Rta.Pool.poolCheck pp.f pp.R) then
+      return (id, k.claims.map fun x => lineOf x.1.val (Json.mkObj [("pool", "not_shown")]) [])
+    if hok : pp.f.ok = true then
+      let f' := k.f.withTop 0 (RlmProofs.Rta.Pool.carryCurve pp.f hok pp.R cpu)
+      let rel : Fin (k.n + 1) → Bool := Fin.lastCases true fun i => k.stated i.val
+      let assumed := Json.mkObj [("cpu", Json.num cpu), ("pool_R", Json.num pp.R), ("pool", pp.assumed)]
+      return (id, k.claims.map fun (i, R, w) =>
+        let a := withReleases f' rel i.castSucc (answer f' i.castSucc w k.origin R)
+        match a with
+        | .bounded => lineOf i.val (answerJson a) [("assumed", assumed)]
+        | _ => lineOf i.val (answerJson a) [])
+    else
+      return (id, k.claims.map fun x => lineOf x.1.val (Json.mkObj [("pool", "not_shown")]) [])
   taskJson (g : Nat × Nat) : Json := Json.mkObj [("case", Json.num g.1), ("task", Json.num g.2)]
   whyJson : RlmProofs.Link.RouteWhy → Json
     | .notBounded g => Json.mkObj [("not_bounded", taskJson g)]
