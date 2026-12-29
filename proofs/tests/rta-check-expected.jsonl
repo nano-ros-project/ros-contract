@@ -440,3 +440,22 @@
 {"error":"facts.cluster.moves_on_events: needs no_midrun_migration: true","id":"irq-err-moves-flag"}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"},{"R":1,"name":"tick1"},{"R":1,"name":"tick2"},{"R":1,"name":"tick3"},{"R":1,"name":"tick4"},{"R":1,"name":"tick5"},{"R":1,"name":"tick6"},{"R":1,"name":"tick7"}],"moves_on_events":true,"no_midrun_migration":true},"id":"irq-moves-eight-ticks","task":0}
 {"answer":"irq_exceeds","id":"irq-moves-eight-ticks-off","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"np-none","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"np-none","task":1}
+{"answer":"held_exceeds","id":"np-section","task":0}
+{"answer":{"joint":0},"id":"np-section","task":1}
+{"answer":"held_exceeds","id":"np-holds-anchor","task":0}
+{"answer":{"joint":0},"id":"np-holds-anchor","task":1}
+{"answer":"bounded","assumed":{"hold_resumes_on_event":true,"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":1},"id":"np-resume-on-event","task":0}
+{"answer":"bounded","assumed":{"hold_resumes_on_event":true,"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"np-resume-on-event","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":1},"id":"np-section-roomy","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"np-section-roomy","task":1}
+{"answer":"held_exceeds","id":"spin-lower","task":0}
+{"answer":{"joint":0},"id":"spin-lower","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"name":"map","protocol":"fifo_spin"}],"np_block":0},"id":"spin-own","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"name":"map","protocol":"fifo_spin"}],"np_block":0},"id":"spin-own","task":1}
+{"error":"facts.cluster.locks[0].protocol: pi_mutex is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) is analysed. A priority-inheritance mutex needs FMLP-long or OMLP and a suspension-aware analysis","id":"np-err-pi"}
+{"error":"facts.tasks[1].nests: a task with lock requests must state nests: false (a nested request is refused)","id":"np-err-nests"}
+{"error":"facts.tasks[1].requests[0].lock: x is not in facts.cluster.locks","id":"np-err-lock"}
+{"error":"facts.tasks[1].np: np and requests are read only in format 15","id":"np-err-format12"}
+{"error":"facts.cluster.hold_resumes_on_event: needs no_midrun_migration: true","id":"np-err-resumes"}

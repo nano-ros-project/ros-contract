@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), and a core below a pool on one of its CPUs (format 14). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), and a cluster with non-preemptive sections and spin locks (format 15). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -436,6 +436,54 @@ The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
 period, `cpus` 0 and another policy refused, and with `lag` 1 a bounded set,
 a claim not shown and a claim whose `R` covers its cost but not its lag.
+
+**Format 15** (rlm #151, scope note v1.5) is format 12 plus
+**non-preemptive sections and spin locks** on the cluster:
+
+```
+"cluster": {..., "locks": [{"name": "map", "protocol": "fifo_spin"}],
+            "hold_resumes_on_event": true},
+"tasks": [{"level": 1, "cost": 3, "period": 100, "jitter": 0, "np": 1,
+           "nests": false, "requests": [{"lock": "map", "count": 2, "hold": 1}]}, ...]
+```
+
+- `np` (optional, default 0) is a task's longest non-preemptive section.
+- `cluster.locks` names the cluster's locks. Only `"fifo_spin"` is analysed:
+  a FIFO spin lock, spun on and held non-preemptively, never nested. Any
+  other protocol is a decode error that names what would admit it. A
+  priority-inheritance mutex needs FMLP-long or OMLP and a suspension-aware
+  analysis.
+- `requests` lists a task's requests per job: `{lock, count, hold}`, where
+  `hold` is the longest critical section. A task with requests must state
+  `"nests": false`, or the case is a decode error, since a nested request is
+  refused. Each request spins behind at most `cpus - 1` holders, so the
+  task's cost is charged `count·(cpus - 1)·hold` more. Its longest
+  non-preemptive stretch is the larger of `np` and `(cpus - 1)·hold + hold`.
+- A claim is blocked by `B_k`, the longest non-preemptive stretch of a less
+  urgent task, once per anchor. By default the anchors are the claimed job's
+  events and each of its hold stretches. With `hold_resumes_on_event: true`
+  (which needs `no_midrun_migration: true`), only its events are anchors. On
+  Linux SCHED_FIFO, interrupt exit reschedules only when need_resched is set,
+  which happens only at a wakeup or at push or pull. SCHED_RR is excluded. On
+  Zephyr, an ISR exit reschedules only if the ISR readied a thread.
+- The answers are format 12's, except that the claim whose held, blocking
+  and lag charge overruns its `R` answers `"held_exceeds"`.
+- A `bounded` line adds `locks`, `np_block` (its `B_k`) and, when stated,
+  `hold_resumes_on_event` under `assumed`.
+- `np`, `requests` or `nests` in a format 9 or 12 case is a decode error.
+
+**What `bounded` means** (`Check/GlobalNp.lean`, `answer_np_sound`): as
+format 12, in every run that also keeps the non-preemptive rule
+(`Rta.Global.ObeysNp`): a CPU running a less urgent job inside a section is
+not slack, and blocking by such a section starts only within `B_k` after an
+anchor. Realizer premises: a Linux raw spinlock in kernel context is
+non-preemptive. A userspace spinlock is not, because a SCHED_FIFO thread
+cannot disable preemption. So a userspace lock qualifies only where its
+holder is the most urgent work on its CPU for the section's length.
+
+The `np-` and `spin-` cases show sections that overrun a claim, the hold
+anchors against `hold_resumes_on_event`, spin locks charged to the holder
+and to the less urgent, and the decode errors.
 
 **Format 14** (rlm #208) is a core on one CPU of a pool's set, **below the
 pool**: a thread at a priority under the pool's, on a CPU the pool's workers

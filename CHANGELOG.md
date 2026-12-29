@@ -8,6 +8,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.88 (unreleased)
 
+- **`rta-check` reads non-preemptive sections and spin locks on a cluster
+  (format 15, #151).** Format 15 is format 12 plus each task's `np`, the
+  cluster's `locks` (only `"fifo_spin"`; anything else is refused with what
+  would admit it), and each task's `requests` with `nests: false`. It is
+  answered by `answerNp`, sound by `answer_np_sound`. The opt-in
+  `hold_resumes_on_event` narrows the blocking anchors to the job's events.
+  A blocking overrun answers `held_exceeds`. `np` or `requests` in formats 9
+  and 12 is now a decode error; before, it was ignored. 12 new goldens.
+
 - **Non-preemptible sections and spin locks on a global-FP cluster (#151, scope note v1.5).** `Rta.Global.ObeysNp`: a CPU running a less urgent job inside a non-preemptible section is not slack, and the section rule `np_block` says a job blocked behind one lies within `B_k` after an anchor of it, an event at least as urgent or, unless `hold_resumes_on_event`, an instant at which it is held. `ObeysNp.toBy` reduces it to the interrupt rule with the held escape widened, `heldNp_le` counts the widened instants as `H_k + B_k · (E_k + [holds] · H_k)` (`lag_cover` at `Δ = B_k`, `near_holds`), and `global_np_sound` is the bound. Spin locks (FIFO, non-preemptive, non-nested) enter through the facts: costs include spinning, and `B_k` a spin and its hold. `Check.Global.answerNp` is the format-15 check, sound by `answer_np_sound`, and with no sections it is `answerIrqMoves` (`answerNp_nil`). `ObeysIrqBy.noSections`: a run with no sections keeps the rule. `GlobalNpExample`: a section of 1 turns a claim of 3 from `bounded` to `irq_exceeds`, and at a claim of 6 the default anchors overrun it where `hold_resumes_on_event` bounds it. Suspension locks with priority inheritance and nested requests stay refused.
 
 ## v0.3.87 - 2026-12-30

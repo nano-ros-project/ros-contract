@@ -12,6 +12,7 @@ import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
 import RlmProofs.Check.GlobalIrqHeld
 import RlmProofs.Check.GlobalIrqMoves
+import RlmProofs.Check.GlobalNp
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
 import RlmProofs.Check.PoolBelowWithin
@@ -447,6 +448,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
   if (j.getObjVal? "streams").isOk then return ← checkSystem j
   if (j.getObjValAs? Nat "format").toOption == some 9 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 12 then return ← checkCluster j
+  if (j.getObjValAs? Nat "format").toOption == some 15 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 11 then return ← checkPool j
   if (j.getObjValAs? Nat "format").toOption == some 14 then return ← checkBelow j
   let d ← decode j false
@@ -606,6 +608,10 @@ where
   `bounded` only when all are. -/
   checkCluster (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
+    let fmt ← nat j "" "format"
+    -- Format 15 (rlm #151, scope note v1.5) is format 12 plus non-preemptible
+    -- sections and FIFO spin locks; both read the interrupt sources.
+    let irqFmt := fmt == 12 || fmt == 15
     let facts ← field j "" "facts"
     let cl ← field facts "facts." "cluster"
     let cpus ← nat cl "facts.cluster." "cpus"
@@ -616,10 +622,61 @@ where
     let .ok ts := (← field facts "facts." "tasks").getArr? | throw "facts.tasks: not a list"
     let n := ts.size
     let mut tasks : Array RlmProofs.Rta.Global.GTask := #[]
+    -- Format 15: the cluster's locks, each a FIFO non-preemptive spin lock.
+    let mut lockNames : Array String := #[]
+    if fmt == 15 then
+      match cl.getObjVal? "locks" with
+      | .error _ | .ok .null => pure ()
+      | .ok lv =>
+        let .ok ls := lv.getArr? | throw "facts.cluster.locks: not a list"
+        for h : k in [0:ls.size] do
+          let p := s!"facts.cluster.locks[{k}]."
+          let name ← match (← field ls[k] p "name").getStr? with
+            | .ok v => if v.isEmpty then throw s!"{p}name: empty" else pure v
+            | .error _ => throw s!"{p}name: not a string"
+          if lockNames.contains name then throw s!"{p}name: {name} is stated twice"
+          match (← field ls[k] p "protocol").getStr? with
+          | .ok "fifo_spin" => pure ()
+          | .ok other => throw s!"{p}protocol: {other} is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) is analysed. A priority-inheritance mutex needs FMLP-long or OMLP and a suspension-aware analysis"
+          | .error _ => throw s!"{p}protocol: not a string"
+          lockNames := lockNames.push name
+    -- Per task, its longest non-preemptive section and its spin-lock
+    -- requests `(count, hold)` (format 15).
+    let mut blocks : Array Nat := #[]
     for h : m in [0:n] do
       let p := s!"facts.tasks[{m}]."
+      let mut cost ← nat ts[m] p "cost"
+      let mut blk := 0
+      if fmt == 15 then
+        blk ← match ts[m].getObjVal? "np" with
+          | .error _ | .ok .null => pure 0
+          | .ok v => match v.getNat? with
+            | .ok d => pure d
+            | .error _ => throw s!"{p}np: not a natural number"
+        match ts[m].getObjVal? "requests" with
+        | .error _ | .ok .null => pure ()
+        | .ok rv =>
+          let .ok rs := rv.getArr? | throw s!"{p}requests: not a list"
+          unless rs.isEmpty do
+            unless (← optBool ts[m] p "nests") == some false do
+              throw s!"{p}nests: a task with lock requests must state nests: false (a nested request is refused)"
+          for h : q in [0:rs.size] do
+            let pq := s!"{p}requests[{q}]."
+            let lk ← match (← field rs[q] pq "lock").getStr? with
+              | .ok v => pure v
+              | .error _ => throw s!"{pq}lock: not a string"
+            unless lockNames.contains lk do throw s!"{pq}lock: {lk} is not in facts.cluster.locks"
+            let count ← nat rs[q] pq "count"
+            let hold ← nat rs[q] pq "hold"
+            -- Each request spins behind at most `cpus - 1` holders, then
+            -- holds; the spin and the hold run non-preemptively.
+            cost := cost + count * ((cpus - 1) * hold)
+            blk := max blk ((cpus - 1) * hold + hold)
+      else if (ts[m].getObjVal? "np").isOk || (ts[m].getObjVal? "requests").isOk then
+        throw s!"{p}np: np and requests are read only in format 15"
+      blocks := blocks.push blk
       tasks := tasks.push {
-        prio := ← nat ts[m] p "level", cost := ← nat ts[m] p "cost"
+        prio := ← nat ts[m] p "level", cost
         period := ← nat ts[m] p "period", jitter := ← nat ts[m] p "jitter" }
     let .ok cs := (← field j "" "claims").getArr? | throw "claims: not a list"
     let mut claims : Array (Nat × Nat) := #[]
@@ -650,11 +707,10 @@ where
     -- Format 12 (rlm #151): the cluster's interrupt sources, `cluster.irq`,
     -- answered by `answerIrq` (`Check/GlobalIrq.lean`, `answer_irq_sound`);
     -- with none it answers as format 9 (`answerIrq_nil`).
-    let fmt ← nat j "" "format"
     let mut srcs : Array RlmProofs.Rta.Global.IrqSrc := #[]
     let mut echo : Array Json := #[]
     let mut affs : Array (List Nat) := #[]
-    if fmt == 12 then
+    if irqFmt then
       let .ok is := (← field cl "facts.cluster." "irq").getArr? | throw "facts.cluster.irq: not a list"
       for h : k in [0:is.size] do
         let p := s!"facts.cluster.irq[{k}]."
@@ -687,23 +743,41 @@ where
     let movesOn ← optBool cl "facts.cluster." "moves_on_events"
     if movesOn == some true && noMid != some true then
       throw "facts.cluster.moves_on_events: needs no_midrun_migration: true"
-    if movesOn.isSome && fmt != 12 then
+    if movesOn.isSome && !irqFmt then
       throw "facts.cluster.moves_on_events: read only in format 12"
     let der : Bool := noMid == some true && movesOn == some true
     unless migs.isEmpty do
-      unless fmt == 12 do throw "claims: migrations is read only in format 12"
+      unless irqFmt do throw "claims: migrations is read only in formats 12 and 15"
       unless noMid == some true do
         throw "facts.cluster.no_midrun_migration: a claim states migrations, so it must be true"
     let srcL := srcs.toList
     let aff : Fin srcL.length → List (Fin f.cpus) := fun s =>
       (affs.getD s.val []).filterMap fun c => if h : c < cpus then some ⟨c, h⟩ else none
     let mig : Fin n → Option Nat := fun m => (migs.find? (·.1 == m.val)).map (·.2)
+    -- Format 15: hold stretches are anchors unless the cluster states that a
+    -- held job resumes on its CPU unless an event moves it.
+    let resumes ← optBool cl "facts.cluster." "hold_resumes_on_event"
+    if resumes.isSome && fmt != 15 then
+      throw "facts.cluster.hold_resumes_on_event: read only in format 15"
+    if resumes == some true && noMid != some true then
+      throw "facts.cluster.hold_resumes_on_event: needs no_midrun_migration: true"
+    let holds : Bool := resumes != some true
+    -- B_k: the longest non-preemptive stretch of a less urgent task.
+    let Bn : Nat → Nat := fun k =>
+      (List.range n).foldl (fun acc i =>
+        if (tasks.getD k ⟨0, 0, 0, 0⟩).prio < (tasks.getD i ⟨0, 0, 0, 0⟩).prio
+        then max acc (blocks.getD i 0) else acc) 0
+    let B : Fin n → Nat := fun k => Bn k.val
+    let ans0 := if fmt == 15 then RlmProofs.Check.Global.answerNp f srcL aff mig der holds B cf
+      else RlmProofs.Check.Global.answerIrqMoves f srcL aff mig der cf
     let (a, irqAt) : RlmProofs.Check.Global.GlobalAnswer n × Option Nat :=
-      match RlmProofs.Check.Global.answerIrqMoves f srcL aff mig der cf with
+      match ans0 with
       | .answer a => (a, none)
       | .irq_exceeds c => (.bounded, some c.val)
     let ans (k : Nat) : Json := match irqAt with
-      | some c => if c == k then "irq_exceeds" else Json.mkObj [("joint", Json.num c)]
+      | some c =>
+        if c == k then (if fmt == 15 then "held_exceeds" else "irq_exceeds")
+        else Json.mkObj [("joint", Json.num c)]
       | none => match a with
       | .bounded => "bounded"
       | .no_cpus => Json.mkObj [("unknown", "no_cpus")]
@@ -715,13 +789,19 @@ where
       | .lag_exceeds c =>
         if c.val == k then "lag_exceeds" else Json.mkObj [("joint", Json.num c.val)]
     pure (id, claims.map fun (k, _) =>
-      if fmt == 12 && irqAt.isNone && (match a with | .bounded => true | _ => false) then
+      if irqFmt && irqAt.isNone && (match a with | .bounded => true | _ => false) then
         Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k),
           ("assumed", Json.mkObj ([("irq", Json.arr echo)] ++
             (match migs.find? (·.1 == k) with
             | some (_, M) => [("no_midrun_migration", Json.bool true), ("migrations", Json.num M)]
             | none => []) ++
             (if der then [("no_midrun_migration", Json.bool true), ("moves_on_events", Json.bool true)]
+             else []) ++
+            (if fmt == 15 then
+              [("locks", Json.arr (lockNames.map fun l =>
+                  Json.mkObj [("name", Json.str l), ("protocol", "fifo_spin")])),
+               ("np_block", Json.num (Bn k))] ++
+              (if resumes == some true then [("hold_resumes_on_event", Json.bool true)] else [])
              else [])))]
       else Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
   /-- Format 11 (rlm #172): a pool of workers sharing one ready set on a set
