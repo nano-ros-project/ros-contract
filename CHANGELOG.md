@@ -8,6 +8,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **The weakly-hard miss-window monitor is proved sound for any start no
+  earlier than the release, and complete only over exact starts**
+  (`Monitor/MissWindow.lean`). A window the monitor's flags break the real
+  misses break (`Monitor.report_sound`); no report proves the window only
+  when every judged job was judged from its release
+  (`Monitor.silence_proves_window`), and a run shows a start read from
+  readiness hiding a miss.
 - **Supervised bounds are defined and proved met by their mechanism**
   (`Monitor/Supervised.lean`). `SupervisedPath` and `SupervisedTake` state
   4.3's `supervise { reaction | enters }` for a node path's and a
