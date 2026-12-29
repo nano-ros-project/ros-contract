@@ -99,3 +99,6 @@ import RlmProofs.Twca.Check
 import RlmProofs.Twca.CheckExample
 import RlmProofs.Link.RunTrace
 import RlmProofs.Link.RunTraceTail
+import RlmProofs.Rta.Global
+import RlmProofs.Check.Global
+import RlmProofs.Check.GlobalExample
