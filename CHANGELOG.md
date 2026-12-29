@@ -6,6 +6,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.85 (unreleased)
+
+- **A core below a pool is charged the pool's carry-in work (#208).** `pool_carry_cpu`: once every job of a pool is done within `R` of its release, a CPU of its set runs work at the pool's priority or above for at most `carryCharge f R c L = loadsOn f c L + demandAt f (L + R − 1)` instants of any window of length `L`, with no pinning premise (`pool_carry_check` from a format 11 answer). `pool_below_check`: a core on that CPU, idle where the pool holds it and preempted by it at once, is, extended with the pool as a top task charged by that curve (`Handler.ofSet`, `Core.withCurve`, `belowCore`), a run that keeps every rule. `Check.pool_below_bounded` carries `answer`'s `bounded` to the executor's own run, on facts built by `CoreFacts.withTop` (`withTop_belowCore`), the shape format 14 will decode. `PoolBelowExample` shows the premises are met by a core whose first job waits out the pool.
+
 ## v0.3.84 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.84; the workspace version stays 0.51.0, since
