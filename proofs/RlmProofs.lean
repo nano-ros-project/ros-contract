@@ -107,3 +107,6 @@ import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalExample
 import RlmProofs.Rta.GlobalLag
 import RlmProofs.Check.GlobalLagExample
+import RlmProofs.Rta.GlobalIrq
+import RlmProofs.Check.GlobalIrq
+import RlmProofs.Check.GlobalIrqExample
