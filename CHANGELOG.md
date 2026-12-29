@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **A periodic server's demand on the levels below it**
+  (`Rta/Supply/ServerDemand.lean`, P7, #35): a server that runs at most `Q`
+  of each period `P` runs at most `min Δ (⌈(Δ + P − Q)/P⌉·Q)` in any window,
+  proved per alignment; a level below keeps a valid unit SBF less that
+  bound. One budget pattern gives the server's level its supply and bounds
+  what the levels below lose, and a job below a `P = 5, Q = 2` server is
+  bounded through aRSA.
+
 - **An arrival curve counts deliveries.** `arrival_curve`'s arrivals are
   `recv` events at the endpoint, after transport and before the queue:
   neither the publish (which misses the transport's jitter) nor the take
