@@ -72,12 +72,12 @@ theorem firstBad_ok {f : GFacts n} {claims : Fin n → Option Nat} :
         · cases h
 
 /-- **The check is sound.** A `bounded` answer: on every run of the cluster
-that keeps the rules, each job of a claimed task is done within its claim of
-its release. -/
+that keeps the rules, each job of a claimed task is done, its actual cost
+served, within its claim of its release. -/
 theorem answer_global_sound {f : GFacts n} {claims : Fin n → Option Nat}
     (ha : answerGlobal f claims = .bounded) (g : GRun n f.cpus) (h : Obeys f.task g)
     {k : Fin n} {Rk : Nat} (hk : claims k = some Rk) (idx : Nat) :
-    (f.task k).cost ≤ g.service ⟨k, idx⟩ (g.release k idx + Rk) := by
+    g.cost ⟨k, idx⟩ ≤ g.service ⟨k, idx⟩ (g.release k idx + Rk) := by
   unfold answerGlobal at ha
   split at ha
   · cases ha

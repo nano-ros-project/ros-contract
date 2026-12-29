@@ -16,6 +16,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   claims hold jointly, so each is `bounded` only when all pass; the claim
   at fault is `not_shown` or `{"unclaimed": m}` (a task at or above it with
   no claim), and the others `{"joint": k}`, naming it.
+- **Actual costs on the cluster** (`Rta/Global.lean`, #151, P15): a run of
+  the cluster gives each job its actual cost, at most its task's `C`, and a
+  job is done when that is served. `global_sound` and `answer_global_sound`
+  hold whatever the jobs really take; the costs are only upper bounds in the
+  test.
 
 - **Global fixed priority on a cluster, in Lean** (`Rta/Global.lean`,
   `Check/Global.lean`, #151, P15): Bertogna and Cirinei's response-time bound

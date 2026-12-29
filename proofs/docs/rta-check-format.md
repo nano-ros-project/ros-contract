@@ -368,8 +368,8 @@ conserving under global fixed priority, every job of each claimed task is
 done within its `R` of its release. Linux SCHED_FIFO on a cluster only
 approximates work conservation (push and pull balancing); that is the
 producer's premise. Not answered: a dispatch lag, non-preemptible sections,
-locks, affinity narrower than the cluster, callbacks on a worker pool. Each
-job is taken to run for its full cost.
+locks, affinity narrower than the cluster, callbacks on a worker pool. A job may
+take any time up to its `cost`.
 
 The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the

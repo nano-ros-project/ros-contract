@@ -12,8 +12,9 @@ written anew.
 **The run** ([`GRun`]): each CPU runs at most one job per instant. **The
 premises** ([`Obeys`]), each a hypothesis:
 * releases on a grid with jitter ([`Releases`]);
-* a job runs only once released and before its cost is served, and on at most
-  one CPU at a time;
+* each job has its actual cost, at most its task's `C`;
+* a job runs only once released and before its actual cost is served, and on
+  at most one CPU at a time;
 * **work-conserving global fixed priority**: when a released, unfinished job
   does not run, every CPU runs a job at least as urgent. That is "the `m` most
   urgent ready jobs run". Linux's push and pull only approximate it; that gap
@@ -28,7 +29,7 @@ upwards in urgency, each with `C k ≤ R k`, `R k + J k ≤ T k` and
 the sum over every other task at least as urgent as `k` (ties counted both
 ways), with `W_i(L) = within C_i T_i (R_i + J_i) L`, Bertogna and Cirinei's
 workload with the jitter added (`Rta/Workload.lean`). Then every job of a
-claimed task is done within its claim of its release. The claims hold
+claimed task is done (its actual cost served) within its claim of its release. The claims hold
 jointly: the proof is one induction over the due instants of all of them, so
 no claim is assumed of a task that is not itself checked.
 
@@ -53,6 +54,8 @@ structure GRun (n m : Nat) where
   nominal : Fin n → Nat → Nat
   release : Fin n → Nat → Nat
   runs : Nat → Fin m → Option (Job n)
+  /-- What each job really takes: at most its task's cost. -/
+  cost : Job n → Nat
 
 variable {n m : Nat}
 
@@ -73,11 +76,12 @@ def GRun.service (g : GRun n m) (j : Job n) (t : Nat) : Nat := countTo (g.on j) 
 /-- The rules a run keeps. -/
 structure Obeys (τ : Fin n → GTask) (g : GRun n m) : Prop where
   releases : ∀ i, Releases (τ i).period (τ i).jitter (g.nominal i) (g.release i)
+  cost_le : ∀ j, g.cost j ≤ (τ j.task).cost
   only_pending : ∀ t c j, g.runs t c = some j →
-    g.release j.task j.index ≤ t ∧ g.service j t < (τ j.task).cost
+    g.release j.task j.index ≤ t ∧ g.service j t < g.cost j
   one_cpu : ∀ t c c' j, g.runs t c = some j → g.runs t c' = some j → c = c'
   work_conserving : ∀ t (j : Job n), g.release j.task j.index ≤ t →
-    g.service j t < (τ j.task).cost → g.on j t = false →
+    g.service j t < g.cost j → g.on j t = false →
     ∀ c, ∃ j', g.runs t c = some j' ∧ (τ j'.task).prio ≤ (τ j.task).prio
 
 /-! ## Sums over lists -/
@@ -245,13 +249,13 @@ theorem runs_of_onTask {i : Fin n} {t : Nat} (h : g.onTask i t = true) :
 theorem service_mono (j : Job n) {t t' : Nat} (h : t ≤ t') : g.service j t ≤ g.service j t' :=
   sumTo_mono _ h
 
-theorem service_le_cost (h : Obeys τ g) (j : Job n) : ∀ t, g.service j t ≤ (τ j.task).cost
+theorem service_le_actual (h : Obeys τ g) (j : Job n) : ∀ t, g.service j t ≤ g.cost j
   | 0 => Nat.zero_le _
   | t + 1 => by
     show countTo (g.on j) t + (g.on j t).toNat ≤ _
     cases hon : g.on j t with
     | false =>
-      have := service_le_cost h j t
+      have := service_le_actual h j t
       simp only [GRun.service] at this
       simp only [Bool.toNat_false, Nat.add_zero]
       exact this
@@ -261,6 +265,9 @@ theorem service_le_cost (h : Obeys τ g) (j : Job n) : ∀ t, g.service j t ≤ 
       simp only [GRun.service] at this
       simp only [Bool.toNat_true]
       omega
+
+theorem service_le_cost (h : Obeys τ g) (j : Job n) (t : Nat) : g.service j t ≤ (τ j.task).cost :=
+  Nat.le_trans (service_le_actual h j t) (h.cost_le j)
 
 theorem nominal_gap {T J : Nat} {nom rel : Nat → Nat} (hr : Releases T J nom rel) (k : Nat) :
     ∀ d, nom k + d * T ≤ nom (k + d)
@@ -324,15 +331,15 @@ theorem Claims.facts (hc : Claims τ m claimed R) {k : Fin n} (hk : claimed k = 
   exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
 
 /-- Done by its due instant: every claimed job due before `d`. -/
-def DoneBefore (τ : Fin n → GTask) (g : GRun n m) (claimed : Fin n → Bool) (R : Fin n → Nat) (d : Nat) : Prop :=
+def DoneBefore (g : GRun n m) (claimed : Fin n → Bool) (R : Fin n → Nat) (d : Nat) : Prop :=
   ∀ i idx, claimed i = true → g.release i idx + R i < d →
-    (τ i).cost ≤ g.service ⟨i, idx⟩ (g.release i idx + R i)
+    g.cost ⟨i, idx⟩ ≤ g.service ⟨i, idx⟩ (g.release i idx + R i)
 
 /-- **Two jobs of one claimed task are never both unfinished before `d`**:
 the earlier is due by the later one's release. -/
-theorem not_both (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : DoneBefore τ g claimed R d)
+theorem not_both (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : DoneBefore g claimed R d)
     {i : Fin n} (hi : claimed i = true) {a b t : Nat} (hab : a < b) (ht : t < d)
-    (ha : g.service ⟨i, a⟩ t < (τ i).cost) (hb : g.release i b ≤ t) : False := by
+    (ha : g.service ⟨i, a⟩ t < g.cost ⟨i, a⟩) (hb : g.release i b ≤ t) : False := by
   obtain ⟨_, _, hRJ, _⟩ := hc.facts hi
   have hr := h.releases i
   have hgap := nominal_lt hr hab
@@ -346,7 +353,7 @@ theorem not_both (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : D
 
 /-- **The work of task `i` in `[a, a + Δ)`**, a window ending by `d`: at most
 `within C T (R + J) Δ`. -/
-theorem task_work (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : DoneBefore τ g claimed R d)
+theorem task_work (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : DoneBefore g claimed R d)
     {i : Fin n} (hi : claimed i = true) {a Δ : Nat} (had : a + Δ ≤ d) :
     cnt (g.onTask i) a Δ ≤ work τ R i Δ := by
   obtain ⟨hT, hCR, hRJ, _⟩ := hc.facts hi
@@ -388,7 +395,6 @@ theorem task_work (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : 
             fun e he hon => by
               obtain ⟨c, hcr⟩ := runs_of_on hon
               have hs := (h.only_pending _ c _ hcr).2
-              dsimp only at hs
               refine ⟨Nat.le_add_right _ _, Nat.not_le.mp fun hle => ?_⟩
               have := service_mono (g := g) ⟨i, k⟩ hle
               omega
@@ -410,20 +416,22 @@ theorem task_work (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : 
 /-- **One claimed job, due at `d`, is done by then** if every claimed job due
 before `d` is. -/
 theorem one_job (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : claimed k = true) (idx : Nat)
-    (hd : DoneBefore τ g claimed R (g.release k idx + R k)) :
-    (τ k).cost ≤ g.service ⟨k, idx⟩ (g.release k idx + R k) := by
+    (hd : DoneBefore g claimed R (g.release k idx + R k)) :
+    g.cost ⟨k, idx⟩ ≤ g.service ⟨k, idx⟩ (g.release k idx + R k) := by
   obtain ⟨hT, hCR, hRJ, hrec⟩ := hc.facts hk
+  have hcl := h.cost_le ⟨k, idx⟩
   have hr := h.releases k
   generalize hrel : g.release k idx = r at hd
   generalize hRk : R k = Rk at hCR hRJ hrec hd
   apply Classical.byContradiction
   intro hlt
-  have hlt : g.service ⟨k, idx⟩ (r + Rk) < (τ k).cost := by omega
+  have hlt : g.service ⟨k, idx⟩ (r + Rk) < g.cost ⟨k, idx⟩ := by omega
   let j : Job n := ⟨k, idx⟩
   -- `j` is unfinished through the window, and blocked where it does not run
   have hblk := cnt_not (g.on j) r Rk
-  have hon : cnt (g.on j) r Rk < (τ k).cost := Nat.lt_of_le_of_lt (cnt_le_countTo _ r Rk) hlt
+  have hon : cnt (g.on j) r Rk < g.cost j := Nat.lt_of_le_of_lt (cnt_le_countTo _ r Rk) hlt
   generalize hx : cnt (fun t => !g.on j t) r Rk = x at hblk
+  have hcl' : g.cost j ≤ (τ k).cost := hcl
   have hxB : Rk - (τ k).cost + 1 ≤ x := by omega
   let I : Fin n → Nat := fun i => cnt (fun t => !g.on j t && g.onTask i t) r Rk
   have hIx : ∀ i, I i ≤ x := fun i => hx ▸ cnt_mono Rk fun e _ hq => by
@@ -441,7 +449,7 @@ theorem one_job (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : 
     | true => simp
     | false =>
       simp only [Bool.not_false, Bool.true_and, Bool.toNat_true, Nat.mul_one]
-      have hpend : g.service j (r + e) < (τ k).cost :=
+      have hpend : g.service j (r + e) < g.cost j :=
         Nat.lt_of_le_of_lt (service_mono j (by omega)) hlt
       have hwc := h.work_conserving (r + e) j (by show g.release k idx ≤ r + e; omega) hpend hj
       -- each running job is of another task, claimed, and alone of its task
@@ -491,10 +499,11 @@ theorem one_job (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : 
   omega
 
 /-- **Bertogna and Cirinei on `m` CPUs, with jitter.** On a run that keeps the
-rules, every job of a claimed task is done within its claim of its release. -/
+rules, every job of a claimed task is done, its actual cost served, within its
+claim of its release. -/
 theorem global_sound (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : claimed k = true)
-    (idx : Nat) : (τ k).cost ≤ g.service ⟨k, idx⟩ (g.release k idx + R k) := by
-  have hall : ∀ d, DoneBefore τ g claimed R d := by
+    (idx : Nat) : g.cost ⟨k, idx⟩ ≤ g.service ⟨k, idx⟩ (g.release k idx + R k) := by
+  have hall : ∀ d, DoneBefore g claimed R d := by
     intro d
     induction d with
     | zero => intro i idx _ h0; omega
