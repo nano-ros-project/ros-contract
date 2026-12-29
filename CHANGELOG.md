@@ -6,6 +6,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.83 (unreleased)
+
+- `rta-check` goldens: nano-ros's bounded-chain image as a real format-5 case
+  (`nros-bounded-chain-waits`, 26 tasks, two of them `waits`, own tails,
+  `r_ends: "callback"`, `answerAll`). As stated, one task is `bounded` and the
+  other 25 are `unanalysable releases`: the subscription's releases come from
+  a timer on its own level and core, a stream format 6 cannot establish
+  (#206). The same case with every release stated `proved`
+  (`nros-bounded-chain-waits-proved`) answers `bounded` for all 26, which is
+  what the joint stream check of #206 is meant to reach.
+
 ## v0.3.82 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.82; the workspace version stays 0.51.0, since
