@@ -20,7 +20,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   releases` on the claims it holds up.
 - **What a passing system means is proved** (`Check/SystemRuns.lean`).
   `system_meets`: in every run that keeps each core's scheduling rules, each
-  timer's stated releases and each stream's link, the consumer of every
+  timer's stated releases and the link of each stream that holds, the consumer of every
   stream that holds has releases that meet its stated period and jitter.
   `system_sound`: every claim the system check answers `bounded` holds in
   such a run. The checker answers with the definitions these are proved

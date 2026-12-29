@@ -203,7 +203,8 @@ callback that a message releases instead of taking them on trust.
 - **What `bounded` means in a system** (`Check/SystemRuns.lean`):
   `system_sound`, every claim answered `bounded` holds in every run that
   keeps each core's scheduling rules, each `"proved"` task's period and
-  jitter, and each stream's link: the consumer's job `j` is released by the
+  jitter, and the link of each stream that holds (a refused stream is
+  assumed nothing): the consumer's job `j` is released by the
   message the producer's job `σ j` emits no sooner than `best` after its
   release and no later than its end (its callback, for `r_ends:
   "callback"`), delivered within `[dmin, dmax]`. `system_meets` gives the

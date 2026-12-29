@@ -24,7 +24,8 @@ a run of the whole system, for the cases `rta-check` actually reads:
   cut reads are kept (`Case5.Rules`);
 * each task's releases come in order;
 * a task stated proved (a timer) keeps its period and jitter;
-* each stream is a link: the consumer's job `j` is released by the message
+* each stream that holds is a link (a refused stream is assumed nothing): the
+  consumer's job `j` is released by the message
   its producer's job `σ j` emits, no sooner than `best` after that job's
   release and no later than its end, delivered in `[dmin, dmax]`, and the
   consumer's nominal releases are its producer's moved by `best + dmin`.
@@ -290,21 +291,37 @@ structure Link (st : StreamFacts) (kp : Case5) (rp : CoreRun kp.n) (p : Fin kp.n
   released : ∀ j, rc.release c j = e j + d j
   nominal : ∀ j, rc.nominal c j = rp.nominal p (σ j) + st.best + st.dmin
 
+/-- The views `rta-check` reads of a system's cases. -/
+def views (cs : Array Case5) : Array CaseView := cs.map (·.view)
+
 /-- **What a run of the system keeps**: each core's rules, releases in order,
-the stated releases, and each stream's link. -/
+the stated releases, and the link of each stream that holds. A refused
+stream is assumed nothing: its premises are not printed, so they are not
+asked of the run. -/
 structure Keeps (cs : Array Case5) (ss : Array StreamFacts) (run : SystemRun cs) : Prop where
   rules : ∀ ci (h : ci < cs.size), (cs[ci]'h).Rules (run ci h)
   in_order : ∀ ci (h : ci < cs.size) i j, (run ci h).release i j ≤ (run ci h).release i (j + 1)
   stated : ∀ ci (h : ci < cs.size) (m : Fin (cs[ci]'h).n),
     (cs[ci]'h).stated m.val = true → (cs[ci]'h).Kept (run ci h) m
-  streams : ∀ (s : Nat) (st : StreamFacts), ss[s]? = some st →
+  streams : ∀ (s : Nat) (st : StreamFacts), holds (views cs) ss s = true → ss[s]? = some st →
     ∀ (hp : st.producer.1 < cs.size) (hc : st.consumer.1 < cs.size)
       (hpm : st.producer.2 < (cs[st.producer.1]'hp).n) (hcm : st.consumer.2 < (cs[st.consumer.1]'hc).n),
       ∃ σ e d, Link st (cs[st.producer.1]'hp) (run _ hp) ⟨_, hpm⟩ (cs[st.consumer.1]'hc) (run _ hc)
         ⟨_, hcm⟩ σ e d
 
-/-- The views `rta-check` reads of a system's cases. -/
-def views (cs : Array Case5) : Array CaseView := cs.map (·.view)
+/-- Every view the system check reads is monotone. -/
+theorem views_monotone (cs : Array Case5) : ∀ c ∈ (views cs).toList, c.Monotone := by
+  intro c hc
+  simp only [views, Array.toList_map, List.mem_map] at hc
+  obtain ⟨k, _, rfl⟩ := hc
+  exact k.view_monotone
+
+/-- A stream established by round `k` is established by every later round. -/
+theorem established_le {cs : Array Case5} {ss : Array StreamFacts} {s k k' : Nat} (hk : k ≤ k')
+    (h : established (views cs) ss k s = true) : established (views cs) ss k' s = true := by
+  induction hk with
+  | refl => exact h
+  | step _ ih => exact established_mono (views_monotone cs) _ s ih
 
 /-- Task `m` of case `ci` meets the arrival it states: its period, and its
 jitter as the jitter and the closeness alike. -/
@@ -401,14 +418,15 @@ consumer releases that meet its stated arrival, in every run that keeps the
 system. -/
 theorem established_meets {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRun cs}
     (hk : Keeps cs ss run) :
-    ∀ k s st, established (views cs) ss k s = true → ss[s]? = some st →
+    ∀ k, k ≤ ss.size + 1 → ∀ s st, established (views cs) ss k s = true → ss[s]? = some st →
       ∀ (hc : st.consumer.1 < cs.size) (hcm : st.consumer.2 < (cs[st.consumer.1]'hc).n),
         TaskMeets cs run _ hc ⟨_, hcm⟩ := by
   intro k
   induction k with
-  | zero => intro s st h; simp [established] at h
+  | zero => intro _ s st h; simp [established] at h
   | succ k ih =>
-    intro s st h hst hc hcm
+    intro hle s st h hst hc hcm
+    have ih := ih (by omega)
     obtain ⟨st', p, R, hst', hp, hR, hhop⟩ := established_stratified h
     rw [hst] at hst'
     cases Option.some.inj hst'
@@ -421,7 +439,7 @@ theorem established_meets {cs : Array Case5} {ss : Array StreamFacts} {run : Sys
         (cs[st.producer.1]'hpc).Kept (run _ hpc) i :=
       fun i hi => kept_of_rel hk ih hpc i (hrel i hi)
     have hA := meets_of_kept (hkept ⟨_, hpm⟩ (Nat.le_refl _)) (hk.in_order _ hpc _)
-    obtain ⟨σ, e, d, hl⟩ := hk.streams s st hst hpc hc hpm hcm
+    obtain ⟨σ, e, d, hl⟩ := hk.streams s st (established_le hle h) hst hpc hc hpm hcm
     -- the hop the check passed: one period, and the jitter within the consumer's
     unfold hopHolds at hhop
     have hpv : (views cs)[st.producer.1]? = some (cs[st.producer.1]'hpc).view := by
@@ -442,7 +460,7 @@ theorem system_meets {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRu
     (hk : Keeps cs ss run) {s : Nat} {st : StreamFacts} (h : holds (views cs) ss s = true)
     (hst : ss[s]? = some st) (hc : st.consumer.1 < cs.size)
     (hcm : st.consumer.2 < (cs[st.consumer.1]'hc).n) : TaskMeets cs run _ hc ⟨_, hcm⟩ :=
-  established_meets hk _ s st h hst hc hcm
+  established_meets hk _ (Nat.le_refl _) s st h hst hc hcm
 
 /-- **What a system's `bounded` means**: a claim of case `ci` answered
 `bounded` with the releases the system gives it (`systemRel`) holds in every
@@ -455,6 +473,6 @@ theorem system_sound {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRu
       (cs[ci]'h).Done (run ci h) ⟨m, hm⟩ j ((cs[ci]'h).origin.of (run ci h) ⟨m, hm⟩ j + R) := by
   obtain ⟨hm, hrel, hdone⟩ := Case5.done_of_bound hb
   exact ⟨hm, hdone _ (hk.rules ci h)
-    fun i hi => kept_of_rel hk (established_meets hk _) h i (hrel i hi)⟩
+    fun i hi => kept_of_rel hk (established_meets hk _ (Nat.le_refl _)) h i (hrel i hi)⟩
 
 end RlmProofs.Check
