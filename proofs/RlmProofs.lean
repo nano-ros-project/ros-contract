@@ -68,3 +68,5 @@ import RlmProofs.Monitor.LatencyExample
 import RlmProofs.Monitor.Gap
 import RlmProofs.Monitor.Rate
 import RlmProofs.Monitor.RateExample
+import RlmProofs.Monitor.Supervised
+import RlmProofs.Monitor.SupervisedExample

@@ -8,6 +8,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **Supervised bounds are defined and proved met by their mechanism**
+  (`Monitor/Supervised.lean`). `SupervisedPath` and `SupervisedTake` state
+  4.3's `supervise { reaction | enters }` for a node path's and a
+  subscription's `max_latency`: a miss is followed by the fallback within a
+  stated delay. A per-activation deadline monitor (start read up to `δ` after
+  the release, emits seen up to `κ` after them) meets the path's, with the
+  bound raised by the clock error and the start lag; the late-take monitor
+  meets the subscription's. The overrun case is carried to the hazard's
+  FTTI (`overrun_within_ftti`): bound plus detection delay plus settle within
+  the FTTI gives `Ftti` on the run.
 - **The `min_rate` monitor is proved complete up to its detection delay and
   sound up to its stamp lag and clock error** (`Monitor/Gap.lean`,
   `Monitor/Rate.lean`), for a publisher and for each instance of a
