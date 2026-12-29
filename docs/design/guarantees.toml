@@ -541,11 +541,13 @@ id = "P7"
 title = "Overload and budget enforcement: temporal isolation between criticalities"
 [property.lean]
 status = "partial"
-note = "A periodic server, a budget of `Q` instants in each period of `P` wherever in the period they fall, gives its level a supply whose every window of length `Δ` holds at least `serverSBF P Q Δ`, the least over the window's alignment to the periods (`Supply.server_window`); it is a valid, unit supply-bound function for aRSA in every busy interval (`Supply.server_sbf_valid`, `Supply.server_sbf_unit`) and at least `(Q/P)·(Δ − 2(P−Q))` (`Supply.server_sbf_linear`). A job under such a server is bounded through aRSA (`Supply.ServerExample`). That the budget is enforced and replenished so that the server supplies `Q` per period while its work is pending is the premise, not proved. Not modelled: the server's own demand on the levels it preempts, deferrable and sporadic servers. The checker does not use this route."
+note = "A periodic server, a budget of `Q` instants in each period of `P` wherever in the period they fall, gives its level a supply whose every window of length `Δ` holds at least `serverSBF P Q Δ`, the least over the window's alignment to the periods (`Supply.server_window`); it is a valid, unit supply-bound function for aRSA in every busy interval (`Supply.server_sbf_valid`, `Supply.server_sbf_unit`) and at least `(Q/P)·(Δ − 2(P−Q))` (`Supply.server_sbf_linear`). A job under such a server is bounded through aRSA (`Supply.ServerExample`). Its other half, what it takes from the levels it preempts: a server that runs at most `Q` instants in each period, wherever they fall, which an enforced budget guarantees and which covers a deferrable server, runs at most `min Δ (⌈(Δ + P − Q)/P⌉·Q)` in any window of length `Δ`, the demand of a task of cost `Q`, period `P` and jitter `P − Q` (`Supply.server_demand_window`), so a level below keeps a valid unit SBF less that bound (`Supply.level_after_server_valid`); a job below a `P = 5, Q = 2` server is bounded through aRSA (`Supply.ServerDemandExample`). The premises are on the instants the budget makes available to the server's level (at least `Q` per period) and those the server runs (at most `Q` per period); that an enforced, replenished budget gives the first while the server's work is pending is the realizer's reading, not proved here. Not told apart: deferrable and sporadic servers. The checker does not use this route."
 evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_window" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_sbf_valid" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_sbf_linear" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_demand_window" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.level_after_server_valid" },
 ]
 [property.static]
 status = "partial"
