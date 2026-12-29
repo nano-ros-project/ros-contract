@@ -565,7 +565,7 @@ id = "P8"
 title = "Clock drift, timer jitter and tick granularity"
 [property.lean]
 status = "partial"
-note = "A local clock is modelled with drift ρ/den and granularity g, granularity applied after drift, as a truncated reading of a drifting clock is; the ideal clock and a clock read in whole units meet it. Over a reference span of X + ⌈X·ρ/(den − ρ)⌉ such a clock is sure to advance X, so a monitor's window B is sure to have elapsed after B + ε with ε = ⌈(B + g)·ρ/(den − ρ)⌉ + g; scaling B alone and adding g is short. Two clocks are related by a bound on their offset at one instant. The tick handler and interrupt handlers are covered as lost supply: a source arriving at least `T` apart (the tick: `tick_us`; an interrupt row: `min_interarrival`) that holds the processor within `C` of each arrival (`tick_handler`, or the row's `handler`, plus `overheads.interrupt`) takes at most `C · ⌈Δ/T⌉` of any window of length `Δ`, and a level's SBF less these is still a valid unit SBF. A term charged this way is not also charged as a task above every level. The tick's widening of a timer's release (release jitter) is not covered by this model."
+note = "A local clock is modelled with drift ρ/den and granularity g, granularity applied after drift, as a truncated reading of a drifting clock is; the ideal clock and a clock read in whole units meet it. Over a reference span of X + ⌈X·ρ/(den − ρ)⌉ such a clock is sure to advance X, so a monitor's window B is sure to have elapsed after B + ε with ε = ⌈(B + g)·ρ/(den − ρ)⌉ + g; scaling B alone and adding g is short. Two clocks are related by a bound on their offset at one instant. The tick handler and interrupt handlers are covered as lost supply: a source arriving at least `T` apart (the tick: `tick_us`; an interrupt row: `min_interarrival`) that holds the processor within `C` of each arrival (`tick_handler`, or the row's `handler`, plus `overheads.interrupt`) takes at most `C · ⌈Δ/T⌉` of any window of length `Δ`, and a level's SBF less these is still a valid unit SBF. A term charged this way is not also charged as a task above every level. The check charges them as tasks above every level, and that charge is proved sound for a handler that runs at once and without a break: the executor's run, idle while the handler runs, is a run of the core extended with the handler as such a task that keeps every rule, and the task's demand is the lost supply `C · ⌈Δ/T⌉`. The tick's widening of a timer's release (release jitter) is not covered by this model."
 evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Clock.truncated_drift" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.slack_sound" },
@@ -574,6 +574,9 @@ evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.LossSource.runs_le" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.valid_after_loss" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.level_after_loss_valid" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.extend_obeys" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.extend_in_rank_order" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.demand_eq_loss" },
 ]
 [property.static]
 status = "partial"
