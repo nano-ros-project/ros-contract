@@ -17,6 +17,8 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   (`nros-bounded-chain-waits-proved`) answers `bounded` for all 26, which is
   what the joint stream check of #206 is meant to reach.
 
+- **A pool's window bounds are derived from its tasks (#172).** `Rta/PoolSporadic.lean` derives `Pool.Bounds` from sporadic facts, the ones a format-11 case gives: the pool's callbacks (cost, period, jitter, burst) and one hand-off; loads strictly more urgent than the pool, charged per CPU what they release, `(eta + b - 1) * cost` (`above_cpu`); and loads at exactly the pool's priority, with their own response bound, charged `within(C, T, R + J, L) + (b - 1) * C` (`equal_task`). `poolCheck` is the check: well-formed facts, `R > 0` and the serialised bound at `R` at most `R`. `poolCheck_sound` bounds every job of the pool by `R` through `pool_serialised_sound`. The wake-up bound stays stated. The format-11 decoder comes separately.
+
 ## v0.3.82 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.82; the workspace version stays 0.51.0, since

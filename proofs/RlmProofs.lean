@@ -55,6 +55,8 @@ import RlmProofs.Rta.PassesLevel
 import RlmProofs.Rta.Bursts
 import RlmProofs.Rta.Pool
 import RlmProofs.Rta.PoolExample
+import RlmProofs.Rta.PoolSporadic
+import RlmProofs.Rta.PoolSporadicExample
 import RlmProofs.Rta.Workload
 import RlmProofs.Rta.OptionCExample
 import RlmProofs.Rta.SharedSlotExample
