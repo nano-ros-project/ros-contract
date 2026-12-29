@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.82 (unreleased)
+## v0.3.82 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.82; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` gains three formats: 8 (deadline-miss
+claims on one core, by typical worst-case analysis), 9 (a cluster under
+global fixed priority, with a dispatch lag) and 10 (chains of routes through
+nodes outside a system, joined by stated legs). Formats 1 to 7 are answered
+as before. The rest is proofs behind them.
 
 - **`rta-check` answers chains through nodes outside the system (format 10,
   #30).** Format 10 is format 7 plus `chains`: `legs` alternating routes
