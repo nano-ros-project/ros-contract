@@ -8,6 +8,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.78 (unreleased)
 
+- **The `max_outage` watchdog is proved complete up to its detection delay
+  and sound up to clock error.** A clock model with drift and granularity
+  (`Monitor/Clock.lean`) and a watchdog that checks at wake-ups and credits
+  each on-time take some time after it (`Monitor/Outage.lean`): a run that
+  violates `max_outage` raised by the credit lag, the clock error and the wake
+  latency is reported (`Monitor.outage_reported`), and a report implies a gap
+  of at least the window less the clock error (`Monitor.report_has_gap`). A
+  run shows a breach shorter than that delay going unreported, and another
+  shows the watchdog reporting later than the detection the static FTTI
+  budget charges.
 - **The response-time check is proved monotone in the facts.** A claim it
   accepts under some facts it accepts under easier ones (a shorter cost, a
   longer period, a smaller jitter, a shorter critical section, a flag stated
