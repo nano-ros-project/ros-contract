@@ -27,6 +27,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   reduction is proved, a case carrying it is refused with a reason naming
   #172; before, the unknown key was ignored and the case judged as an
   ordinary core. Case `reduction-refused`.
+- **Prebuilt `rta-check` on each release.** A tag now gets a GitHub release
+  with `rta-check` built for x86_64 and aarch64 Linux, each archive with a
+  SHA-256 checksum (`.github/workflows/rta-check-release.yml`). It is built
+  from the tagged tree only after the proofs build, the axiom audit with its
+  negative control, and the golden cases pass, and the stripped binary is
+  checked against the golden cases again. A consumer no longer needs the
+  Lean toolchain to check certificates.
 - **Leaving a degradation level (#167, register K57).** A level states how
   fast it is re-entered from below, `modes.<m>.recovery: { within }`, and a
   level that is never left automatically says so, `latched: true`. Once the

@@ -7,6 +7,14 @@ to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core. Certificates for chain
 or hazard bounds are a different format, which does not exist yet (rlm #30).
 
+**Prebuilt binaries.** Each release tag's GitHub release carries
+`rta-check-<tag>-x86_64-linux.tar.gz` and `rta-check-<tag>-aarch64-linux.tar.gz`,
+each with a `.sha256` (`.github/workflows/rta-check-release.yml`). Each is built
+from the tagged tree after the proofs build, the axiom audit and the golden
+cases pass there, then stripped and checked against the golden cases again.
+The binary links only the C library (glibc 2.25 or later). Building from
+source, `lake build rta-check` in `proofs/`, gives the same checker.
+
 `rta-check` checks response-time claims with `RlmProofs.Check.answer` and
 `answerAll` (`Check/Response.lean`). It adds no logic of its own: it decodes a
 case, calls the checker, and prints its answer. Three tools are meant to share
