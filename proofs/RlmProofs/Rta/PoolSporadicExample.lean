@@ -132,18 +132,18 @@ theorem eq_a0 (q : Fin facts.above.length) : q = a0 :=
   Fin.ext (by have := q.isLt; simp [facts] at this; simp [a0]; omega)
 
 /-- The load's one job: a cost of 1 for job 0, none for the others. -/
-def acost (_ : Fin facts.above.length) (o : Nat ⊕ Nat) : Nat := if o = .inl 0 then 1 else 0
+def acost (_ : Fin facts.above.length) (k : Nat) : Nat := if k = 0 then 1 else 0
 
-def own : Owner facts.above.length facts.equal.length := .above a0 (.inl 0)
+def own : Owner facts.above.length facts.equal.length := .above a0 0
 
-theorem own_eq {q : Fin facts.above.length} {o : Nat ⊕ Nat} (h : own = .above q o) : q = a0 ∧ o = .inl 0 := by
+theorem own_eq {q : Fin facts.above.length} {k : Nat} (h : own = .above q k) : q = a0 ∧ k = 0 := by
   unfold own at h
   cases h
   exact ⟨rfl, rfl⟩
 
 /-- The load's job 0 holds the slot at 0 and nothing else. -/
-theorem held_once (q : Fin facts.above.length) (o : Nat ⊕ Nat) (M : Nat) :
-    countTo (fun t => decide (run.slot facts.above[q].cpu t = .above ∧ own = .above q o)) M ≤ 1 :=
+theorem held_once (q : Fin facts.above.length) (k : Nat) (M : Nat) :
+    countTo (fun t => decide (run.slot facts.above[q].cpu t = .above ∧ own = .above q k)) M ≤ 1 :=
   countTo_le_span (m := 1) (fun t t' ht ht' => by
     have := (slot_above (of_decide_eq_true ht).1).2
     have := (slot_above (of_decide_eq_true ht').1).2
@@ -151,65 +151,58 @@ theorem held_once (q : Fin facts.above.length) (o : Nat ⊕ Nat) (M : Nat) :
 
 def sporadic : Sporadic run facts where
   task j := j.cast rfl
-  index _ := some 0
-  inj i j _ h _ _ := Fin.ext (congrArg Fin.val h)
-  extras q := Nat.le_trans (Nat.le_of_eq (Global.sum_zero fun _ _ => by simp)) (Nat.zero_le _)
-  nominal _ k := 10 * k
-  release _ k := 10 * k
-  releases q := by rw [jobs_get]; exact releases10
-  release_eq j k h := by
-    cases Option.some.inj h
-    rfl
+  arrive := arrive_of_releases (fun j => j.cast rfl) (fun _ => 0)
+    (fun i j h _ => Fin.ext (congrArg Fin.val h)) (fun _ k => 10 * k) (fun _ k => 10 * k)
+    (fun q => by rw [jobs_get]; exact releases10) (fun q => by rw [jobs_get]; decide) (fun _ => rfl)
   cost_le j := by rw [jobs_get]; exact Nat.le_refl _
   cpus_nodup := by decide
   owner _ _ := own
-  aNominal _ k := 10 * k
   aRelease _ k := 10 * k
-  aReleases q := by rw [above_get]; exact releases10
-  aExtra _ _ := 0
+  aArrive q u L M := by rw [above_get]; exact aArrive_of_releases releases10 (by decide) u L M
   aCost := acost
-  aCost_le q o := by
+  aCost_le q k := by
     rw [above_get]
     unfold acost
     split <;> decide
-  above_cpu c _ t q o h _ := by
+  above_cpu c _ t q k h _ := by
     rw [above_get]
     exact (slot_above h).1.symm
-  above_released c _ t q o h ho := by
-    obtain ⟨_, ho⟩ := own_eq ho
-    subst ho
-    exact ⟨Nat.zero_le _, fun i h => by cases h⟩
-  above_cost q o M := by
-    by_cases ho : o = .inl 0
-    · subst ho
+  above_released c _ t q k h ho := by
+    obtain ⟨_, hk⟩ := own_eq ho
+    subst hk
+    show 10 * 0 ≤ t
+    omega
+  above_cost q k M := by
+    by_cases hk : k = 0
+    · subst hk
       exact held_once q _ M
     · exact Nat.le_trans (countTo_le_span (m := 0) (fun t _ ht _ => by
         have := (of_decide_eq_true ht).2
-        exact absurd (own_eq this).2 ho) M) (Nat.zero_le _)
-  above_first q o t _ _ _ hlt := by
+        exact absurd (own_eq this).2 hk) M) (Nat.zero_le _)
+  above_first q k t _ _ hlt := by
     have hq := eq_a0 q
     subst hq
-    by_cases ho : o = .inl 0
-    · subst ho
+    by_cases hk : k = 0
+    · subst hk
       have ht : t = 0 := by
         apply Classical.byContradiction
         intro ht
         have h1 : countTo (fun u => decide (run.slot facts.above[a0].cpu u = .above ∧
-            own = .above a0 (.inl 0))) 1 ≤ countTo (fun u => decide (run.slot facts.above[a0].cpu u =
-            .above ∧ own = .above a0 (.inl 0))) t := sumTo_mono _ (by omega)
+            own = .above a0 0)) 1 ≤ countTo (fun u => decide (run.slot facts.above[a0].cpu u =
+            .above ∧ own = .above a0 0)) t := sumTo_mono _ (by omega)
         have h2 : countTo (fun u => decide (run.slot facts.above[a0].cpu u = .above ∧
-            own = .above a0 (.inl 0))) 1 = 1 := by
-          show 0 + (decide (run.slot facts.above[a0].cpu 0 = .above ∧ own = .above a0 (.inl 0))).toNat = 1
+            own = .above a0 0)) 1 = 1 := by
+          show 0 + (decide (run.slot facts.above[a0].cpu 0 = .above ∧ own = .above a0 0)).toNat = 1
           rw [above_get]
           rfl
-        have h3 : acost a0 (.inl 0) = 1 := rfl
+        have h3 : acost a0 0 = 1 := rfl
         have : countTo (fun u => decide (run.slot facts.above[a0].cpu u = .above ∧
-            own = .above a0 (.inl 0))) t < acost a0 (.inl 0) := hlt
+            own = .above a0 0)) t < acost a0 0 := hlt
         omega
       subst ht
       decide
-    · have : acost a0 o = 0 := by simp [acost, ho]
-      have hlt : _ < acost a0 o := hlt
+    · have : acost a0 k = 0 := by simp [acost, hk]
+      have hlt : _ < acost a0 k := hlt
       omega
   eNominal _ _ := 0
   eRelease _ _ := 0
