@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **Sustainability at the level of runs** (`Check/RunSustain.lean`, P18,
+  #173): a route `rta-check` certifies keeps its bound whatever its jobs'
+  actual costs when each stream's best case is met by mechanism (stated 0,
+  or logical execution time); a stated best case above 0 is a fact a shorter
+  job breaks, shown by a decided run; a cache that keeps the latest stamp is
+  sustainable, and one that keeps the last arrival is when the faster run
+  keeps order.
+
 - **`rta-check` answers routes across cores (format 7, #30).** A format 7
   system is format 6 plus `routes`: each names its first task (`case`,
   `task`), the streams it crosses in order, and a `bound`. A route is
