@@ -6,7 +6,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.80 (unreleased)
+## v0.3.80 - 2026-12-29
+
+GRAMMAR_VERSION moves to 0.3.80 and the workspace version to 0.51.0: the
+API break is additive (new public fields `TopicWiring::provenance` and
+`ServiceWiring::provenance`, and `model::Provenance`). No contract meaning
+changes. The rest is proofs: monitor soundness for `max_outage`,
+`max_latency`, `min_rate`, the miss window and supervised bounds; FTTI for
+an overrun and for a silence, charged as `detection_charge` charges it; a
+pool's serialised core; typical worst-case analysis (stages 1 to 3); a token
+bucket as a period and a jitter; and a core's run carried to the trace.
 
 - **A model topic, service or action states its provenance** (nano-ros
   #8081). `TopicWiring::provenance` and `ServiceWiring::provenance`,
