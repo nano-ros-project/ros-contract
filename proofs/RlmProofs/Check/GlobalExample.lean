@@ -49,6 +49,7 @@ def run : GRun 3 2 where
     if c.val = 0 then
       (if t % 4 = 0 then some ⟨0, t / 4⟩ else if t % 4 = 1 ∨ t % 4 = 2 then some ⟨2, t / 4⟩ else none)
     else (if t % 4 = 0 then some ⟨1, t / 4⟩ else none)
+  cost j := (tasks j.task).cost
 
 theorem fin3 (i : Fin 3) : i = 0 ∨ i = 1 ∨ i = 2 := by
   rcases i with ⟨i, hi⟩
@@ -119,6 +120,8 @@ theorem service2 (k t : Nat) :
       simp only [Bool.toNat_true]
       (repeat' split) <;> omega
 
+theorem rcost (j : Job 3) : run.cost j = (facts.task j.task).cost := rfl
+
 theorem cost_eq (i : Fin 3) : (facts.task i).cost = if i = 2 then 2 else 1 := by
   rcases fin3 i with rfl | rfl | rfl <;> rfl
 
@@ -127,6 +130,7 @@ theorem prio_eq (i : Fin 3) : (facts.task i).prio = i.val := by
 
 /-- **The run keeps the rules** of work-conserving global fixed priority. -/
 theorem obeys : Obeys facts.task run where
+  cost_le _ := Nat.le_refl _
   releases i := by
     refine ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩ <;>
       rcases fin3 i with rfl | rfl | rfl <;> simp [run, facts, tasks] <;> omega
@@ -137,20 +141,20 @@ theorem obeys : Obeys facts.task run where
       · simp [run, h0] at h
         subst h
         refine ⟨by simp [run]; omega, ?_⟩
-        rw [service01 (Or.inl rfl), cost_eq]
+        rw [service01 (Or.inl rfl), rcost, cost_eq]
         simp; omega
       · by_cases h12 : t % 4 = 1 ∨ t % 4 = 2
         · simp [run, h0, h12] at h
           subst h
           refine ⟨by simp [run]; omega, ?_⟩
-          rw [service2, cost_eq]
+          rw [service2, rcost, cost_eq]
           simp; (repeat' split) <;> omega
         · simp [run, h0, h12] at h
     · by_cases h0 : t % 4 = 0
       · simp [run, h0] at h
         subst h
         refine ⟨by simp [run]; omega, ?_⟩
-        rw [service01 (Or.inr rfl), cost_eq]
+        rw [service01 (Or.inr rfl), rcost, cost_eq]
         simp; omega
       · simp [run, h0] at h
   one_cpu := by
@@ -172,15 +176,15 @@ theorem obeys : Obeys facts.task run where
     rintro t ⟨i, k⟩ hrel hpend hoff c
     simp only [run] at hrel
     rcases fin3 i with rfl | rfl | rfl
-    · rw [service01 (Or.inl rfl), cost_eq] at hpend
+    · rw [service01 (Or.inl rfl), rcost, cost_eq] at hpend
       have : t = 4 * k := by simp at hpend; omega
       rw [(on0 k t).mpr this] at hoff
       cases hoff
-    · rw [service01 (Or.inr rfl), cost_eq] at hpend
+    · rw [service01 (Or.inr rfl), rcost, cost_eq] at hpend
       have : t = 4 * k := by simp at hpend; omega
       rw [(on1 k t).mpr this] at hoff
       cases hoff
-    · rw [service2, cost_eq] at hpend
+    · rw [service2, rcost, cost_eq] at hpend
       simp only [↓reduceIte] at hpend
       have hnot : ¬ (t / 4 = k ∧ (t % 4 = 1 ∨ t % 4 = 2)) := fun he => by
         rw [(on2 k t).mpr he] at hoff; cases hoff

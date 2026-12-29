@@ -8,6 +8,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.82 (unreleased)
 
+- **Actual costs on the cluster** (`Rta/Global.lean`, #151, P15): a run of
+  the cluster gives each job its actual cost, at most its task's `C`, and a
+  job is done when that is served. `global_sound` and `answer_global_sound`
+  hold whatever the jobs really take; the costs are only upper bounds in the
+  test.
+
 - **Global fixed priority on a cluster, in Lean** (`Rta/Global.lean`,
   `Check/Global.lean`, #151, P15): Bertogna and Cirinei's response-time bound
   with jitter for threads on `m` identical CPUs under work-conserving global
