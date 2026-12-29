@@ -324,3 +324,53 @@
 {"error":"facts.above[1].burst: an equal-priority load takes no burst","id":"pool-err-equal-burst"}
 {"error":"facts.above[1].R: below the cost","id":"pool-err-equal-r"}
 {"error":"facts.above[0].priority: missing","id":"pool-err-priority"}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-bounded","task":0}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-bounded","task":1}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-bounded","task":2}
+{"answer":{"joint":2},"id":"irq-none-not-shown","task":0}
+{"answer":{"joint":2},"id":"irq-none-not-shown","task":1}
+{"answer":"not_shown","id":"irq-none-not-shown","task":2}
+{"answer":{"joint":2},"id":"irq-none-unclaimed","task":0}
+{"answer":{"unclaimed":1},"id":"irq-none-unclaimed","task":2}
+{"answer":{"joint":2},"id":"irq-none-one-cpu","task":0}
+{"answer":{"joint":2},"id":"irq-none-one-cpu","task":1}
+{"answer":"not_shown","id":"irq-none-one-cpu","task":2}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-ties","task":0}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-ties","task":1}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-ties","task":2}
+{"answer":{"joint":2},"id":"irq-none-jitter-over-period","task":0}
+{"answer":{"joint":2},"id":"irq-none-jitter-over-period","task":1}
+{"answer":"not_shown","id":"irq-none-jitter-over-period","task":2}
+{"error":"facts.cluster.cpus: must be at least 1","id":"irq-none-no-cpus"}
+{"error":"facts.cluster.policy: not \"global_fixed_priority\"","id":"irq-none-policy"}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-lag-bounded","task":0}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-lag-bounded","task":1}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-lag-bounded","task":2}
+{"answer":{"joint":2},"id":"irq-none-lag-not-shown","task":0}
+{"answer":{"joint":2},"id":"irq-none-lag-not-shown","task":1}
+{"answer":"not_shown","id":"irq-none-lag-not-shown","task":2}
+{"answer":"lag_exceeds","id":"irq-none-lag-exceeds","task":0}
+{"answer":{"joint":0},"id":"irq-none-lag-exceeds","task":1}
+{"answer":{"joint":0},"id":"irq-none-lag-exceeds","task":2}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-lag-zero","task":0}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-lag-zero","task":1}
+{"answer":"bounded","assumed":{"irq":[]},"id":"irq-none-lag-zero","task":2}
+{"error":"facts.cluster.lag: not a natural number","id":"irq-none-lag-bad"}
+{"answer":{"joint":1},"id":"irq-line-2-3","task":0}
+{"answer":"not_shown","id":"irq-line-2-3","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"eth0"}]},"id":"irq-line-3-4","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"eth0"}]},"id":"irq-line-3-4","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"eth0"}]},"id":"irq-line-4-5","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"eth0"}]},"id":"irq-line-4-5","task":1}
+{"answer":"irq_exceeds","id":"irq-line-1-3","task":0}
+{"answer":{"joint":0},"id":"irq-line-1-3","task":1}
+{"answer":"not_shown","id":"irq-ticks-4-6","task":0}
+{"answer":{"joint":0},"id":"irq-ticks-4-6","task":1}
+{"answer":"not_shown","id":"irq-ticks-6-8","task":0}
+{"answer":{"joint":0},"id":"irq-ticks-6-8","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"},{"R":1,"name":"tick1"},{"R":1,"name":"eth0"}]},"id":"irq-ticks-8-10","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"},{"R":1,"name":"tick1"},{"R":1,"name":"eth0"}]},"id":"irq-ticks-8-10","task":1}
+{"error":"facts.cluster.irq[0].cost: above the period","id":"irq-err-cost"}
+{"error":"facts.cluster.irq[0].R: below the cost","id":"irq-err-r"}
+{"error":"facts.cluster.irq[0].name: missing","id":"irq-err-name"}
+{"error":"facts.cluster.irq: missing","id":"irq-err-missing"}

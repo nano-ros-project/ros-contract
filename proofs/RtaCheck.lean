@@ -8,12 +8,13 @@ import RlmProofs.Check.SystemRuns
 import RlmProofs.Link.RouteChain
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
+import RlmProofs.Check.GlobalIrq
 import RlmProofs.Rta.PoolSporadic
 
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 11), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 12), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -426,6 +427,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
     | .error e => throw s!"not JSON: {e}"
   if (j.getObjVal? "streams").isOk then return ← checkSystem j
   if (j.getObjValAs? Nat "format").toOption == some 9 then return ← checkCluster j
+  if (j.getObjValAs? Nat "format").toOption == some 12 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 11 then return ← checkPool j
   let d ← decode j false
   pure (d.id, (d.answers d.stated).map (fun (m, a) => line d.id m a) ++ d.twca)
@@ -611,8 +613,34 @@ where
     let f : RlmProofs.Check.Global.GFacts n :=
       { cpus, task := fun m => tasks.getD m.val ⟨0, 0, 0, 0⟩, lag }
     let cf : Fin n → Option Nat := fun m => (claims.find? (·.1 == m.val)).map (·.2)
-    let a := RlmProofs.Check.Global.answerGlobal f cf
-    let ans (k : Nat) : Json := match a with
+    -- Format 12 (rlm #151): the cluster's interrupt sources, `cluster.irq`,
+    -- answered by `answerIrq` (`Check/GlobalIrq.lean`, `answer_irq_sound`);
+    -- with none it answers as format 9 (`answerIrq_nil`).
+    let fmt ← nat j "" "format"
+    let mut srcs : Array RlmProofs.Rta.Global.IrqSrc := #[]
+    let mut echo : Array Json := #[]
+    if fmt == 12 then
+      let .ok is := (← field cl "facts.cluster." "irq").getArr? | throw "facts.cluster.irq: not a list"
+      for h : k in [0:is.size] do
+        let p := s!"facts.cluster.irq[{k}]."
+        let name ← match (← field is[k] p "name").getStr? with
+          | .ok s => if s.isEmpty then throw s!"{p}name: empty" else pure s
+          | .error _ => throw s!"{p}name: not a string"
+        let x : RlmProofs.Rta.Global.IrqSrc :=
+          { cost := ← nat is[k] p "cost", period := ← nat is[k] p "period",
+            jitter := ← nat is[k] p "jitter", resp := ← nat is[k] p "R" }
+        unless 0 < x.period do throw s!"{p}period: must be positive"
+        unless x.cost ≤ x.period do throw s!"{p}cost: above the period"
+        unless x.cost ≤ x.resp do throw s!"{p}R: below the cost"
+        srcs := srcs.push x
+        echo := echo.push (Json.mkObj [("name", Json.str name), ("R", Json.num x.resp)])
+    let (a, irqAt) : RlmProofs.Check.Global.GlobalAnswer n × Option Nat :=
+      match RlmProofs.Check.Global.answerIrq f srcs.toList cf with
+      | .answer a => (a, none)
+      | .irq_exceeds c => (.bounded, some c.val)
+    let ans (k : Nat) : Json := match irqAt with
+      | some c => if c == k then "irq_exceeds" else Json.mkObj [("joint", Json.num c)]
+      | none => match a with
       | .bounded => "bounded"
       | .no_cpus => Json.mkObj [("unknown", "no_cpus")]
       | .unclaimed above c =>
@@ -623,7 +651,10 @@ where
       | .lag_exceeds c =>
         if c.val == k then "lag_exceeds" else Json.mkObj [("joint", Json.num c.val)]
     pure (id, claims.map fun (k, _) =>
-      Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
+      if fmt == 12 && irqAt.isNone && (match a with | .bounded => true | _ => false) then
+        Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k),
+          ("assumed", Json.mkObj [("irq", Json.arr echo)])]
+      else Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
   /-- Format 11 (rlm #172): a pool of workers sharing one ready set on a set
   of CPUs, bounded by its serialised core. Answered by `Rta.Pool.poolCheck`,
   sound by `poolCheck_sound` (`Rta/PoolSporadic.lean`), under the stated

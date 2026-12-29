@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) unreleased.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), and a pool of workers on a set of CPUs (format 11). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), and a cluster with interrupt sources (format 12). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -436,6 +436,49 @@ The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
 period, `cpus` 0 and another policy refused, and with `lag` 1 a bounded set,
 a claim not shown and a claim whose `R` covers its cost but not its lag.
+
+**Format 12** (rlm #151) is format 9 plus the cluster's **interrupt
+sources**, `facts.cluster.irq` (required, a list, possibly empty):
+
+```
+"cluster": {"cpus": 2, "policy": "global_fixed_priority", "lag": 0,
+            "irq": [{"name": "eth0", "cost": 1, "period": 10, "jitter": 0, "R": 1},
+                    {"name": "tick0", "cost": 1, "period": 5, "jitter": 0, "R": 1}]}
+```
+
+- A source is one IRQ line, or one per-CPU source such as a CPU's local
+  tick. It is in at most one CPU's handler at a time. `cost` is the handler,
+  its entry and exit, and the softirq work run at its exit; `period` the
+  least time between occurrences, `jitter` their release jitter, and `R` its
+  response bound (`cost` when interrupts do not nest).
+- Decode errors: `irq` absent or not a list, a source without a `name`, a
+  zero period, `cost` above `period`, `R` below `cost`.
+- A source occupies at most `U_s(L) = within(cost, period, R + jitter, L)`
+  instants of any window. A claim is charged the held charge `H = Σ_s U_s(R)`
+  undivided (an interrupted job stays on its CPU), and each source as one
+  more capped interferer beside the tasks.
+- Answers are format 9's, plus `"irq_exceeds"` for the claim whose cost and
+  lag events fit its `R` but whose held charge does not (the others
+  `{"joint": k}`). A `bounded` line adds `"assumed": {"irq": [{name, R}]}`,
+  the sources' stated response bounds.
+- With `irq: []` every answer is format 9's (`answerIrq_nil`).
+
+**What `bounded` means** (`Check/GlobalIrq.lean`, `answer_irq_sound`): as
+format 9, in every run that also keeps each source's arrivals and response
+bound and the interrupt rule (`Rta.Global.ObeysIrq`: besides the lag rule, a
+released job may wait while some CPU is in a handler). The producer states
+each source whose IRQ affinity meets the cluster, with affinity fixed while
+the cluster runs (`irqbalance` stopped or banned from it); managed IRQs are
+sources; the local tick is a source unless `nohz_full` removes it; a cluster
+with TLB-shootdown IPIs not ruled out is not answered; on PREEMPT_RT, threaded
+handlers and softirqs are tasks, and only the hard-IRQ stub is a source. The
+held charge counts every CPU's tick against a job that runs on one CPU at a
+time: sound and loose.
+
+The `irq-none-` cases are every `gfp-` case with `irq: []`, answered alike;
+the `irq-line-` and `irq-ticks-` cases show one line and two ticks plus a
+line, bounded, not shown and `irq_exceeds`, and the `irq-err-` cases the
+decode errors.
 
 **Format 11** (rlm #172) is one **pool**: the workers of a multi-threaded
 executor sharing one ready set on a set of CPUs, bounded by its serialised
