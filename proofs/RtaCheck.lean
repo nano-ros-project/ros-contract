@@ -12,6 +12,7 @@ import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
+import RlmProofs.Check.PoolBelowWithin
 
 /-!
 # `lake exe rta-check`
@@ -801,8 +802,9 @@ where
   /-- Format 14 (rlm #208): a core on CPU `cpu` of a pool's set, below the
   pool. The core is a format-5 case answered with `answer` on
   `CoreFacts.withTop` at level 0, the pool charged as its carry-in work
-  (`Rta.PoolCarry.carryCharge`, the pool's format-11 bound `R`); sound by
-  `pool_below_bounded`. Level 0 is the pool's: every task, threshold and
+  callback by callback (`Rta.Pool.carryWithin`, at the pool's format-11
+  bound `R`: Bertogna and Cirinei's `within` for a callback with burst 1, its
+  demand otherwise); sound by `pool_below_bounded_within`. Level 0 is the pool's: every task, threshold and
   lock ceiling of the core is at level 1 or below. -/
   checkBelow (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
@@ -830,7 +832,7 @@ where
     if !(RlmProofs.Rta.Pool.poolCheck pp.f pp.R) then
       return (id, k.claims.map fun x => lineOf x.1.val (Json.mkObj [("pool", "not_shown")]) [])
     if hok : pp.f.ok = true then
-      let f' := k.f.withTop 0 (RlmProofs.Rta.Pool.carryCurve pp.f hok pp.R cpu)
+      let f' := k.f.withTop 0 (RlmProofs.Rta.Pool.withinCurve pp.f hok pp.R cpu)
       let rel : Fin (k.n + 1) → Bool := Fin.lastCases true fun i => k.stated i.val
       let assumed := Json.mkObj [("cpu", Json.num cpu), ("pool_R", Json.num pp.R), ("pool", pp.assumed)]
       return (id, k.claims.map fun (i, R, w) =>

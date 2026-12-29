@@ -451,11 +451,17 @@ also run on. It joins a format-11 pool and a format-5 core:
   only if the pool is `bounded`. Otherwise each claim is
   `{"pool": "not_shown"}` or `{"pool": <the pool's unknown>}`.
 - The pool is charged on `cpu` as one more task, more urgent than all of the
-  core, whose work in any window of length `L` is at most the `above` and
-  `equal` loads pinned to `cpu` plus the pool's demand over `L + R - 1`, where
-  `R` is the pool's format-11 bound (`carryCharge`). A pool job that runs in
-  the window was released at most `R - 1` before it. No pinning is assumed,
-  so this holds for a free pool and a pinned one alike.
+  core. Its work in any window of length `L` is at most the `above` and
+  `equal` loads pinned to `cpu`, plus, callback by callback, the work of the
+  pool jobs that can run in the window. Each is done within `R`, the pool's
+  format-11 bound. A callback with `burst` 1, whose cost plus `handoff` is at
+  most its period and at most `R`, is charged Bertogna and Cirinei's
+  `within(cost + handoff, period, R + jitter, L)`. Any other callback is
+  charged its demand over `L + R - 1` (`carryWithin`). No pinning is assumed,
+  so this holds for a free pool and a pinned one alike. Since v0.3.86 the
+  `within` charge replaces v0.3.85's demand charge for burst-1 callbacks. It
+  is never larger, so a case `bounded` under v0.3.85 stays `bounded`, and
+  some `not_shown` cases become `bounded`; what `bounded` means is unchanged.
 - Level 0 is the pool's. Every task level, threshold and lock ceiling of the
   core must be 1 or more, or the case is a decode error. A lock shared
   between a pool callback and the core therefore cannot be stated.
@@ -467,14 +473,14 @@ also run on. It joins a format-11 pool and a format-5 core:
 A `bounded` line adds `"assumed": {"cpu", "pool_R", "pool": <format 11's
 assumed>}`.
 
-**What `bounded` means** (`Check/PoolBelow.lean`, `pool_below_bounded`):
+**What `bounded` means** (`Check/PoolBelowWithin.lean`, `pool_below_bounded_within`):
 in every run where the pool keeps format 11's premises and the core keeps
 its executor's rules except where `cpu` runs the pool or a load above it,
 and is idle there, every job of the claimed task is done within `R` of its
 release. Not answered: `answerAll`, own tails and the pass and burst paths
 below a pool. They come later.
 
-The `below-` cases show a bounded core, one not shown, the same core on the
+The `below-` cases show a bounded core, one not shown, one bounded only under the `within` charge (`below-within-tighter`), the same core on the
 CPU that also carries an `above` load, a pool not shown, the stock dispatch,
 unproved releases, and the decode errors.
 

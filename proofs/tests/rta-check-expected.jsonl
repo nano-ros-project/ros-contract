@@ -415,6 +415,7 @@
 {"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":25}
 {"assumed":{"dmax":0,"dmin":0},"id":"nros-bounded-chain-joint","stream":0}
 {"answer":"bounded","assumed":{"cpu":1,"pool":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"pool_R":10},"id":"below-bounded","task":0}
+{"answer":"bounded","assumed":{"cpu":1,"pool":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"pool_R":10},"id":"below-within-tighter","task":0}
 {"answer":"not_shown","id":"below-not-shown","task":0}
 {"answer":"not_shown","id":"below-cpu0","task":0}
 {"answer":{"pool":"not_shown"},"id":"below-pool-not-shown","task":0}
