@@ -780,9 +780,9 @@ example : ∃ r, RunsAll (n := 1) ⟨Rta.Example.single.task, fun _ => some fals
 Tasks 1 and 2 share a level, 1 every 20 each, and task 2 may burst. -/
 
 def slackTask : Fin 3 → Rta.Task
-  | 0 => ⟨0, 0, 0, 1, 10, 0⟩
-  | 1 => ⟨1, 0, 1, 1, 20, 0⟩
-  | 2 => ⟨1, 1, 1, 1, 20, 0⟩
+  | 0 => ⟨0, 0, 0, 1, 10, 0, none⟩
+  | 1 => ⟨1, 0, 1, 1, 20, 0, none⟩
+  | 2 => ⟨1, 1, 1, 1, 20, 0, none⟩
 
 def slack : CoreFacts 3 := { facts with task := slackTask, bursts := fun i => some (i = 2) }
 

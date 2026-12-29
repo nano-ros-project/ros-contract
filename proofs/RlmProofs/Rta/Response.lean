@@ -283,8 +283,7 @@ theorem runs_le_demand (h : ObeysCut c r U) {j : Job n} {a b Δ E : Nat} (hb : B
     (hm : (c.task m).level ≤ U)
     (hE : ∀ e < Δ, ∀ y : Job n, r.runs (a + e) = some y → y.task = m → e < E) :
     cnt (runsSome r fun y => ¬ Behind c j y ∧ y.task = m) a Δ ≤ demand c m E := by
-  refine Nat.le_trans (task_count h m (releasedIn r m a E) (a + E) fun e he hpe => ?_).1
-    (released_count h m hm a E _)
+  refine (task_demand h m hm a E (a + E) (b := a) (Δ := Δ) fun e he hpe => ?_).1
   obtain ⟨y, hr, hy, rfl⟩ := runsSome_iff.mp hpe
   have h₁ := hb.released_since h (Nat.le_add_right a e) hr hy
   have h₂ := (h.only_pending y _ hr).1
@@ -631,9 +630,9 @@ up to 3 late. Task 2 at the same level as task 1 but a less urgent rank: 3
 every 20. -/
 def core : Core 3 where
   task
-    | 0 => ⟨0, 0, 0, 1, 4, 0⟩
-    | 1 => ⟨1, 0, 1, 2, 10, 3⟩
-    | 2 => ⟨1, 1, 1, 3, 20, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 4, 0, none⟩
+    | 1 => ⟨1, 0, 1, 2, 10, 3, none⟩
+    | 2 => ⟨1, 1, 1, 3, 20, 0, none⟩
   period_pos := by decide
   threshold_le := by decide
 
@@ -659,7 +658,7 @@ example {r : CoreRun 3} (h : Obeys core r) (ho : InRankOrder core r 1) (k : Nat)
 
 /-- One task: 1 every 2. -/
 def single : Core 1 where
-  task _ := ⟨0, 0, 0, 1, 2, 0⟩
+  task _ := ⟨0, 0, 0, 1, 2, 0, none⟩
   period_pos := by decide
   threshold_le := by decide
 
@@ -707,7 +706,8 @@ theorem run_obeys : Obeys single run := by
     obtain rfl : i = i' := Subsingleton.elim _ _
     simp_all
   refine ⟨fun _ => ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩, fun _ k => ?_, fun _ => Nat.le_refl _, ?_, ?_, ?_, ?_, ?_,
-    frozen_unelevated (fun _ _ => rfl), sections_unelevated (fun _ _ => rfl)⟩
+    frozen_unelevated (fun _ _ => rfl), sections_unelevated (fun _ _ => rfl),
+    curve_work_none fun _ => rfl⟩
   · simp only [run, single]; omega
   · exact Nat.le_refl _
   · exact Nat.le_add_right _ _

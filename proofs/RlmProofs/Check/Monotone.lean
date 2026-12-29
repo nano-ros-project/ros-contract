@@ -86,9 +86,11 @@ structure Task.Easier (t' t : Task) : Prop where
   cost : t'.cost ≤ t.cost
   period : t.period ≤ t'.period
   jitter : t'.jitter ≤ t.jitter
+  /-- The same curve (ros-contract #208). -/
+  curve : t'.curve = t.curve
 
 theorem Task.Easier.refl (t : Task) : Task.Easier t t :=
-  ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
+  ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, rfl⟩
 
 /-- **Core `c'` is at least as easy as `c`**: each task at least as easy,
 every critical section no longer, and the same protocol family. -/
@@ -107,8 +109,12 @@ theorem Core.Easier.eta_le (m : Fin n) (Δ : Nat) :
   Nat.le_trans (eta_anti_period (c.period_pos m) (h.task m).period _ _)
     (eta_mono_jitter _ (h.task m).jitter _)
 
-theorem Core.Easier.demand_le (m : Fin n) (Δ : Nat) : demand c' m Δ ≤ demand c m Δ :=
-  Nat.mul_le_mul (h.eta_le m Δ) (h.task m).cost
+theorem Core.Easier.demand_le (m : Fin n) (Δ : Nat) : demand c' m Δ ≤ demand c m Δ := by
+  cases hc : (c.task m).curve with
+  | none =>
+    rw [demand_of_none ((h.task m).curve ▸ hc), demand_of_none hc]
+    exact Nat.mul_le_mul (h.eta_le m Δ) (h.task m).cost
+  | some I => rw [demand_of_some ((h.task m).curve ▸ hc), demand_of_some hc]; exact Nat.le_refl _
 
 theorem Core.Easier.before_eq (i m : Fin n) : before c' i m = before c i m := by
   simp only [Rta.before, (h.task m).level, (h.task i).level, (h.task m).rank, (h.task i).rank]
@@ -984,7 +990,7 @@ starts at 2 and ends by 4; with period 3, task 1 releases at 3, inside
 `[3, 4)`, which it did not with period 2, so the same start and end fail. The
 start has to move (`easierFound`); from 1 the job ends by 4 again. -/
 def sameStartCore (T : Nat) (hT : 0 < T) : Core 2 where
-  task := fun m => if m = 0 then ⟨1, 0, 1, 2, 10, 0⟩ else ⟨0, 0, 0, 1, T, 0⟩
+  task := fun m => if m = 0 then ⟨1, 0, 1, 2, 10, 0, none⟩ else ⟨0, 0, 0, 1, T, 0, none⟩
   period_pos := fun m => by by_cases hm : m = 0 <;> simp [hm, hT]
   threshold_le := fun m => by by_cases hm : m = 0 <;> simp [hm]
 
@@ -993,7 +999,7 @@ theorem sameStartCore_easier : Core.Easier (sameStartCore 3 (by decide)) (sameSt
     by_cases hm : m = 0
     · simp only [sameStartCore, hm, ↓reduceIte]; exact Task.Easier.refl _
     · simp only [sameStartCore, hm, ↓reduceIte]
-      exact ⟨rfl, rfl, rfl, Nat.le_refl _, by decide, Nat.le_refl _⟩,
+      exact ⟨rfl, rfl, rfl, Nat.le_refl _, by decide, Nat.le_refl _, rfl⟩,
     fun _ _ => Nat.le_refl _, rfl⟩
 
 theorem same_start_not_sustainable :
@@ -1010,7 +1016,7 @@ section. The order on facts therefore leaves an unstated section unrelated to
 a stated one (`SectionEasier`), and a check that ignored the lock list of a
 core that states it has no lock would not need to. -/
 def sectionFacts (sec : Option Nat) : CoreFacts 2 where
-  task := fun m => if m = 0 then ⟨1, 0, 1, 1, 10, 0⟩ else ⟨2, 0, 2, 1, 10, 0⟩
+  task := fun m => if m = 0 then ⟨1, 0, 1, 1, 10, 0, none⟩ else ⟨2, 0, 2, 1, 10, 0, none⟩
   budgeted := fun _ => some false
   suspends := fun _ => some false
   waits := fun _ => some false
@@ -1065,7 +1071,7 @@ theorem stating_a_section_is_not_easier (w : Found) :
 
 /-- The two tasks of `sameStartCore`, with every flag stated false. -/
 def periodFacts (T : Nat) : CoreFacts 2 where
-  task := fun m => if m = 0 then ⟨1, 0, 1, 2, 10, 0⟩ else ⟨0, 0, 0, 1, T, 0⟩
+  task := fun m => if m = 0 then ⟨1, 0, 1, 2, 10, 0, none⟩ else ⟨0, 0, 0, 1, T, 0, none⟩
   budgeted := fun _ => some false
   suspends := fun _ => some false
   waits := fun _ => some false
@@ -1080,7 +1086,7 @@ theorem periodFacts_easier : (periodFacts 3).Easier (periodFacts 2) where
     by_cases hm : m = 0
     · simp only [periodFacts, hm, ↓reduceIte]; exact Task.Easier.refl _
     · simp only [periodFacts, hm, ↓reduceIte]
-      exact ⟨rfl, rfl, rfl, Nat.le_refl _, by decide, Nat.le_refl _⟩
+      exact ⟨rfl, rfl, rfl, Nat.le_refl _, by decide, Nat.le_refl _, rfl⟩
   budgeted _ := .inl rfl
   suspends _ := .inl rfl
   waits _ := .inl rfl

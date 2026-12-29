@@ -26,9 +26,9 @@ and 2 share a plain lock, each holding it at most 1. Its stated ceiling, 0, is
 not read: the check analyses it with ceiling 1. -/
 def facts : CoreFacts 3 where
   task
-    | 0 => ⟨0, 0, 0, 1, 4, 0⟩
-    | 1 => ⟨1, 0, 1, 2, 8, 0⟩
-    | 2 => ⟨1, 1, 1, 2, 8, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 4, 0, none⟩
+    | 1 => ⟨1, 0, 1, 2, 8, 0, none⟩
+    | 2 => ⟨1, 1, 1, 2, 8, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -81,8 +81,8 @@ level 1, costs 2 and is released every 4 at `4k`, and holds a plain lock, at
 most 2, which task 0 does not take. -/
 def runFacts : CoreFacts 2 where
   task
-    | 0 => ⟨0, 0, 0, 1, 4, 0⟩
-    | 1 => ⟨1, 0, 1, 2, 4, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 4, 0, none⟩
+    | 1 => ⟨1, 0, 1, 2, 4, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -201,6 +201,7 @@ theorem critical10 : core.critical 1 0 = 0 := by decide
 
 /-- The rules hold. -/
 theorem obeys : Obeys core run where
+  curve_work := curve_work_none fun m => by first | rfl | (rcases fin2 m with rfl | rfl <;> rfl)
   releases i := by
     refine ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩ <;>
       rcases fin2 i with rfl | rfl <;> simp [run, core, runFacts] <;> omega

@@ -53,12 +53,29 @@ def WindowCount (c : Core n) (r : CoreRun n) (over : Fin n → Bool) (cc : Fin n
 /-- `released_count` with the extended demand. -/
 theorem releasedO (h : ObeysCut c r U) {over : Fin n → Bool} {cc : Fin n → Nat} {j : Job n}
     (m : Fin n) (hm : (c.task m).level ≤ U) {a Δ : Nat} (hW : WindowCount c r over cc j a)
-    (hb : Busy c r j a (a + Δ)) (M : Nat) :
+    (hb : Busy c r j a (a + Δ)) (M : Nat) (hn : (c.task m).curve = none) :
     countTo (releasedIn r m a Δ) M * (c.task m).cost ≤ demandO c over cc m Δ := by
   unfold demandO
   cases ho : over m
-  · exact released_count h m hm a Δ M
+  · exact released_count h m hm a Δ M hn
   · exact Nat.mul_le_mul_right _ (hW m ho Δ hb M)
+
+/-- `task_demand` with the extended demand. -/
+theorem task_demandO (h : ObeysCut c r U) {over : Fin n → Bool} {cc : Fin n → Nat} {j : Job n}
+    (m : Fin n) (hm : (c.task m).level ≤ U) {a Δ : Nat} (hW : WindowCount c r over cc j a)
+    (hb : Busy c r j a (a + Δ)) (N : Nat) {p : Nat → Bool}
+    (hp : ∀ e < Δ, p (a + e) = true →
+      ∃ k < N, releasedIn r m a Δ k = true ∧ r.runs (a + e) = some ⟨m, k⟩) :
+    cnt p a Δ ≤ demandO c over cc m Δ ∧
+      ((∃ k < N, releasedIn r m a Δ k = true ∧ cnt (isRun r ⟨m, k⟩) a Δ < r.cost ⟨m, k⟩) →
+        cnt p a Δ + 1 ≤ demandO c over cc m Δ) := by
+  unfold demandO
+  cases ho : over m
+  · exact task_demand h m hm a Δ N hp
+  · have ht := task_count h m (releasedIn r m a Δ) N hp
+    have hc := Nat.mul_le_mul_right (c.task m).cost (hW m ho Δ hb N)
+    exact ⟨Nat.le_trans ht.1 hc, fun ⟨k, hk, hK, hlt⟩ =>
+      Nat.le_trans (ht.2 ⟨k, hk, hK, Nat.lt_of_lt_of_le hlt (h.cost_le _)⟩) hc⟩
 
 /-- `runs_le_demand` with the extended demand. -/
 theorem runs_le_demandO (h : ObeysCut c r U) {over : Fin n → Bool} {cc : Fin n → Nat} {j : Job n}
@@ -117,17 +134,15 @@ theorem quiet_byO (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
     have h₃ := index_le_release h y.task
       (Nat.le_trans (level_le_of_competing hy) hU) y.index
     exact ⟨by omega, decide_eq_true ⟨h₁, by omega⟩⟩
-  have htask : ∀ m, _ := fun m => task_count h m (releasedIn r m a L) (a + L)
-    (p := fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t) (a := a) (Δ := L)
+  have htask : ∀ m, (c.task m).level ≤ U → _ := fun m hm => task_demandO h m hm hW hb (a + L)
+    (p := fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t)
     fun e he hpe => by
       obtain ⟨y, hr, hy, rfl⟩ := runsSome_iff.mp hpe
       exact ⟨y.index, (hindex he hr hy).1, (hindex he hr hy).2, hr⟩
   have hle : ∀ m, cnt (fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t) a L ≤
       if competes c j.task m then demandO c over cc m L else 0 := fun m => by
     cases hm : competes c j.task m with
-    | true =>
-      exact Nat.le_trans (htask m).1
-        (releasedO h m (Nat.le_trans (level_le_of_competes hm) hU) hW hb _)
+    | true => exact (htask m (Nat.le_trans (level_le_of_competes hm) hU)).1
     | false =>
       refine Nat.le_of_eq (cnt_none L fun e _ => Bool.eq_false_iff.mpr fun hrun => ?_)
       obtain ⟨y, _, hy, rfl⟩ := runsSome_iff.mp hrun
@@ -136,14 +151,13 @@ theorem quiet_byO (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
   have hstrict : cnt (fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = x.task) t) a L <
       if competes c j.task x.task then demandO c over cc x.task L else 0 := by
     rw [competes_of_competing hcomp]
-    refine Nat.lt_of_lt_of_le ((htask x.task).2 ⟨x.index, ?_, decide_eq_true ⟨hsince, hrel⟩, ?_⟩)
-      (releasedO h x.task (Nat.le_trans (level_le_of_competing hcomp) hU) hW hb _)
+    refine (htask x.task (Nat.le_trans (level_le_of_competing hcomp) hU)).2
+      ⟨x.index, ?_, decide_eq_true ⟨hsince, hrel⟩, ?_⟩
     · have := index_le_release h x.task (Nat.le_trans (level_le_of_competing hcomp) hU) x.index
       omega
     · have h₁ := cnt_isRun_le_service (r := r) x a L
-      have h₂ := h.cost_le x
       have h₃ : ¬ r.cost x ≤ r.schedule.service x (a + L) := hnc
-      show cnt (isRun r x) a L < _
+      show cnt (isRun r x) a L < r.cost x
       omega
   have hsum := sum_step _ _ _ hle (List.mem_finRange x.task) hstrict
   unfold sumOver at hL

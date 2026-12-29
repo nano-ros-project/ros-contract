@@ -33,9 +33,9 @@ open RlmProofs.Rta
 
 def three : CoreFacts 3 where
   task
-    | 0 => ⟨0, 0, 0, 1, 10, 0⟩
-    | 1 => ⟨0, 0, 0, 2, 10, 0⟩
-    | 2 => ⟨0, 0, 0, 3, 10, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 10, 0, none⟩
+    | 1 => ⟨0, 0, 0, 2, 10, 0, none⟩
+    | 2 => ⟨0, 0, 0, 3, 10, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -76,7 +76,7 @@ example (w : Found) (o : Origin) (R : Nat) :
 
 /-! ## Two equal ranks served in both orders -/
 
-def task : Fin 2 → Task := fun _ => ⟨0, 0, 0, 1, 4, 0⟩
+def task : Fin 2 → Task := fun _ => ⟨0, 0, 0, 1, 4, 0, none⟩
 
 def facts : CoreFacts 2 where
   task := task
@@ -159,7 +159,8 @@ variable {c : Core 2}
 theorem obeys (hc : c.task = task) : Obeys c run := by
   refine ⟨fun i => ?_, fun i k => ?_, fun j => ?_, fun j t h => ?_, fun j t hp => ?_,
     fun j j' t _ _ _ => ?_, fun j j' t _ _ _ => ?_, fun j j' t h hne hs hp => ?_,
-    frozen_unelevated (fun _ _ => rfl), sections_unelevated (fun _ _ => rfl)⟩
+    frozen_unelevated (fun _ _ => rfl), sections_unelevated (fun _ _ => rfl),
+    curve_work_none fun m => by rw [hc]; rfl⟩
   · refine ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩ <;> simp [run, hc, task] <;> omega
   · simp only [run]
     omega
