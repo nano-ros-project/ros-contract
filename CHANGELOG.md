@@ -8,6 +8,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **No graph fact is guessed from a name.** The docs no longer describe
+  play_launch's `graph-from-remaps`, which took topics and directions from
+  remap naming conventions; play_launch removes it, and graph facts come
+  only from contracts or a recorded run. ros-contract's own model and
+  `derive` never read such provenance (checked); a remap still binds a
+  declared endpoint to its topic. #15 is closed as not planned.
 - **Callback-ending paths carried to the trace** (`Link/RunTraceTail.lean`).
   With `r_ends: "callback"` a path emits when the job's callback is done
   (`Link.traceTail`), and a `bounded` answer of the own-tail checks from the

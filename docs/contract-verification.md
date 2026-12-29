@@ -188,11 +188,10 @@ invokes. Cross-scope rule ids, emitted from
 | `chain-sampling-feasibility` | The derived (selected) route's sampling cost alone already meets the budget — structurally infeasible, so no priority assignment can fix it. Emitted before `chain-latency`, so the structural verdict reads first |
 | `jitter-feasibility` | An event chain's `max_jitter` is below the sampling jitter its derived route already carries (one whole period per clock boundary crossed) |
 | `sync-budget` | A `sync:` window wider than the path's own `max_latency` — a contradiction in the declaration, not a performance problem |
-| `causal-dag-global` | Cycles in the merged graph, including edges derived from launch-file remaps |
+| `causal-dag-global` | Cycles in the merged graph. Its edges come only from contracts or a recorded run: a remap binds a declared endpoint to a topic, and no edge, kind or direction is inferred from a name |
 | `rate-hierarchy`, `qos-match`, `dangling-entity` | Cross-scope variants of the local rules, run after merge |
 | `derivable-rate` / `rate-mismatch`, `derivable-min-rate` / `min-rate-mismatch`, `derived-rate-hierarchy` | A declared rate against the one derived from the timers that drive it: info when they agree, warning when they do not; a subscriber's `min_rate` above the derived rate is an error |
 | `sync-feasibility` | The local rule's twin on DERIVED rates, run only where an input's rate is derived but not declared. Deleting a `rate` the `derivable-rate` info calls redundant must not silence the window check that reads it |
-| `graph-from-remaps` | How many topics and endpoints the graph took from the launch file's own remaps rather than from a contract, and how many remaps were too ambiguous to give a direction (counted, never guessed) |
 | `derivable-criticality` / `criticality-mismatch`, `integrity-unknown` | A declared `criticality` against the one derived from the hazards reaching the node; an `integrity:` outside the scale its profile declares |
 | `fault-reaction-time`, `reaction-unreachable`, `reaction-within`, `reaction-unbudgeted`, `reaction-unguarded`, `hazard-unguarded` | FDTI + FRTI against a hazard's `ftti`, and the structural preconditions for deriving them |
 | `degradation-level-time`, `fallback-without-mrc`, `mode-requires-unguarded`, `override-target-missing` | Operational modes: each fallback degradation level judged against the ftti in its own right, a minimal risk condition that requires nothing losable, and override targets that name a real contract path |
@@ -200,10 +199,18 @@ invokes. Cross-scope rule ids, emitted from
 | `level-within`, `requires-lost-at-mrc`, `transition-unwired` | v0.3.18: a level's row past its own `within` (error); a minimal risk condition that is available only after a loss (error); a transition guard's capability no node of the level takes on a path trigger (error) |
 | `lifespan-age`, `response-blocking`, `concurrency-decl`, `path-exclusion` | Declarations that contradict each other across the merged tree |
 
+**No graph fact is guessed from a name.** A topic's endpoints, an
+endpoint's kind and a hop's direction come from a contract or from a
+recorded run, never from remap naming conventions: those are unreliable
+(a `~/input` remapped to `/foo/output` says nothing certain). play_launch's
+earlier `graph-from-remaps`, which counted topics the graph took from
+remaps alone, is retired with them; a remap still binds an endpoint a
+contract declares to the topic it names.
+
 Two properties of that layer are worth stating, because neither follows
 from the table. **Most rules have nothing to say without a declared
-requirement, but some do**: `causal-dag-global` and `graph-from-remaps`
-run even when the tree carries no manifest at all, because a cycle is a
+requirement, but one does**: `causal-dag-global`
+runs even when the tree carries no manifest at all, because a cycle is a
 defect whether or not anyone wrote a budget. And a mode with `overrides:`
 makes the requirement checks **run again**: the pass clones the index,
 applies the overrides to the declaration and to the resolved copies the
