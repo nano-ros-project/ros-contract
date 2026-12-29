@@ -63,3 +63,5 @@ import RlmProofs.Check.ChainMonotone
 import RlmProofs.Monitor.Clock
 import RlmProofs.Monitor.Outage
 import RlmProofs.Monitor.OutageExample
+import RlmProofs.Monitor.Latency
+import RlmProofs.Monitor.LatencyExample
