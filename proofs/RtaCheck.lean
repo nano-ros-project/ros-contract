@@ -8,11 +8,12 @@ import RlmProofs.Check.SystemRuns
 import RlmProofs.Link.RouteChain
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
+import RlmProofs.Rta.PoolSporadic
 
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 10), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 11), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -425,6 +426,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
     | .error e => throw s!"not JSON: {e}"
   if (j.getObjVal? "streams").isOk then return ← checkSystem j
   if (j.getObjValAs? Nat "format").toOption == some 9 then return ← checkCluster j
+  if (j.getObjValAs? Nat "format").toOption == some 11 then return ← checkPool j
   let d ← decode j false
   pure (d.id, (d.answers d.stated).map (fun (m, a) => line d.id m a) ++ d.twca)
 where
@@ -622,6 +624,124 @@ where
         if c.val == k then "lag_exceeds" else Json.mkObj [("joint", Json.num c.val)]
     pure (id, claims.map fun (k, _) =>
       Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
+  /-- Format 11 (rlm #172): a pool of workers sharing one ready set on a set
+  of CPUs, bounded by its serialised core. Answered by `Rta.Pool.poolCheck`,
+  sound by `poolCheck_sound` (`Rta/PoolSporadic.lean`), under the stated
+  dispatch rule, the five platform premises and the stated stream releases
+  and equal-priority response bounds, all echoed under `assumed`. -/
+  checkPool (j : Json) : Decode (Json × Array Json) := do
+    let id ← field j "" "id"
+    let facts ← field j "" "facts"
+    let pl ← field facts "facts." "pool"
+    let pp := "facts.pool."
+    let str (o : Json) (p k : String) : Decode String := do
+      match (← field o p k).getStr? with
+      | .ok s => if s.isEmpty then throw s!"{p}{k}: empty" else pure s
+      | .error _ => throw s!"{p}{k}: not a string"
+    let _ ← str pl pp "thread"
+    let set ← natList (← field pl pp "set") s!"{pp}set"
+    if set.isEmpty then throw s!"{pp}set: empty"
+    let wake ← nat pl pp "wake"
+    let handoff ← nat pl pp "handoff"
+    let dispatch ← str pl pp "dispatch"
+    let pin ← field pl pp "pinned_by"
+    let mut pinOut : List (String × Json) := []
+    for k in ["executor", "version", "distro", "test"] do
+      pinOut := pinOut ++ [(k, Json.str (← str pin s!"{pp}pinned_by." k))]
+    -- The five platform premises, each stated or broken.
+    let flags : List (String × Bool) :=
+      [("fifo", true), ("set_fixed", true), ("throttling", false), ("confined", true), ("suspends", false)]
+    let mut broken : Option String := none
+    for (k, want) in flags do
+      let v ← optBool pl pp k
+      if broken.isNone && v != some want then broken := some k
+    -- Releases: "proved", "stream" (with "from"), or "unproved"/absent.
+    let rel (o : Json) (p : String) : Decode (Bool × Option String) := do
+      match o.getObjVal? "releases" with
+      | .error _ | .ok .null => pure (false, none)
+      | .ok v => match v.getStr? with
+        | .ok "proved" => pure (true, none)
+        | .ok "unproved" => pure (false, none)
+        | .ok "stream" => pure (true, some (← str o p "from"))
+        | _ => throw s!"{p}releases: not \"proved\", \"stream\" or \"unproved\""
+    let burst (o : Json) (p : String) : Decode Nat := do
+      match o.getObjVal? "burst" with
+      | .error _ | .ok .null => pure 1
+      | .ok v => match v.getNat? with
+        | .ok b => if b == 0 then throw s!"{p}burst: must be at least 1" else pure b
+        | .error _ => throw s!"{p}burst: not a natural number"
+    let .ok js := (← field facts "facts." "jobs").getArr? | throw "facts.jobs: not a list"
+    if js.isEmpty then throw "facts.jobs: empty"
+    let mut jobs : Array RlmProofs.Rta.Pool.JobFact := #[]
+    let mut names : Array String := #[]
+    let mut unproved := false
+    let mut streams : Array Json := #[]
+    for h : k in [0:js.size] do
+      let p := s!"facts.jobs[{k}]."
+      let o := js[k]
+      let name ← str o p "task"
+      let x : RlmProofs.Rta.Pool.JobFact :=
+        { cost := ← nat o p "cost", period := ← nat o p "period", jitter := ← nat o p "jitter",
+          burst := ← burst o p }
+      unless 0 < x.period do throw s!"{p}period: must be positive"
+      let (ok, src) ← rel o p
+      if !ok then unproved := true
+      if let some s := src then
+        streams := streams.push (Json.mkObj [("task", Json.str name), ("from", Json.str s)])
+      jobs := jobs.push x
+      names := names.push name
+    let .ok as := (← field facts "facts." "above").getArr? | throw "facts.above: not a list"
+    let mut above : Array RlmProofs.Rta.Pool.AboveFact := #[]
+    let mut equal : Array RlmProofs.Rta.Pool.EqualFact := #[]
+    let mut bounds : Array Json := #[]
+    for h : k in [0:as.size] do
+      let p := s!"facts.above[{k}]."
+      let o := as[k]
+      let name ← str o p "name"
+      let cpu ← nat o p "cpu"
+      unless set.contains cpu do throw s!"{p}cpu: {cpu} is not in facts.pool.set"
+      let cost ← nat o p "cost"
+      let period ← nat o p "period"
+      let jitter ← nat o p "jitter"
+      unless 0 < period do throw s!"{p}period: must be positive"
+      let b ← burst o p
+      let (ok, src) ← rel o p
+      if !ok then unproved := true
+      if let some s := src then
+        streams := streams.push (Json.mkObj [("task", Json.str name), ("from", Json.str s)])
+      match ← str o p "priority" with
+      | "above" => above := above.push { cpu, cost, period, jitter, burst := b }
+      | "equal" =>
+        let resp ← nat o p "R"
+        unless cost ≤ resp do throw s!"{p}R: below the cost"
+        unless cost ≤ period do throw s!"{p}cost: above the period"
+        unless b == 1 do throw s!"{p}burst: an equal-priority load takes no burst"
+        equal := equal.push { cpu, cost, period, jitter, resp }
+        bounds := bounds.push (Json.mkObj [("name", Json.str name), ("R", Json.num resp)])
+      | _ => throw s!"{p}priority: not \"above\" or \"equal\""
+    let R ← nat (← field j "" "claim") "claim." "R"
+    let f : RlmProofs.Rta.Pool.PoolFacts :=
+      { wake, handoff, jobs := jobs.toList, above := above.toList, equal := equal.toList }
+    let lineOf (k : Nat) (a : Json) (extra : List (String × Json)) : Json :=
+      Json.mkObj ([("id", id), ("job", Json.num k), ("task", Json.str (names.getD k "")),
+        ("answer", a)] ++ extra)
+    let all (a : Json) : Array Json := (Array.range jobs.size).map fun k => lineOf k a []
+    if dispatch != "work-conserving" then
+      return (id, all (Json.mkObj [("unknown", "dispatch")]))
+    if let some k := broken then
+      return (id, all (Json.mkObj [("unknown", Json.str k)]))
+    if unproved then
+      return (id, all (Json.mkObj [("unknown", Json.mkObj [("unanalysable", "releases")])]))
+    if RlmProofs.Rta.Pool.poolCheck f R then
+      let assumed := Json.mkObj [("dispatch", Json.str dispatch), ("pinned_by", Json.mkObj pinOut),
+        ("wake", Json.num wake), ("handoff", Json.num handoff),
+        ("premises", Json.mkObj (flags.map fun (k, v) => (k, Json.bool v))),
+        ("above_bounds", Json.arr bounds), ("streams", Json.arr streams)]
+      return (id, (Array.range jobs.size).map fun k =>
+        lineOf k "bounded" [("R", Json.num R),
+          ("from_nominal", Json.num (R + (jobs.getD k {cost := 0, period := 1, jitter := 0}).jitter)),
+          ("assumed", assumed)])
+    return (id, all "not_shown")
   taskJson (g : Nat × Nat) : Json := Json.mkObj [("case", Json.num g.1), ("task", Json.num g.2)]
   whyJson : RlmProofs.Link.RouteWhy → Json
     | .notBounded g => Json.mkObj [("not_bounded", taskJson g)]

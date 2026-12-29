@@ -19,6 +19,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 - **A pool's window bounds are derived from its tasks (#172).** `Rta/PoolSporadic.lean` derives `Pool.Bounds` from sporadic facts, the ones a format-11 case gives: the pool's callbacks (cost, period, jitter, burst) and one hand-off; loads strictly more urgent than the pool, charged per CPU what they release, `(eta + b - 1) * cost` (`above_cpu`); and loads at exactly the pool's priority, with their own response bound and no burst, charged `within(C, T, R + J, L)` (`equal_task`). A burst is an arrival curve per window, at most `eta + b - 1` releases in any window; where `b = 1` it is derived from a `Releases` sequence (`arrive_of_releases`, `aArrive_of_releases`). `poolCheck` is the check: well-formed facts, `R > 0` and the serialised bound at `R` at most `R`. `poolCheck_sound` bounds every job of the pool by `R` through `pool_serialised_sound`. The wake-up bound stays stated. The format-11 decoder comes separately.
 
+- **`rta-check` reads a pool case (format 11, #172).** A pool is the workers
+  of a multi-threaded executor sharing one ready set on a set of CPUs.
+  `facts.pool` states the thread, the CPU set, `wake`, `handoff`, `dispatch`
+  (only `"work-conserving"` is analysed), `pinned_by` (the executor and the
+  test that pins its dispatch rule) and five platform premises; `jobs` are
+  the pool's callbacks and `above` the loads on the set at or above the
+  pool's priority (`"above"`, charged by release, or `"equal"`, with its own
+  `R`). Every job gets one line with the claim's `R`: `bounded` (with
+  `from_nominal` and everything it rests on under `assumed`), `not_shown`,
+  or an `unknown` naming the dispatch, a premise or unproved releases.
+  Formats 1 to 10 are answered as before. 13 `pool-` goldens.
+
 ## v0.3.82 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.82; the workspace version stays 0.51.0, since

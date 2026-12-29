@@ -303,3 +303,24 @@
 {"answer":"bounded","id":"nros-bounded-chain-waits-proved","task":23}
 {"answer":"bounded","id":"nros-bounded-chain-waits-proved","task":24}
 {"answer":"bounded","id":"nros-bounded-chain-waits-proved","task":25}
+{"R":10,"answer":"bounded","assumed":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"from_nominal":10,"id":"pool-bounded","job":0,"task":"a"}
+{"R":10,"answer":"bounded","assumed":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"from_nominal":12,"id":"pool-bounded","job":1,"task":"b"}
+{"answer":"not_shown","id":"pool-not-shown","job":0,"task":"a"}
+{"answer":"not_shown","id":"pool-not-shown","job":1,"task":"b"}
+{"answer":{"unknown":"dispatch"},"id":"pool-stock-dispatch","job":0,"task":"a"}
+{"answer":{"unknown":"dispatch"},"id":"pool-stock-dispatch","job":1,"task":"b"}
+{"answer":{"unknown":"throttling"},"id":"pool-throttling","job":0,"task":"a"}
+{"answer":{"unknown":"throttling"},"id":"pool-throttling","job":1,"task":"b"}
+{"answer":{"unknown":"confined"},"id":"pool-flag-absent","job":0,"task":"a"}
+{"answer":{"unknown":"confined"},"id":"pool-flag-absent","job":1,"task":"b"}
+{"answer":{"unknown":{"unanalysable":"releases"}},"id":"pool-unproved","job":0,"task":"a"}
+{"answer":{"unknown":{"unanalysable":"releases"}},"id":"pool-unproved","job":1,"task":"b"}
+{"R":16,"answer":"bounded","assumed":{"above_bounds":[{"R":3,"name":"sametimer"}],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[{"from":"lidar_driver","task":"b"}],"wake":0},"from_nominal":16,"id":"pool-stream-equal","job":0,"task":"a"}
+{"R":16,"answer":"bounded","assumed":{"above_bounds":[{"R":3,"name":"sametimer"}],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[{"from":"lidar_driver","task":"b"}],"wake":0},"from_nominal":18,"id":"pool-stream-equal","job":1,"task":"b"}
+{"R":25,"answer":"bounded","assumed":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"from_nominal":25,"id":"pool-burst","job":0,"task":"a"}
+{"R":25,"answer":"bounded","assumed":{"above_bounds":[],"dispatch":"work-conserving","handoff":1,"pinned_by":{"distro":"jazzy","executor":"play_launch PinnedExecutor","test":"pool_dispatch_replay","version":"0.0.0"},"premises":{"confined":true,"fifo":true,"set_fixed":true,"suspends":false,"throttling":false},"streams":[],"wake":0},"from_nominal":27,"id":"pool-burst","job":1,"task":"b"}
+{"error":"facts.pool.pinned_by: missing","id":"pool-err-pinned"}
+{"error":"facts.above[0].cpu: 5 is not in facts.pool.set","id":"pool-err-cpu"}
+{"error":"facts.above[1].burst: an equal-priority load takes no burst","id":"pool-err-equal-burst"}
+{"error":"facts.above[1].R: below the cost","id":"pool-err-equal-r"}
+{"error":"facts.above[0].priority: missing","id":"pool-err-priority"}

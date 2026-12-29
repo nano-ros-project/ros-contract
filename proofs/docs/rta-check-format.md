@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), and chains of routes through nodes outside a system (format 10). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), and a pool of workers on a set of CPUs (format 11). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -436,6 +436,86 @@ The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
 period, `cpus` 0 and another policy refused, and with `lag` 1 a bounded set,
 a claim not shown and a claim whose `R` covers its cost but not its lag.
+
+**Format 11** (rlm #172) is one **pool**: the workers of a multi-threaded
+executor sharing one ready set on a set of CPUs, bounded by its serialised
+core. It is a case of its own, not a core:
+
+```
+{"format": 11, "id": ..., "producer": {...},
+ "facts": {
+   "pool": {"thread": "<executor thread>", "set": [2, 3], "wake": 40, "handoff": 15,
+            "dispatch": "work-conserving",
+            "pinned_by": {"executor": "...", "version": "...", "distro": "...", "test": "..."},
+            "fifo": true, "set_fixed": true, "throttling": false,
+            "confined": true, "suspends": false},
+   "jobs":  [{"task": "<callback>", "cost": 120, "period": 1000, "jitter": 0,
+              "releases": "proved", "burst": 1}, ...],
+   "above": [{"name": "<thread or load>", "cpu": 2, "cost": 50, "period": 500,
+              "jitter": 0, "priority": "above", "releases": "proved"},
+             {"name": "...", "cpu": 3, "cost": 10, "period": 1000, "jitter": 0,
+              "priority": "equal", "R": 60, "releases": "proved"}, ...]},
+ "claim": {"R": 900}}
+```
+
+- `wake`: the longest less urgent non-preemptible section on the set plus the
+  kernel's wake-up latency. Each run wakes at most three workers, plus one.
+- `handoff`: the take, look, release and enter time of a run, covering the
+  longest hold of the ready-set lock by another worker. A job's `cost` leaves
+  it out; the check adds it once per job.
+- `dispatch` and `pinned_by` are required. Only `"work-conserving"` is
+  analysed, and only an executor whose dispatch rule is pinned by a test may
+  state it; the stock rclcpp `MultiThreadedExecutor` may not (Teper et al.,
+  IEEE TCAD 2024). `pinned_by` names that executor and test, every field a
+  non-empty string.
+- The five platform premises: `fifo` (every thread of the set is
+  `SCHED_FIFO`), `set_fixed` (the set does not change), `throttling` (must be
+  `false`), `confined` (every other thread of the set is pinned to one CPU)
+  and `suspends` (must be `false`: no callback suspends mid-run). Absent or
+  the wrong value: `{"unknown": "<premise>"}`.
+- `releases` on every `jobs` and `above` entry: `"proved"`, `"stream"` with
+  `"from": "<sender>"` (stated, not proved here, echoed), or `"unproved"`
+  (absent alike), which answers `{"unknown": {"unanalysable": "releases"}}`.
+- `burst` (optional, at least 1, default 1): an arrival curve, at most
+  `eta + burst - 1` releases in any window.
+- `above` entries: every thread or load of the set at the pool's priority or
+  above. `priority` `"above"` is strictly more urgent and charged per CPU
+  what it releases, `(eta(T, J, L) + burst - 1)·cost`. `"equal"` is at
+  exactly the pool's priority, which the pool can delay, so it states its own
+  response bound `R` from its actual release and is charged Bertogna and
+  Cirinei's `within(C, T, R + J, L)`.
+
+Decode errors: an empty `set`, `jobs` or `pinned_by` field; a zero period;
+`burst` 0; an `above` entry whose `cpu` is not in `set`, or without
+`priority`; an `"equal"` entry without `R`, with `R` below its cost, its cost
+above its period, or a `burst` other than 1.
+
+The check (`Rta.Pool.poolCheck`): with `D(L) = Σ_jobs (eta + burst - 1)·(cost
++ handoff)`, `N(L)` the same count without the costs and `I(L)` the `above`
+charges summed, it answers `"bounded"` when `R > 0` and
+`D(R) + I(R) + (3·N(R) + 1)·wake ≤ R`, and `"not_shown"` otherwise. Unknowns
+come first, in this order: `dispatch`, a premise, releases.
+
+One line per job, `{"id", "job": k, "task": name, "answer": ...}`, every
+job with the same answer, because the theorem bounds every job of the pool.
+A `bounded` line adds `R` (from the job's actual release), `from_nominal`
+(`R` plus the job's jitter) and `assumed`: `dispatch`, `pinned_by`, `wake`,
+`handoff`, the `premises`, `above_bounds` (each `"equal"` entry's `R`) and
+`streams` (each `"stream"` entry and its sender).
+
+**What `bounded` means** (`Rta/PoolSporadic.lean`, `poolCheck_sound`, through
+`Rta/Pool.lean`'s `pool_serialised_sound`): in every run on the set that keeps
+the premises (a job runs only once released and for at most its cost plus the
+hand-off; work conservation in instant form), keeps each entry's arrival
+curve, keeps each `"equal"` entry within its `R`, has every `"above"` entry
+as the most urgent work on its CPU, and keeps the wake-up bound, every job of
+the pool is done within `R` of its release, whatever the number of workers or
+their placement. Not answered: callbacks of other threads below the pool on a
+CPU of the set, and pinned-worker pools (one worker per CPU).
+
+The `pool-` cases show a bounded pool, one not shown, the stock dispatch, a
+premise broken and one absent, unproved releases, a stream with an
+equal-priority load, a burst, and the decode errors above.
 
 **Equal ranks** (rlm #139, every format, no new field): tasks of one level
 with the same `rank` in different slots are served in any order, possibly a
