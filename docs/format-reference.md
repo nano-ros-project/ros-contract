@@ -764,6 +764,7 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 | `kernel_release_latency` | fact | core |  | M.kernel_release_latency, a cost: charged as release jitter, delaying the job and widening the interference window of every task above it. `rtla timerlat` measures it. |
 | `kernel_blocking` | fact | core |  | M.kernel_blocking, a cost: blocking once per job, the longest non-preemptible section that keeps a released job from running. Not what timerlat measures. |
 | `interrupts_off_max` | fact | core |  | M.interrupts_off_max, a cost: blocking once per job, the longest time interrupts are masked. |
+| `dispatch_lag` | fact | core | since v0.3.87 | M.dispatch_lag, a cost (since v0.3.87): Δ, the longest a released job may wait while a CPU of its cluster idles or runs less urgent work, after one of its events (a release, or a completion of a job at least as urgent); Linux push and pull, measured. A global-scheduling cluster case needs it: unstated, none can be written honestly, since 0 would claim work conservation. |
 | `middleware_locks` | fact | core |  | M.middleware_locks, a cost: blocking once per job only under a protocol that bounds it (a backend fact); without one the term is unverified. |
 | `interrupts` | fact | core |  | M.interrupts: rows `{ name, handler, min_interarrival }`, each a sporadic task above every level, cited by its `name` (unique within the target). |
 | `middleware_threads` | fact | core |  | M.middleware_threads: interfering work, sporadic `{ cost, min_interarrival, jitter, above }` or rate-limited `{ cost, window, above }`. |
@@ -806,6 +807,8 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 | `handler` | fact | core |  | M.interrupts.handler, a cost: the handler's execution time. |
 | `min_interarrival` | fact | core |  | M.interrupts.min_interarrival, a spacing. |
 | `ceiling` | fact | core | since v0.3.72 | How the image holds this interrupt source to its stated rate (since v0.3.72), the same three forms as a node's `realization.nodes.<node>.arrival_ceiling`. `monitor`: the image counts the interrupt's arrivals at run time against the row's stated rate. `{ enforce: defer }`: throttling; the line is held until the rate allows. `{ enforce: drop }`: coalescing or dropping beyond the rate, counted. Absent: the stated rate is not checked. |
+| `cpus` | fact | core | since v0.3.87 | The CPUs this source can interrupt, as configured (since v0.3.87): `/proc/irq/*/smp_affinity` or `irqaffinity=` on Linux, the IRQ routing on a board, fixed while the image runs (no `irqbalance` on them). Absent: every CPU of the target. A managed IRQ is stated as configured too. |
+| `response` | fact | core | since v0.3.87 | M.interrupts.response, a cost (since v0.3.87): the longest from the source's arrival to its handler's end, other handlers included. Absent: the handler cost, which holds only where handlers do not nest. |
 
 ## `measured.<target>.middleware_threads / parameter_services`
 

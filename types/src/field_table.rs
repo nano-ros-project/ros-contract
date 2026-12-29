@@ -2592,6 +2592,12 @@ pub const FIELDS: &[Field] = &[
         "M.interrupts_off_max, a cost: blocking once per job, the longest time interrupts are masked.",
     ),
     live(
+        "dispatch_lag",
+        Context::HostMeasured,
+        Kind::Fact,
+        "M.dispatch_lag, a cost (since v0.3.87): Δ, the longest a released job may wait while a CPU of its cluster idles or runs less urgent work, after one of its events (a release, or a completion of a job at least as urgent); Linux push and pull, measured. A global-scheduling cluster case needs it: unstated, none can be written honestly, since 0 would claim work conservation.",
+    ),
+    live(
         "middleware_locks",
         Context::HostMeasured,
         Kind::Fact,
@@ -2747,6 +2753,18 @@ pub const FIELDS: &[Field] = &[
         Context::HostInterrupt,
         Kind::Fact,
         "How the image holds this interrupt source to its stated rate (since v0.3.72), the same three forms as a node's `realization.nodes.<node>.arrival_ceiling`. `monitor`: the image counts the interrupt's arrivals at run time against the row's stated rate. `{ enforce: defer }`: throttling; the line is held until the rate allows. `{ enforce: drop }`: coalescing or dropping beyond the rate, counted. Absent: the stated rate is not checked.",
+    ),
+    live(
+        "cpus",
+        Context::HostInterrupt,
+        Kind::Fact,
+        "The CPUs this source can interrupt, as configured (since v0.3.87): `/proc/irq/*/smp_affinity` or `irqaffinity=` on Linux, the IRQ routing on a board, fixed while the image runs (no `irqbalance` on them). Absent: every CPU of the target. A managed IRQ is stated as configured too.",
+    ),
+    live(
+        "response",
+        Context::HostInterrupt,
+        Kind::Fact,
+        "M.interrupts.response, a cost (since v0.3.87): the longest from the source's arrival to its handler's end, other handlers included. Absent: the handler cost, which holds only where handlers do not nest.",
     ),
     live(
         "cost",
@@ -3214,6 +3232,9 @@ pub const SINCE: &[(Context, &str, &str)] = &[
     (Context::TriggerE2eVerdict, "topics", "0.3.70"),
     (Context::TriggerE2eVerdict, "depth", "0.3.70"),
     (Context::HostInterrupt, "ceiling", "0.3.72"),
+    (Context::HostInterrupt, "cpus", "0.3.87"),
+    (Context::HostInterrupt, "response", "0.3.87"),
+    (Context::HostMeasured, "dispatch_lag", "0.3.87"),
     (Context::ReadsEntry, "ep", "0.3.68"),
     (Context::ReadsEntry, "selects", "0.3.68"),
     (Context::ArrivalCurve, "rate", "0.3.21"),

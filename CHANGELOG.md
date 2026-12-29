@@ -8,6 +8,20 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.87 (unreleased)
 
+- **Platform files state a dispatch lag and an interrupt's CPUs and
+  response.** These are for global-scheduling cluster cases (format 12),
+  asked for by play_launch.
+  - `measured.<target>.dispatch_lag` is M.dispatch_lag, a cost: Δ, the
+    longest a released job may wait while a CPU idles or runs less urgent
+    work after one of its events. While it is unstated, no cluster case can
+    be written honestly, because 0 would claim work conservation.
+  - `measured.<target>.interrupts[].cpus` lists the CPUs a source can
+    interrupt, as configured. Absent means every CPU; an empty list is
+    refused.
+  - `measured.<target>.interrupts[].response` is M.interrupts.response, a
+    cost. Absent means the handler cost, which holds only where handlers do
+    not nest.
+
 - **`rta-check` format 12 reads a held job's home CPUs (#151).** These keys
   are optional: a source's `cpus`, a claim's `migrations`, and the cluster's
   `no_midrun_migration`. A claim that states `migrations` is charged only the

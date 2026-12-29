@@ -159,6 +159,7 @@ pub const HOST_FACTS: &[HostFact] = &[
         "measured.middleware_locks",
         Role::Cost,
     ),
+    fact("M.dispatch_lag", "measured.dispatch_lag", Role::Cost),
     // interfering work (3.2)
     fact("M.interrupts", "measured.interrupts[]", Role::Group),
     fact(
@@ -170,6 +171,11 @@ pub const HOST_FACTS: &[HostFact] = &[
         "M.interrupts.min_interarrival",
         "measured.interrupts[].min_interarrival",
         Role::Spacing,
+    ),
+    fact(
+        "M.interrupts.response",
+        "measured.interrupts[].response",
+        Role::Cost,
     ),
     fact(
         "M.middleware_threads",
@@ -955,6 +961,13 @@ pub struct HostTerms {
     /// M.middleware_locks: blocking, only under a protocol that bounds it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub middleware_locks: Option<Term>,
+    /// M.dispatch_lag (since v0.3.87, rlm #151): Δ, the longest a released
+    /// job may wait while a CPU of its cluster idles or runs less urgent
+    /// work, after one of its events (global scheduling's push and pull).
+    /// Unstated: no global-scheduling bound can be stated on this target,
+    /// since 0 would claim work conservation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch_lag: Option<Term>,
     /// M.interrupts: each row a sporadic task above every level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub interrupts: Vec<InterruptSource>,
@@ -1034,6 +1047,16 @@ pub struct InterruptSource {
     /// counted. Absent: the stated rate is not checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ceiling: Option<crate::types::ArrivalCeiling>,
+    /// The CPUs this source can interrupt, as configured (since v0.3.87):
+    /// `/proc/irq/*/smp_affinity` or `irqaffinity=` on Linux, the IRQ
+    /// routing on a board. Absent: every CPU of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<Vec<u32>>,
+    /// M.interrupts.response (since v0.3.87): the longest from the source's
+    /// arrival to its handler's end, other handlers included. Absent: the
+    /// handler cost, which holds only where handlers do not nest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response: Option<Term>,
 }
 
 /// The level interfering work runs at: `all` (above every level), `own`
@@ -1323,6 +1346,7 @@ const SINGLE_TERMS: &[&str] = &[
     "kernel_blocking",
     "interrupts_off_max",
     "middleware_locks",
+    "dispatch_lag",
 ];
 
 impl HostTerms {
@@ -1359,6 +1383,7 @@ impl HostTerms {
             "kernel_blocking" => self.kernel_blocking.as_ref(),
             "interrupts_off_max" => self.interrupts_off_max.as_ref(),
             "middleware_locks" => self.middleware_locks.as_ref(),
+            "dispatch_lag" => self.dispatch_lag.as_ref(),
             _ => None,
         }
     }
@@ -1395,6 +1420,17 @@ impl HostTerms {
                 "measured.interrupts[].min_interarrival",
                 &format!("{here}.min_interarrival"),
             )?;
+            if let Some(r) = &row.response {
+                r.check(
+                    "measured.interrupts[].response",
+                    &format!("{here}.response"),
+                )?;
+            }
+            if row.cpus.as_ref().is_some_and(|c| c.is_empty()) {
+                return Err(format!(
+                    "`{here}.cpus` is empty: a source that can interrupt no CPU is not a source; drop the row"
+                ));
+            }
         }
         for (key, work) in [
             ("middleware_threads", &self.middleware_threads),
@@ -2047,9 +2083,9 @@ mod tests {
         let sp = json!({ "max": "9ms", "min": "8ms", "source": "stated", "run": "r" });
         let h = terms(json!({
             "kernel_release_latency": term, "kernel_blocking": term, "interrupts_off_max": term,
-            "middleware_locks": term,
+            "middleware_locks": term, "dispatch_lag": term,
             "interrupts": [{ "name": "a", "handler": term, "min_interarrival": sp,
-                             "ceiling": "monitor" }],
+                             "ceiling": "monitor", "cpus": [0, 1], "response": term }],
             "middleware_threads": { "cost": term, "min_interarrival": sp, "jitter": term, "above": "all" },
             "parameter_services": { "cost": term, "window": sp, "above": "own" },
             "overheads": Value::Object(ovh),
