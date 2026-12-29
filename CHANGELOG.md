@@ -6,6 +6,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.80 (unreleased)
+
+- **The `min_rate` monitor is proved complete up to its detection delay and
+  sound up to its stamp lag and clock error** (`Monitor/Gap.lean`,
+  `Monitor/Rate.lean`), for a publisher and for each instance of a
+  subscriber, over a gap monitor that stamps each event some time after it
+  and reports at a check or at the stamp that closes a gap. A run shows a
+  stamp that lags by 2 reporting a gap that meets the window.
+
 ## v0.3.79 - 2026-12-29
 
 GRAMMAR_VERSION moves to 0.3.79 and the workspace version to 0.50.0: the

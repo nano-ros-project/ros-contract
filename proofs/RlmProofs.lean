@@ -65,3 +65,6 @@ import RlmProofs.Monitor.Outage
 import RlmProofs.Monitor.OutageExample
 import RlmProofs.Monitor.Latency
 import RlmProofs.Monitor.LatencyExample
+import RlmProofs.Monitor.Gap
+import RlmProofs.Monitor.Rate
+import RlmProofs.Monitor.RateExample
