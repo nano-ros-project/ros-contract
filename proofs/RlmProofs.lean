@@ -127,3 +127,6 @@ import RlmProofs.Check.GlobalIrqExample
 import RlmProofs.Rta.GlobalIrqBy
 import RlmProofs.Check.GlobalIrqHeld
 import RlmProofs.Check.GlobalIrqHeldExample
+import RlmProofs.Rta.GlobalIrqMoves
+import RlmProofs.Check.GlobalIrqMoves
+import RlmProofs.Check.GlobalIrqMovesExample
