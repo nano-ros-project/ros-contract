@@ -8,6 +8,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.84 (unreleased)
 
+- **`rta-check` judges a system's streams jointly (format 13, #206).**
+  Format 13 is format 6 with every stream assumed. It answers each case with
+  those releases, checks every hop (with a positive producer `R`), and checks
+  that the stream graph is acyclic and well formed. It prints
+  `{"joint": "holds"}`, or `"not_shown"` and then format 6's answers. Sound
+  by `joint_sound_rules`. This covers a timer and the subscription it feeds
+  on one level of one core, which format 6 refuses. Formats 1 to 12 are
+  answered as before. Goldens include nano-ros's bounded-chain image as a
+  one-core system: all 26 tasks `bounded`.
+
 - **Each core is sound at a horizon (#206, first step).** `ObeysCutBy c r U H` is `ObeysCut` with the releases kept only up to `H` (`ReleasesBy`, now in `Rta/Arrivals.lean`): `late_by` is asked only of a job released by `H` or due by its jitter before `H`, every executor rule over the whole run. Every path a format 5 case is answered on (rank order, passes, bursts, own tails, `answerAll`) gives, under it, every job whose bound is by `H` done by it: the `_at` lemmas in `Rta` and the `_by` soundness theorems in `Check`, ending in `Case5.done_of_bound_by : k.HorizonSound k.RulesBy`. `joint_sound_rules` is `joint_sound` with that discharged. Every theorem the ledger cites, every Check soundness theorem and every theorem used outside the chain keeps its name and statement, as a corollary at `H` the job's bound; internal chain lemmas take `ObeysCutBy` and, where they read a window's releases, that the window ends by `H`. The goldens are unchanged.
 
 - **Streams that close a cycle of bounds hold jointly (#206, second step).**

@@ -374,3 +374,43 @@
 {"error":"facts.cluster.irq[0].R: below the cost","id":"irq-err-r"}
 {"error":"facts.cluster.irq[0].name: missing","id":"irq-err-name"}
 {"error":"facts.cluster.irq: missing","id":"irq-err-missing"}
+{"answer":{"unanalysable":"releases"},"id":"joint-six-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"joint-six-c0","task":1}
+{"id":"joint-timer-sub","joint":"holds"}
+{"answer":"bounded","id":"joint-timer-sub-c0","task":0}
+{"answer":"bounded","id":"joint-timer-sub-c0","task":1}
+{"assumed":{"best":1,"dmax":1,"dmin":0},"id":"joint-timer-sub","stream":0}
+{"id":"joint-hop-fails","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"joint-hop-fails-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"joint-hop-fails-c0","task":1}
+{"id":"joint-loop","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"joint-loop-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"joint-loop-c0","task":1}
+{"id":"nros-bounded-chain-joint","joint":"holds"}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":0}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":1}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":2}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":3}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":4}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":5}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":6}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":7}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":8}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":9}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":10}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":11}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":12}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":13}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":14}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":15}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":16}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":17}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":18}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":19}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":20}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":21}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":22}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":23}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":24}
+{"answer":"bounded","id":"nros-bounded-chain-joint-c0","task":25}
+{"assumed":{"dmax":0,"dmin":0},"id":"nros-bounded-chain-joint","stream":0}

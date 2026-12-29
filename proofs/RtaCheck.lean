@@ -5,6 +5,7 @@ import RlmProofs.Check.OwnTail
 import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
+import RlmProofs.Check.SystemJoint
 import RlmProofs.Link.RouteChain
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
@@ -14,7 +15,7 @@ import RlmProofs.Rta.PoolSporadic
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 12), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 13), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -439,8 +440,8 @@ where
   checkSystem (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
     let fmt ← nat j "" "format"
-    unless fmt == 6 || fmt == 7 || fmt == 10 do
-      throw s!"format: a system is format 6, 7 or 10, not {fmt}"
+    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 do
+      throw s!"format: a system is format 6, 7, 10 or 13, not {fmt}"
     let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
     let mut cases : Array Decoded := #[]
     for h : c in [0:cs.size] do
@@ -530,8 +531,14 @@ where
       | none => throw "format: a case of a system is format 5"
     -- `system_sound` (`Check/SystemRuns.lean`) is about exactly these:
     -- `views cs5`, `systemRel` and `Case5.answers`.
-    let rel := systemRel (views cs5) streams
+    -- Format 13 (rlm #206): the streams judged jointly (`Check/SystemJoint.lean`,
+    -- `joint_sound_rules`). Where the joint check fails, the system is
+    -- answered as format 6, whose answers stay sound (`system_sound`).
+    let joint := fmt == 13 && streamsOk cs5 streams && jointOk (views cs5) streams
+    let rel := if joint then jointRel (views cs5) streams else systemRel (views cs5) streams
     let mut out := #[]
+    if fmt == 13 then
+      out := out.push (Json.mkObj [("id", id), ("joint", if joint then "holds" else "not_shown")])
     for h : c in [0:cases.size] do
       let d := cases[c]
       for (m, a) in (cs5[c]?.map (·.answers (rel c))).getD #[] do
@@ -539,7 +546,7 @@ where
     -- What a stream that holds takes on trust: the producer's best case
     -- (where above 0) and the delivery range. Nothing checks them, and one
     -- overstated makes the consumer's jitter too small.
-    let held := holds (views cs5) streams
+    let held : Nat → Bool := if joint then fun _ => true else holds (views cs5) streams
     for h : k in [0:streams.size] do
       if held k then
         let st := streams[k]

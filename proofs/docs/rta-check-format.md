@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), and a cluster with interrupt sources (format 12). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), and a system whose streams are judged jointly (format 13). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -436,6 +436,39 @@ The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
 above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
 period, `cpus` 0 and another policy refused, and with `lag` 1 a bounded set,
 a claim not shown and a claim whose `R` covers its cost but not its lag.
+
+**Format 13** (rlm #206) is format 6, a system of format-5 cases and its
+streams, with the streams **judged jointly**. Format 6 builds the streams
+that hold from none, round by round, so it refuses a stream whose producer's
+bound reads its own consumer's releases: a timer and the subscription it
+feeds on one level of one core, or two chains crossing two cores both ways.
+Format 13 assumes every stream, answers each case with those releases, and
+checks:
+- every stream's hop, as format 6 does, with its producer's `R` positive;
+- that the stream graph is acyclic: each stream's producer is stated
+  `"proved"` or is the consumer of another stream that is, and so on. A
+  message loop with no timer in it is refused;
+- that each stream's producer and consumer exist and have one period.
+
+The first line is `{"id": ..., "joint": "holds"}` or `"not_shown"`. Where it
+holds, the cases are answered with every stream's releases, and every stream
+gets its `assumed` line. Where it does not, the system is answered exactly as
+format 6. No routes or chains: a format-13 case with `routes` or `chains` is
+a decode error.
+
+**What `holds` means** (`Check/SystemJoint.lean`, `joint_sound_rules`): in
+every run of the system that keeps each core's executor rules, the stated
+releases and every stream's link, every claim answered `bounded` holds. The
+proof is a first-violation induction over time on the consumers' lateness,
+the only part of a release premise that needs a bound. Each core's soundness
+at a horizon (`Case5.done_of_bound_by`) carries it.
+
+The `joint-` cases show a timer and its subscription on one level (format 6
+refuses it, format 13 holds), a hop that fails, and a message loop refused.
+`nros-bounded-chain-joint` is nano-ros's bounded-chain image as a one-core
+system. Its subscription (task 2) is fed by its 20 Hz timer (task 1) on the
+same level. Its other subscriptions are stated `"proved"`, because their
+senders are outside the case. All 26 tasks answer `bounded`.
 
 **Format 12** (rlm #151) is format 9 plus the cluster's **interrupt
 sources**, `facts.cluster.irq` (required, a list, possibly empty):
