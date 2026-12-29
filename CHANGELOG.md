@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.84 (unreleased)
+## v0.3.84 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.84; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` gains format 13: a system whose streams
+are judged jointly, which certifies a subscription fed by a timer on its own
+level and core. Formats 1 to 12 are answered as before. The rest is the
+proofs behind it, a work-curve charge for tasks, and a pinned-pool lemma
+that no format uses.
 
 - **`rta-check` judges a system's streams jointly (format 13, #206).**
   Format 13 is format 6 with every stream assumed. It answers each case with
