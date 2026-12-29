@@ -73,13 +73,16 @@ def GRun.onTask (g : GRun n m) (i : Fin n) (t : Nat) : Bool :=
 /-- What `j` has run before `t`. -/
 def GRun.service (g : GRun n m) (j : Job n) (t : Nat) : Nat := countTo (g.on j) t
 
-/-- The rules a run keeps. -/
-structure Obeys (τ : Fin n → GTask) (g : GRun n m) : Prop where
+/-- The rules a run keeps whatever its scheduler. -/
+structure Basic (τ : Fin n → GTask) (g : GRun n m) : Prop where
   releases : ∀ i, Releases (τ i).period (τ i).jitter (g.nominal i) (g.release i)
   cost_le : ∀ j, g.cost j ≤ (τ j.task).cost
   only_pending : ∀ t c j, g.runs t c = some j →
     g.release j.task j.index ≤ t ∧ g.service j t < g.cost j
   one_cpu : ∀ t c c' j, g.runs t c = some j → g.runs t c' = some j → c = c'
+
+/-- The rules a run keeps under work-conserving global fixed priority. -/
+structure Obeys (τ : Fin n → GTask) (g : GRun n m) : Prop extends Basic τ g where
   work_conserving : ∀ t (j : Job n), g.release j.task j.index ≤ t →
     g.service j t < g.cost j → g.on j t = false →
     ∀ c, ∃ j', g.runs t c = some j' ∧ (τ j'.task).prio ≤ (τ j.task).prio
@@ -249,7 +252,7 @@ theorem runs_of_onTask {i : Fin n} {t : Nat} (h : g.onTask i t = true) :
 theorem service_mono (j : Job n) {t t' : Nat} (h : t ≤ t') : g.service j t ≤ g.service j t' :=
   sumTo_mono _ h
 
-theorem service_le_actual (h : Obeys τ g) (j : Job n) : ∀ t, g.service j t ≤ g.cost j
+theorem service_le_actual (h : Basic τ g) (j : Job n) : ∀ t, g.service j t ≤ g.cost j
   | 0 => Nat.zero_le _
   | t + 1 => by
     show countTo (g.on j) t + (g.on j t).toNat ≤ _
@@ -266,7 +269,7 @@ theorem service_le_actual (h : Obeys τ g) (j : Job n) : ∀ t, g.service j t �
       simp only [Bool.toNat_true]
       omega
 
-theorem service_le_cost (h : Obeys τ g) (j : Job n) (t : Nat) : g.service j t ≤ (τ j.task).cost :=
+theorem service_le_cost (h : Basic τ g) (j : Job n) (t : Nat) : g.service j t ≤ (τ j.task).cost :=
   Nat.le_trans (service_le_actual h j t) (h.cost_le j)
 
 theorem nominal_gap {T J : Nat} {nom rel : Nat → Nat} (hr : Releases T J nom rel) (k : Nat) :
@@ -330,6 +333,14 @@ theorem Claims.facts (hc : Claims τ m claimed R) {k : Fin n} (hk : claimed k = 
   simp only [claimTest, Bool.and_eq_true, decide_eq_true_eq] at this
   exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
 
+/-- What each claim states of its own task, whatever the test. -/
+def Shape (τ : Fin n → GTask) (claimed : Fin n → Bool) (R : Fin n → Nat) : Prop :=
+  ∀ i, claimed i = true → 0 < (τ i).period ∧ (τ i).cost ≤ R i ∧ R i + (τ i).jitter ≤ (τ i).period
+
+theorem Claims.shape (hc : Claims τ m claimed R) : Shape τ claimed R := fun _ hi =>
+  have h := hc.facts hi
+  ⟨h.1, h.2.1, h.2.2.1⟩
+
 /-- Done by its due instant: every claimed job due before `d`. -/
 def DoneBefore (g : GRun n m) (claimed : Fin n → Bool) (R : Fin n → Nat) (d : Nat) : Prop :=
   ∀ i idx, claimed i = true → g.release i idx + R i < d →
@@ -337,10 +348,10 @@ def DoneBefore (g : GRun n m) (claimed : Fin n → Bool) (R : Fin n → Nat) (d 
 
 /-- **Two jobs of one claimed task are never both unfinished before `d`**:
 the earlier is due by the later one's release. -/
-theorem not_both (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : DoneBefore g claimed R d)
+theorem not_both (h : Basic τ g) (hs : Shape τ claimed R) {d : Nat} (hd : DoneBefore g claimed R d)
     {i : Fin n} (hi : claimed i = true) {a b t : Nat} (hab : a < b) (ht : t < d)
     (ha : g.service ⟨i, a⟩ t < g.cost ⟨i, a⟩) (hb : g.release i b ≤ t) : False := by
-  obtain ⟨_, _, hRJ, _⟩ := hc.facts hi
+  obtain ⟨_, _, hRJ⟩ := hs i hi
   have hr := h.releases i
   have hgap := nominal_lt hr hab
   have := hr.not_early b
@@ -353,10 +364,10 @@ theorem not_both (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : D
 
 /-- **The work of task `i` in `[a, a + Δ)`**, a window ending by `d`: at most
 `within C T (R + J) Δ`. -/
-theorem task_work (h : Obeys τ g) (hc : Claims τ m claimed R) {d : Nat} (hd : DoneBefore g claimed R d)
+theorem task_work (h : Basic τ g) (hs : Shape τ claimed R) {d : Nat} (hd : DoneBefore g claimed R d)
     {i : Fin n} (hi : claimed i = true) {a Δ : Nat} (had : a + Δ ≤ d) :
     cnt (g.onTask i) a Δ ≤ work τ R i Δ := by
-  obtain ⟨hT, hCR, hRJ, _⟩ := hc.facts hi
+  obtain ⟨hT, hCR, hRJ⟩ := hs i hi
   have hr := h.releases i
   unfold work
   generalize hC : (τ i).cost = C at hCR hRJ
@@ -440,7 +451,7 @@ theorem one_job (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : 
     intro i hi
     have hic := hc.closed i k hk (mem_others.mp hi).2
     refine Nat.le_trans (cnt_mono Rk fun e _ hq => by simp only [Bool.and_eq_true] at hq; exact hq.2) ?_
-    exact task_work h hc (hd) hic (Nat.le_refl _)
+    exact task_work h.toBasic hc.shape hd hic (Nat.le_refl _)
   -- at each blocked instant, the `m` CPUs run `m` other tasks at least as urgent
   have hsum : m * x ≤ ((others τ k).map I).sum := by
     rw [sum_cnt, ← hx, cnt, countTo, ← sumTo_mul]
@@ -461,12 +472,12 @@ theorem one_job (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : 
         have hp := h.only_pending _ c _ hc'
         dsimp only at hp
         rcases Nat.lt_trichotomy jk idx with hlt' | heq | hgt
-        · exact not_both h hc (hd) hk hlt' (by omega) hp.2 (by omega)
+        · exact not_both h.toBasic hc.shape hd hk hlt' (by omega) hp.2 (by omega)
         · subst heq
           have := on_of_runs hc'
           rw [hj] at this
           cases this
-        · exact not_both h hc (hd) hk hgt (by omega) hpend (by omega)
+        · exact not_both h.toBasic hc.shape hd hk hgt (by omega) hpend (by omega)
       refine cpus_le_tasks (others_nodup τ k) (g.taskAt (r + e)) (fun c => ?_) (fun c c' i hci hci' => ?_)
       · obtain ⟨j', hj', hpr⟩ := hwc c
         exact ⟨j'.task, mem_others.mpr ⟨hother c j' hj', hpr⟩, by simp [GRun.taskAt, hj']⟩
@@ -490,8 +501,8 @@ theorem one_job (h : Obeys τ g) (hc : Claims τ m claimed R) {k : Fin n} (hk : 
           have hp2 := h.only_pending _ c' _ h2
           dsimp only at hp1 hp2
           rcases Nat.lt_or_gt_of_ne hne with h12 | h21
-          · exact not_both h hc (hd) hic h12 (by omega) hp1.2 hp2.1
-          · exact not_both h hc (hd) hic h21 (by omega) hp2.2 hp1.1
+          · exact not_both h.toBasic hc.shape hd hic h12 (by omega) hp1.2 hp2.1
+          · exact not_both h.toBasic hc.shape hd hic h21 (by omega) hp2.2 hp1.1
   have hcap := capped_sum (others τ k) I (work τ R · Rk) hxB (by omega) (fun i _ => hIx i) hIW hsum
   have hdiv : Rk - (τ k).cost + 1 ≤
       ((others τ k).map fun i => min (work τ R i Rk) (Rk - (τ k).cost + 1)).sum / m :=

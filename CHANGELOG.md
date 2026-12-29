@@ -8,6 +8,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.82 (unreleased)
 
+- **Dispatch lag on the cluster** (`Rta/GlobalLag.lean`, #151, P15): the
+  global fixed-priority bound under a dispatch lag `Δ`. A waiting job may go
+  unserved while a CPU idles or runs less urgent work only within `Δ` after
+  the release or completion of a job at least as urgent; each such event is
+  charged `Δ`, and the cap applies to the rest. At `Δ = 0` the rule is work
+  conservation and the test is v1's. `answerGlobal` reads the cluster's
+  `lag` (0 unless stated) and answers `lag_exceeds` for a claim that covers
+  its cost but not its lag events; `rta-check` prints it as
+  `"lag_exceeds"`. The format doc and the ledger state the realizer's
+  premises (Linux RT throttling off and no isolated CPU; Zephyr's IPI path)
+  and that per-CPU interrupt time is not yet counted.
+
 - **`rta-check` answers a cluster under global fixed priority (format 9,
   #151).** A format 9 case states `facts.cluster` (`cpus`, `policy:
   "global_fixed_priority"`), its tasks (`level`, smaller more urgent;
