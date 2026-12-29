@@ -169,3 +169,4 @@
 {"assumed":{"dmax":1,"dmin":0},"id":"sys-chain-short","stream":1}
 {"error":"streams[0].consumer: task 0 of case 1 is not stated \"stream\"","id":"sys-not-stream"}
 {"error":"facts.tasks[0].releases: \"stream\" is read only in a system (format 6)","id":"stream-outside"}
+{"error":"reduction: a pool's serialised core is not proved yet (rlm #172)","id":"reduction-refused"}

@@ -21,6 +21,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   A hazard with no `on:` and no `when` whose only detector was that row
   loses it, and may now be reported unguarded or slower: it was never
   detected. Cases `k26-hazard-when-default-on-*`.
+- **`rta-check` refuses a case marked as a pool's serialised core (#172).**
+  `reduction: { pooled, set, wake }` (top level or under `facts`) is
+  reserved for a multi-threaded executor reduced onto one CPU. Until the
+  reduction is proved, a case carrying it is refused with a reason naming
+  #172; before, the unknown key was ignored and the case judged as an
+  ordinary core. Case `reduction-refused`.
 
 ## v0.3.77 - 2026-12-29
 

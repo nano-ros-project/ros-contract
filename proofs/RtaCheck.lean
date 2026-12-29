@@ -142,6 +142,11 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   if inSystem && fmt != 5 then
     throw s!"format: a case of a system is format 5, not {fmt}"
   let facts ← field j "" "facts"
+  -- A serialised core of a multi-threaded executor (rlm #172) is judged as
+  -- the core it is only once the reduction is proved; until then a case that
+  -- says it is one is refused, never read as an ordinary core.
+  if (j.getObjVal? "reduction").isOk || (facts.getObjVal? "reduction").isOk then
+    throw "reduction: a pool's serialised core is not proved yet (rlm #172)"
   -- Format 2 (rlm #123): `facts.tail_cost`, each level's tail cost. A level
   -- it does not list costs 0. Format 1 has no such field, so one that names
   -- it is refused rather than read as format 2.
