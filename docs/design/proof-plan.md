@@ -130,16 +130,16 @@ added here or removed from here also needs its ledger entry added or removed.
 | # | Property | Literature basis | Cert | Diff. | Risk |
 | --- | --- | --- | --- | --- | --- |
 | P1 | Per-core schedulability: every job of a path completes within R ≤ D | abstract RTA (Bozhko & Brandenburg 2020); FP RTA with jitter and blocking | C+T | L | M |
-| P1a | An executor level as limited-preemptive FP on the processor supply the higher levels leave | Prosa's restricted-supply and limited-preemptive analyses; Casini et al. 2019 for ROS 2 executors | C+T | L | **H** |
-| P1b | Schedulability across mode changes (the transient) | Real & Crespo 2004; Tindell, Burns & Wellings 1992 | C+T | M | M |
-| P1c | Weakly-hard `miss` (m, K) | Bernat, Burns & Llamosí 2001; TWCA (Xu et al. 2015) | C | M–L | H |
+| P1a | An executor level as limited-preemptive FP on the processor supply the higher levels leave | Prosa's restricted-supply abstract RTA (aRSA, Prosa v0.6), with overhead as lost supply as in RefinedProsa (PLDI 2025); limited-preemptive analyses; Casini et al. 2019 for ROS 2 executors | C+T | L | **H** |
+| P1b | Schedulability across mode changes (the transient) | Real & Crespo 2004; Tindell, Burns & Wellings 1992; Pedro & Burns 1998. No mechanised mode-change proof exists in any prover (survey, 2026-12-29) | C+T | M | M |
+| P1c | Weakly-hard `miss` (m, K) | Bernat, Burns & Llamosí 2001; TWCA (Xu et al. 2015); the generic Coq proof of TWCA (Fradet et al. RTSS 2018) is the port target | C | M–L | H |
 | P2 | Bounded blocking under each lock protocol (one critical section per lock under a ceiling protocol, RMW locks included) | PCP (Sha, Rajkumar & Lehoczky 1990); SRP (Baker 1991) | C+T | M | L |
-| P2a | Deadlock freedom | lock order acyclic | C | S | L |
+| P2a | Deadlock freedom | lock order acyclic; the wait-for invariants of the Isabelle proof of priority inheritance (Zhang, Urban & Wu, ITP 2012) | C | S | L |
 | P2b | Priority bands: no server below its client (transport and application) | suspension-aware analysis | C | M | M |
 | P3 | Resource sufficiency: pools, tables and queues (deferral included) never overflow | network-calculus backlog (Le Boudec & Thiran) | C | M | L |
 | P4a | Hop latency `max_latency` | 4.3 | C | S | L |
 | P4b | Event-chain latency, latest and earliest route | theorems 1–3; Dürr et al. 2019; Günzel et al. 2023 | C+T | S–M | L |
-| P4c | Data age = publish age + `max_latency` + `max_outage` (K38) | theorem 6; Becker et al. 2017 | C+T | M | M |
+| P4c | Data age = publish age + `max_latency` + `max_outage` (K38) | theorem 6; Becker et al. 2017; maximum reaction time equals maximum data age (Günzel et al. ECRTS 2023) | C+T | M | M |
 | P4d | Rates and arrival curves of derived topics | theorem 4; compositional performance analysis (Henia et al. 2005); real-time calculus | C | M | M |
 | P4e | Service `max_response`, with timeout and retry | 4.3 | C+T | M | M |
 | P5a | `max_outage` along a chain | theorem 8 (necessary only); needs decision 2 | C+T | M | H |
@@ -147,18 +147,18 @@ added here or removed from here also needs its ledger entry added or removed.
 | P5c | `lossless` | reliable QoS with a retransmission bound, or a lossless link fact; P3 | C | M | M |
 | P5d | `depends_on` is well-founded and respected | graph acyclicity | C | S | L |
 | P6 | Safety outside the fault hypothesis: detection + reaction ≤ FTTI | theorem 7; ISO 26262 | C+T | S given C1 | M |
-| P7 | Overload and budget enforcement (temporal isolation between criticalities) | Vestal 2007; Burns & Davis survey | C+T | M | M |
-| P8 | Clock drift, timer jitter and tick granularity | clock models | T | S–M | M |
-| P9 | = C1, monitor soundness | Bauer, Leucker & Schallhart 2011; Bartocci et al. 2018 | T | M | M |
+| P7 | Overload and budget enforcement (temporal isolation between criticalities) | Vestal 2007; Burns & Davis survey; temporal isolation as in Compositional Virtual Timelines (OOPSLA 2022, Coq); bounds as a function of overrun as in RefinedExceedance (RTSS 2026) | C+T | M | M |
+| P8 | Clock drift, timer jitter and tick granularity | clock models; tick and overhead as lost supply (aRSA, as for P1a) | T | S–M | M |
+| P9 | = C1, monitor soundness | Bauer, Leucker & Schallhart 2011; Bartocci et al. 2018; VeriMon (Isabelle, verified monitor with sliding windows) | T | M | M |
 | P10 | = C2, honest gap reports | — | T | S–M | L |
 | P11 | = C3, sound refusals | witness traces | C | S per rule | L |
 | P12 | Startup and discovery transients (`discovery.allowance`, `created`) | 4.3 | T | M | M |
-| P13 | Liveness: best-effort levels are not starved | per-core utilisation < 1, or a stated starvation policy | T | M | M |
+| P13 | Liveness: best-effort levels are not starved | per-core utilisation < 1, or a stated starvation policy; the stock ROS 2 multi-threaded executor can starve a ready callback (Teper et al. TCAD 2024) | T | M | M |
 | P14 | Composition across images: assume-guarantee over links | Benveniste et al. 2018 (contracts for system design) | T (+C per link) | M | M |
 | P15 | Multi-core: partitioned, then clustered and affinity-mask fixed priority and global EDF under a dispatch-lag premise | partitioned FP with MSRP/MrsP; Kloda et al. 2018; Bertogna and Cirinei 2007; Gujarati, Cerqueira and Brandenburg 2013 | C+T | L | H |
 | P16 | Plan conformance: the image realises the plan | translation validation | C | S (configuration) / L (kernel) | M |
 | P17 | Determinism of the analysis | Lean functions are pure | — | S | L |
-| P18 | = C4, fact monotonicity | monotone frameworks | T | M | L |
+| P18 | = C4, fact monotonicity | monotone frameworks; strong and weak sustainability, mechanised in Prosa (Cerqueira, Nelissen & Brandenburg ECRTS 2018); for chains only under a premise, since a shorter execution can lengthen a chain (Reineke et al. 2006) | T | M | L |
 | P19 | Applied scheduling: each thread or task runs with its planned policy, priority and CPU set | translation validation, read back from the kernel | C | S–M | L |
 | P20 | Host premises: preemption model, real-time throttling, interrupts, CPU frequency and memory residency meet the hypotheses of P1, P1a, P7 and P13 | platform assumptions as contract premises (assume-guarantee) | C | M | M |
 | P21 | E2E receive: a receiver detects a corrupted, lost, repeated or misrouted message on a protected topic | AUTOSAR E2E profiles; IEC 61784-3 | C+T | M | M |
@@ -173,6 +173,8 @@ added here or removed from here also needs its ledger entry added or removed.
 | Earliest route under loss | If at most f of the routes can lose a given change, the bound is the (f + 1)-th smallest route bound. With no such fact, use the latest route, which needs a premise of its own: at least one route delivers the change. If every route may lose it, no bound holds, so an analysis that uses the latest route reports that premise. | engineering (S) |
 | Service response with retry | Each retry adds load at the server, so the server's arrival curve grows by the number of attempts. Then the charge in 4.3 follows. | engineering (M) |
 | Weakly-hard miss count | TWCA, for certifiability. A MILP formulation only as an untrusted heuristic. | engineering, H risk on the model fit |
+| Multi-threaded executor pool (#172) | A pool of workers on a set of CPUs is bounded by its serialised core only if dispatch is work-conserving: no worker idles while the ready set holds a callback it may run. The stock ROS 2 multi-threaded executor breaks this: a callback can starve while workers are free, which also refutes two published analyses of it (Jiang et al. 2022; Sobhani et al. RTAS 2023), as Teper et al. (TCAD 2024) show, together with a fix proved free of starvation and deadlock. So the reduction is proved for a stated dispatch rule, never for the stock executor, and those counterexamples are its negative cases. | engineering (M) |
+| Fact monotonicity (P18) | Port the definitions of strong and weak sustainability first, then prove `rta-check` monotone in each fact, per core. Along a chain a shorter execution can lengthen the latency, so chain monotonicity needs a stated premise (a data-flow discipline, or logical execution time). | engineering (M) |
 | Arrival propagation | The post-fixed-point check of section 1. One theorem: the propagation map is monotone. Divergence is Unbounded, naming the cycle. | engineering (M) |
 | Publish age (K38) | Theorem 6 restated with `source_latency` origins; `sync:` takes the worst causal input. | engineering (S) |
 | Best-case response times (R⁻ = 0 today) | R⁻ is at least the path's BCET, stated as a fact. This is trivially sound. Exact best-case analysis comes later. | engineering (S) |
@@ -181,7 +183,8 @@ added here or removed from here also needs its ledger entry added or removed.
 
 ## 6. Decisions (2026-12-19)
 
-1. **Lean 4 is the only trusted stack.** No real-time theory exists in Lean, so port a narrow
+1. **Lean 4 is the only trusted stack** (reaffirmed by the user on 2026-12-29, after the
+   related-work survey of section 9). No real-time theory exists in Lean, so port a narrow
    abstract response-time analysis:
    - uniprocessor, an ideal processor plus restricted supply;
    - FP limited-preemptive, which covers fully preemptive and fully non-preemptive as special cases;
@@ -193,6 +196,12 @@ added here or removed from here also needs its ledger entry added or removed.
    trace semantics that nobody has proved equal, and that bridge is where soundness would leak. If
    the port stalls past milestone M4, the fallback is the hybrid with a *proved* bridge lemma, not
    an imported certificate.
+
+   The port stays selective: a Prosa result is ported when a milestone needs it, never the
+   library as a whole. In order: the restricted-supply abstract RTA (M5), the sustainability
+   definitions (M11), the generic TWCA proof (M8), and global fixed-priority analysis (M10).
+   Moving the proofs to Rocq would be reconsidered only if a certification body requires Prosa
+   itself, or if most of Prosa's multi-core theory becomes needed.
 2. **A fact bounding how often outages occur.** Per hop, at most n outage episodes start in any
    window W. This is what lets silence and availability compose along a chain. The key's name and
    its exact definition of an episode are part of its issue, #38. The proposed episode is a gap between
@@ -242,7 +251,7 @@ added here or removed from here also needs its ledger entry added or removed.
 - deferred writes under a socket-writing lock, where the holder waits on the network;
 - data age with KEEP_LAST queues and loss;
 - outage composition beyond decision 2;
-- mode transitions with non-preemptive levels;
+- mode transitions with non-preemptive levels (no mechanised mode-change proof exists anywhere);
 - monitors that disturb what they observe.
 
 ## 8. Milestones
@@ -254,14 +263,15 @@ Ordered by assurance per effort. Each has an issue.
 | M0 | Semantics core: time, traces σ, the 4.3 definitions as predicates, Fact / Requirement / Design as types. Writing it surfaces ambiguities in 4.3. | M | #27 |
 | M1 | C2 honest gap reports, plus the C3 skeleton, over a toy analysis with the same API shape as the real one | S–M | #28 |
 | M2 | Theorems 1–4, 6 and 8, plus publish age, the earliest-route lemma and the silence counterexample | M | #29 |
-| M3 | Certificate checker v1: chain sums and maxima, and the post-fixed-point check for arrival propagation. The first certified build, conditional on per-path bounds | S–M | #30 |
+| M3 | Certificate checker v1: chain sums and maxima, and the post-fixed-point check for arrival propagation. The first certified build, conditional on per-path bounds. Across cores, each core's case states its output releases as a checked certificate and links compose them (the style of POET and of Roux, Quinton & Boyer's network-calculus bridge); data age follows from reaction time (Günzel et al. 2023) | S–M | #30 |
 | M4 | Abstract RTA port: FP fully preemptive with jitter and a blocking input, plus its certificate checker; differential tests against POET | L | #31 |
-| M5 | Executor levels: limited-preemptive FP on restricted supply; SRP blocking; deadlock freedom (P1a, P2, P2a) | L | #32 |
-| M6 | C1 monitor soundness for `max_outage`, `max_latency`, `min_rate` and supervised bounds; then FTTI (P6) | M | #33 |
+| M5 | Executor levels: limited-preemptive FP on restricted supply, by porting Prosa's restricted-supply abstract RTA onto `Rta/Abstract.lean`, with overhead and ticks as lost supply; SRP blocking; deadlock freedom (P1a, P2, P2a, and the supply side of P8) | L | #32 |
+| M6 | C1 monitor soundness for `max_outage`, `max_latency`, `min_rate` and supervised bounds, after VeriMon's formulation; then FTTI (P6), for which no mechanised precedent exists | M | #33 |
 | M7 | Resource sufficiency (P3) with backlog certificates; `lossless` | M | #34 |
-| M8 | Mode-change transients (P1b), overload and budgets (P7), weakly-hard via TWCA (P1c) | M–L each | #35 |
+| M8 | Mode-change transients (P1b), as reduced then restored supply on M5's analysis; overload and budgets (P7); weakly-hard (P1c) by porting the generic Coq proof of TWCA | M–L each | #35 |
 | M9 | Outage and availability composition (P5a, P5b), after decision 2's key exists | M | #36 |
-| M10 | Multi-core (P15): partitioned (P1 per core), then clustered fixed priority with the dispatch-lag premise (#151), then affinity masks, then the reservation set (#146, #148, #152); assume-guarantee across images (P14) | L | #37 |
+| M10 | Multi-core (P15): partitioned (P1 per core), then the multi-threaded executor pool under a work-conserving dispatch rule (#172), then clustered fixed priority with the dispatch-lag premise (#151), then affinity masks, then the reservation set (#146, #148, #152); assume-guarantee across images (P14) | L | #37 |
+| M11 | Fact monotonicity (P18) as sustainability of the analysis: the order on facts, per-core monotonicity of the check, and the premise chains need | M | #173 |
 
 ## 9. Citations
 
@@ -301,5 +311,29 @@ marked. Anything marked *unverified* must be checked before a proof cites it.
 - Bauer, Leucker & Schallhart: runtime verification, TOSEM 20(4), 2011.
 - Bartocci, Falcone, Francalanza & Reger: runtime verification, LNCS 10457, 2018.
 - Reineke et al.: timing anomalies, WCET 2006.
-- *Unverified:* Redell & Sanfridson, exact best-case response times, ECRTS 2002; ISO 26262-1:2018's
-  FTTI wording (standard not read); Lean 4's GMP-backed `Nat` (confirm at M0).
+- Redell & Sanfridson: exact best-case response times, ECRTS 2002.
+
+Added by the related-work survey of 2026-12-29 (each found at its publisher, DROPS, HAL, an author
+page or the artefact's repository). It found no real-time scheduling or latency theory in Lean;
+all mechanised work is in Rocq/Coq or Isabelle.
+- Prosa v0.6 (2025): the restricted-supply abstract RTA (aRSA, Bozhko), BSD-2-Clause.
+- Bedarkar et al.: RefinedProsa, PLDI 2025.
+- Bedarkar et al.: RefinedExceedance, RTSS 2026.
+- Cerqueira, Nelissen & Brandenburg: strong and weak sustainability, ECRTS 2018.
+- Fradet, Lesourd, Monin & Quinton: a generic Coq proof of TWCA, RTSS 2018.
+- Liu, Shao et al.: Compositional Virtual Timelines, OOPSLA 2022.
+- Zhang, Urban & Wu: priority inheritance proved correct, ITP 2012.
+- Roux et al.: network calculus in Coq (the nc-coq repository).
+- Günzel, Teper, Chen, von der Brüggen & Chen: reaction time equals data age, ECRTS 2023.
+- Teper et al.: starvation in the ROS 2 multi-threaded executor, IEEE TCAD 43(11), 2024.
+- Teper et al.: multi-executor ROS 2 end-to-end analysis, RTAS 2024.
+- Sobhani, Choi & Kim: ROS 2 multi-threaded executors, RTAS 2023.
+- Arafat et al.: mixed criticality and mutually exclusive groups in multi-threaded ROS 2, RTAS 2026.
+- Blass et al.: automatic latency management for ROS 2, RTAS 2021.
+- Pedro & Burns: mode changes, Euromicro Workshop on Real-Time Systems 1998.
+- Brandenburg: multiprocessor locking protocols, a systematic review, arXiv 1909.09600.
+- Basin, Traytel et al.: VeriMon, RV 2019 and IJCAR 2020.
+- *Unverified:* Jiang et al., ROS 2 multi-threaded executor analysis, RTSS 2022 (seen only through
+  papers citing it); Zhu et al., timing anomalies in cause-effect chains, arXiv 2604.09102 (a
+  preprint, not peer-reviewed); ISO 26262-1:2018's FTTI wording (standard not read, only secondary
+  sources); Lean 4's GMP-backed `Nat` (confirm at M0).
