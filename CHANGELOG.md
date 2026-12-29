@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **`miss { max, in, max_consecutive }` is defined over a run** (`Keys/Miss.lean`):
+  activation `a` of a path misses when some output has no emit of it within
+  the path's `max_latency` of its release, and every judged window of `in`
+  consecutive activations holds at most `max` misses and no run longer than
+  `max_consecutive`. `Keys.missB` decides it on a finite trace
+  (`Keys.missB_iff`). The miss-window monitor's soundness and its
+  completeness over exact starts are restated against it
+  (`Monitor.miss_report_sound`, `Monitor.miss_silence_proves`).
 - **A silence's FTTI is proved from the static check's detection charge**
   (`Monitor/SilenceFtti.lean`). When each fault of a hazard is the start of
   a gap the outage watchdog sees, and its first report starts the reaction
