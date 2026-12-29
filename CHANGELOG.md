@@ -6,6 +6,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.84 (unreleased)
+
+- **A pinned pool's work on one of its CPUs (#208).** `Rta/PoolPinned.lean` bounds what a CPU `c` of a pinned pool (one worker per CPU, groups of one) runs at the pool's priority or above in any window of length `L`: the `above` and `equal` loads pinned to `c` plus the pool's demand in a window `w` longer, `pinnedCharge f w c L` (`pinned_cpu`). The premises (`Pinned`) are that a job stays on one CPU, keeps it busy until done, and per-worker work conservation: while `c` is free, no released job waits unstarted for `w` or more. Work below the pool on `c` can be analysed with that charge instead of each pool job's response window. The format addition comes separately.
+
 ## v0.3.83 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.83; the workspace version stays 0.51.0, since
