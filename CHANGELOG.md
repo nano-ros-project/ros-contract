@@ -6,7 +6,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.77 (unreleased)
+## v0.3.77 - 2026-12-29
+
+GRAMMAR_VERSION moves to 0.3.77 and the workspace version to 0.48.0: the
+API break is additive (new public fields and a new `TraceCheck` variant,
+listed below). One meaning changes: a quoted predicate value is a string.
 
 - **The executor's work after a callback, per node (#158).** The platform
   file's `overrides.<node>.tail` (a duration) states the CPU time from the

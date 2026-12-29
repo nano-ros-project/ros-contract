@@ -640,7 +640,7 @@ checksum = "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
 
 [[package]]
 name = "ros-launch-manifest-check"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "codespan-reporting",
  "petgraph",
@@ -653,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-derive"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "indexmap",
  "ros-launch-manifest-model",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-model"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "indexmap",
  "pretty_assertions",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-oracle"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "ascent",
  "ros-launch-manifest-check",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-rlx"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "libc",
  "ros-launch-manifest-types",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-route"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -707,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-sched"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "ros-launch-manifest-types",
  "serde",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "ros-launch-manifest-types"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "ros-launch-manifest-rlx",
  "serde",
