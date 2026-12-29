@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **A core's run is carried to a trace** (`Link/RunTrace.lean`). Each task
+  is a node path; a job's release is an activation and the instant it is
+  done an emit on each output (`Link.traceOf`). A `bounded` answer from the
+  actual release gives `Keys.PathLatency` on the trace of every run obeying
+  the checker's rules (`Link.pathLatency_of_answer`); an activation misses
+  on the trace exactly when its job is not done in time, which discharges
+  the agreement premises of `Twca.miss_of_fp` (`Link.miss_of_fp_run`) and of
+  `Monitor.JobsOf` (`Link.jobsOf_run`).
 - **TWCA gives `miss`** (`Twca/MissKey.lean`, #35 stage 3): with the jobs
   as a path's activations and a job missing exactly when its activation
   does, a deadline miss model with `dmm K ≤ max` and
