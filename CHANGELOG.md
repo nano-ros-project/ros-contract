@@ -6,7 +6,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.85 (unreleased)
+## v0.3.85 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.85; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` gains format 14: a core below a pool on
+one of the pool's CPUs, charged the pool's carry-in work. Formats 1 to 13
+are answered as before.
 
 - **`rta-check` answers a core below a pool (format 14, #208).** A format-14
   case joins a format-11 pool and a format-5 core on one CPU of the pool's
