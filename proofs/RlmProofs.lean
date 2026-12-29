@@ -38,6 +38,8 @@ import RlmProofs.Rta.Response
 import RlmProofs.Rta.Passes
 import RlmProofs.Rta.PassesLevel
 import RlmProofs.Rta.Bursts
+import RlmProofs.Rta.Pool
+import RlmProofs.Rta.PoolExample
 import RlmProofs.Rta.Workload
 import RlmProofs.Rta.OptionCExample
 import RlmProofs.Rta.SharedSlotExample
