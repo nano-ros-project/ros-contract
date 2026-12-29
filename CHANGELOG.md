@@ -8,6 +8,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **Callback-ending paths carried to the trace** (`Link/RunTraceTail.lean`).
+  With `r_ends: "callback"` a path emits when the job's callback is done
+  (`Link.traceTail`), and a `bounded` answer of the own-tail checks from the
+  actual release gives `Keys.PathLatency` on that trace
+  (`Link.pathLatency_of_answerOwnTail`, `Link.pathLatency_of_answerAllOwnTail`).
 - **A core's run is carried to a trace** (`Link/RunTrace.lean`). Each task
   is a node path; a job's release is an activation and the instant it is
   done an emit on each output (`Link.traceOf`). A `bounded` answer from the
