@@ -8,6 +8,19 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **A pool of workers on a set of CPUs is proved bounded by its serialised
+  core (#172)** (`Rta/Pool.lean`, `pool_serialised_sound`). Where `R > 0` and
+  the pool's demand in a window of `R`, plus the work at its priority or above
+  summed over the CPUs of the set, plus `(3 * jobs + 1) * w` for the blocked
+  wake-ups, is at most `R`, every job of the pool is done within `R` of its
+  release, whatever the number of workers or where they run. It rests on work
+  conservation in instant form, which the stock rclcpp `MultiThreadedExecutor`
+  does not keep: a run of Teper et al.'s shape keeps every window bound and
+  misses the bound (`Pool.Example.starved_breaks_premise_and_bound`). The
+  demand, interference, job-count and wake-up bounds are stated case facts.
+  `rta-check` still refuses a `reduction` case until it is wired to the
+  theorem.
+
 - **The `min_rate` monitor is proved complete up to its detection delay and
   sound up to its stamp lag and clock error** (`Monitor/Gap.lean`,
   `Monitor/Rate.lean`), for a publisher and for each instance of a
