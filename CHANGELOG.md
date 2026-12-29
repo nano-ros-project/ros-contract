@@ -6,7 +6,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.87 (unreleased)
+## v0.3.87 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.87; the workspace version stays 0.51.0, since
+no crate's API changed. Format 12 gains optional keys for a held job's home
+CPUs: a source's `cpus`, a claim's `migrations`, and the cluster's
+`no_midrun_migration` and `moves_on_events`. With none of them, answers are
+as before. Platform files gain `measured.<target>.dispatch_lag` and an
+interrupt's `cpus` and `response`. Formats 1 to 14 are otherwise answered as
+before.
 
 - **`rta-check` format 12 derives a held job's migration count (#151).**
   This is the optional cluster key `moves_on_events`, which needs
