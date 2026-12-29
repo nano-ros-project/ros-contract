@@ -24,8 +24,8 @@ open RlmProofs.Rta
 task 0. -/
 def facts : CoreFacts 2 where
   task
-    | 0 => ⟨0, 0, 0, 1, 4, 0⟩
-    | 1 => ⟨1, 0, 1, 3, 4, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 4, 0, none⟩
+    | 1 => ⟨1, 0, 1, 3, 4, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -153,6 +153,7 @@ theorem critical1 : core.critical 1 0 = 2 := by decide
 
 /-- The rules hold, the two lock rules among them. -/
 theorem obeys : Obeys core run where
+  curve_work := curve_work_none fun m => by first | rfl | (rcases fin2 m with rfl | rfl <;> rfl)
   releases i := by
     refine ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩ <;>
       rcases fin2 i with rfl | rfl <;> simp [run, core, facts] <;> omega

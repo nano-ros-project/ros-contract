@@ -34,12 +34,28 @@ def preempts (c : Core n) (i m : Fin n) : Bool :=
 def sumOver (n : Nat) (K : Fin n → Bool) (g : Fin n → Nat) : Nat :=
   ((List.finRange n).map fun m => if K m then g m else 0).sum
 
-/-- What the jobs of task `m` released in a window of length `Δ` cost. -/
+/-- What the jobs of task `m` released in a window of length `Δ` cost: its
+jobs times its cost, or its curve's bound for a task with one (ros-contract
+#208). -/
 def demand (c : Core n) (m : Fin n) (Δ : Nat) : Nat :=
-  eta (c.task m).period (c.task m).jitter Δ * (c.task m).cost
+  match (c.task m).curve with
+  | none => eta (c.task m).period (c.task m).jitter Δ * (c.task m).cost
+  | some I => I.bound Δ
 
-theorem demand_mono (m : Fin n) {a b : Nat} (h : a ≤ b) : demand c m a ≤ demand c m b :=
-  Nat.mul_le_mul_right _ (eta_mono _ _ h)
+/-- A task with no curve: its jobs times its cost. -/
+theorem demand_of_none {m : Fin n} (hn : (c.task m).curve = none) (Δ : Nat) :
+    demand c m Δ = eta (c.task m).period (c.task m).jitter Δ * (c.task m).cost := by
+  simp only [demand, hn]
+
+/-- A task with a curve: the curve's bound. -/
+theorem demand_of_some {m : Fin n} {I : Curve} (hI : (c.task m).curve = some I) (Δ : Nat) :
+    demand c m Δ = I.bound Δ := by
+  simp only [demand, hI]
+
+theorem demand_mono (m : Fin n) {a b : Nat} (h : a ≤ b) : demand c m a ≤ demand c m b := by
+  cases hc : (c.task m).curve with
+  | none => rw [demand_of_none hc, demand_of_none hc]; exact Nat.mul_le_mul_right _ (eta_mono _ _ h)
+  | some I => rw [demand_of_some hc, demand_of_some hc]; exact I.mono h
 
 /-- **What a job of task `m`, behind `i`'s, can run of `i`'s busy interval**
 having started before it (rlm #124): its cost, if `m` blocks `i` by its
@@ -166,9 +182,51 @@ theorem task_count (h : ObeysCut c r U) (m : Fin n) (K : Nat → Bool) (N : Nat)
 def releasedIn (r : CoreRun n) (m : Fin n) (a Δ k : Nat) : Bool :=
   decide (a ≤ r.release m k ∧ r.release m k < a + Δ)
 
-theorem released_count (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a Δ N : Nat) :
-    countTo (releasedIn r m a Δ) N * (c.task m).cost ≤ demand c m Δ :=
-  Nat.mul_le_mul_right _ ((h.releases m hm).releases_in_window (c.period_pos m) a Δ N)
+theorem released_count (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a Δ N : Nat)
+    (hn : (c.task m).curve = none) :
+    countTo (releasedIn r m a Δ) N * (c.task m).cost ≤ demand c m Δ := by
+  rw [demand_of_none hn]
+  exact Nat.mul_le_mul_right _ ((h.releases m hm).releases_in_window (c.period_pos m) a Δ N)
+
+/-- **What a task's jobs released in `[a, a + E)` run** in `[b, b + Δ)` is
+at most its demand over `E`, and less by one while one of them is not done:
+`task_count` and `released_count` for a task with no curve, the jobs' own
+costs and `curve_work` for one with a curve (ros-contract #208). -/
+theorem task_demand (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a E N : Nat)
+    {p : Nat → Bool} {b Δ : Nat}
+    (hp : ∀ e < Δ, p (b + e) = true →
+      ∃ k < N, releasedIn r m a E k = true ∧ r.runs (b + e) = some ⟨m, k⟩) :
+    cnt p b Δ ≤ demand c m E ∧
+      ((∃ k < N, releasedIn r m a E k = true ∧ cnt (isRun r ⟨m, k⟩) b Δ < r.cost ⟨m, k⟩) →
+        cnt p b Δ + 1 ≤ demand c m E) := by
+  cases hc : (c.task m).curve with
+  | none =>
+    have ht := task_count h m (releasedIn r m a E) N hp
+    have hr := released_count h m hm a E N hc
+    refine ⟨Nat.le_trans ht.1 hr, fun ⟨k, hk, hK, hlt⟩ => Nat.le_trans (ht.2 ⟨k, hk, hK, ?_⟩) hr⟩
+    exact Nat.lt_of_lt_of_le hlt (h.cost_le _)
+  | some I =>
+    rw [demand_of_some hc]
+    have hw := h.curve_work m I hc hm a E N
+    have hcover := cnt_cover (List.range N) (fun k t => releasedIn r m a E k && isRun r ⟨m, k⟩ t)
+      (p := p) (a := b) Δ fun e he hpe => by
+        obtain ⟨k, hk, hK, hr⟩ := hp e he hpe
+        exact ⟨k, List.mem_range.mpr hk, by simp [hK, isRun, hr]⟩
+    have hle : ∀ k, cnt (fun t => releasedIn r m a E k && isRun r ⟨m, k⟩ t) b Δ ≤
+        if a ≤ r.release m k ∧ r.release m k < a + E then r.cost ⟨m, k⟩ else 0 := by
+      intro k
+      by_cases hK : a ≤ r.release m k ∧ r.release m k < a + E
+      · have hK' : releasedIn r m a E k = true := decide_eq_true hK
+        simp only [hK', Bool.true_and, hK, and_self, ↓reduceIte]
+        exact Nat.le_trans (cnt_isRun_le_service _ b Δ) (service_le_cost h _ _)
+      · have hK' : releasedIn r m a E k = false := decide_eq_false hK
+        simp only [hK', Bool.false_and, hK, ↓reduceIte]
+        exact Nat.le_of_eq (cnt_none Δ fun _ _ => rfl)
+    refine ⟨Nat.le_trans hcover (Nat.le_trans (sum_le _ hle) hw), fun ⟨k, hk, hK, hlt⟩ => ?_⟩
+    have hK' : a ≤ r.release m k ∧ r.release m k < a + E := of_decide_eq_true hK
+    refine Nat.le_trans (Nat.succ_le_succ hcover) (Nat.le_trans (sum_step _ _ _ hle
+      (List.mem_range.mpr hk) ?_) hw)
+    simpa [hK, hK'] using hlt
 
 /-- Tasks whose jobs compete with a job of `i`: `i` itself and `before`. -/
 def competes (c : Core n) (i m : Fin n) : Bool := decide (m = i) || before c i m
@@ -378,17 +436,15 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
     have h₃ := index_le_release h y.task
       (Nat.le_trans (level_le_of_competing hy) hU) y.index
     exact ⟨by omega, decide_eq_true ⟨h₁, by omega⟩⟩
-  have htask : ∀ m, _ := fun m => task_count h m (releasedIn r m a L) (a + L)
-    (p := fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t) (a := a) (Δ := L)
+  have htask : ∀ m, (c.task m).level ≤ U → _ := fun m hm => task_demand h m hm a L (a + L)
+    (p := fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t) (b := a) (Δ := L)
     fun e he hpe => by
       obtain ⟨y, hr, hy, rfl⟩ := runsSome_iff.mp hpe
       exact ⟨y.index, (hindex he hr hy).1, (hindex he hr hy).2, hr⟩
   have hle : ∀ m, cnt (fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t) a L ≤
       if competes c j.task m then demand c m L else 0 := fun m => by
     cases hm : competes c j.task m with
-    | true =>
-      exact Nat.le_trans (htask m).1
-        (released_count h m (Nat.le_trans (level_le_of_competes hm) hU) a L _)
+    | true => exact (htask m (Nat.le_trans (level_le_of_competes hm) hU)).1
     | false =>
       refine Nat.le_of_eq (cnt_none L fun e _ => Bool.eq_false_iff.mpr fun hrun => ?_)
       obtain ⟨y, _, hy, rfl⟩ := runsSome_iff.mp hrun
@@ -397,14 +453,13 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
   have hstrict : cnt (fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = x.task) t) a L <
       if competes c j.task x.task then demand c x.task L else 0 := by
     rw [competes_of_competing hcomp]
-    refine Nat.lt_of_lt_of_le ((htask x.task).2 ⟨x.index, ?_, decide_eq_true ⟨hsince, hrel⟩, ?_⟩)
-      (released_count h x.task (Nat.le_trans (level_le_of_competing hcomp) hU) a L _)
+    refine (htask x.task (Nat.le_trans (level_le_of_competing hcomp) hU)).2
+      ⟨x.index, ?_, decide_eq_true ⟨hsince, hrel⟩, ?_⟩
     · have := index_le_release h x.task (Nat.le_trans (level_le_of_competing hcomp) hU) x.index
       omega
     · have h₁ := cnt_isRun_le_service (r := r) x a L
-      have h₂ := h.cost_le x
       have h₃ : ¬ r.cost x ≤ r.schedule.service x (a + L) := hnc
-      show cnt (isRun r x) a L < _
+      show cnt (isRun r x) a L < r.cost x
       omega
   have hsum := sum_step _ _ _ hle (List.mem_finRange x.task) hstrict
   unfold sumOver at hL

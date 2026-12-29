@@ -826,9 +826,9 @@ timer every 10, deadline 5. Typically it ends by 4; a burst in its window
 makes it 6. -/
 def facts : CoreFacts 3 where
   task m := match m with
-    | 0 => ⟨0, 0, 0, 1, 10, 0⟩
-    | 1 => ⟨0, 1, 0, 2, 100, 0⟩
-    | _ => ⟨1, 0, 1, 3, 10, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 10, 0, none⟩
+    | 1 => ⟨0, 1, 0, 2, 100, 0, none⟩
+    | _ => ⟨1, 0, 1, 3, 10, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false

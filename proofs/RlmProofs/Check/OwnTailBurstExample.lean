@@ -28,9 +28,9 @@ open RlmProofs.Rta
 /-- Task 0: level 0, cost 1 every 5. Task 1: level 1, the subscription, a
 callback of 2 every 20. Task 2: level 1 behind it, 2 every 40. -/
 def task : Fin 3 → Task
-  | 0 => ⟨0, 0, 0, 1, 5, 0⟩
-  | 1 => ⟨1, 0, 1, 2, 20, 0⟩
-  | 2 => ⟨1, 1, 1, 2, 40, 0⟩
+  | 0 => ⟨0, 0, 0, 1, 5, 0, none⟩
+  | 1 => ⟨1, 0, 1, 2, 20, 0, none⟩
+  | 2 => ⟨1, 1, 1, 2, 40, 0, none⟩
 
 /-- Task 1 may burst, and the core has tails. -/
 def facts : CoreFacts 3 where

@@ -43,8 +43,8 @@ namespace BurstExample
 late. -/
 def core : Core 2 where
   task
-    | 0 => ⟨0, 0, 0, 1, 4, 0⟩
-    | 1 => ⟨0, 1, 0, 1, 1, 1⟩
+    | 0 => ⟨0, 0, 0, 1, 4, 0, none⟩
+    | 1 => ⟨0, 1, 0, 1, 1, 1, none⟩
   period_pos := by decide
   threshold_le := by decide
 
@@ -117,7 +117,7 @@ theorem obeys : Obeys core run := by
   refine ⟨fun i => ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩, fun i k => ?_, fun j => ?_,
     fun j t h => ?_, fun j t h => ?_, fun j j' t _ _ _ => ?_, fun j j' t _ _ _ => ?_,
     fun j j' t _ _ hs hp => ?_, frozen_unelevated (fun _ _ => rfl),
-    sections_unelevated (fun _ _ => rfl)⟩
+    sections_unelevated (fun _ _ => rfl), curve_work_none fun m => by match m with | 0 | 1 => rfl⟩
   all_goals first
     | (rcases fin2 i with rfl | rfl <;> simp [run, core] <;> omega)
     | skip

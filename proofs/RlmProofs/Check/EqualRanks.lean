@@ -54,6 +54,9 @@ theorem cost (h : SameButRanks c c') (m : Fin n) : (c'.task m).cost = (c.task m)
 theorem period (h : SameButRanks c c') (m : Fin n) : (c'.task m).period = (c.task m).period := by
   rw [h.1 m]
 
+theorem curve (h : SameButRanks c c') (m : Fin n) : (c'.task m).curve = (c.task m).curve := by
+  rw [h.1 m]
+
 theorem jitter (h : SameButRanks c c') (m : Fin n) : (c'.task m).jitter = (c.task m).jitter := by
   rw [h.1 m]
 
@@ -109,7 +112,7 @@ theorem preempts_congr (hs : SameButRanks c c') (m : Fin n) : preempts c' i m = 
 
 theorem demand_congr (hs : SameButRanks c c') (m : Fin n) (Δ : Nat) : demand c' m Δ = demand c m Δ := by
   unfold demand
-  rw [hs.period, hs.jitter, hs.cost]
+  rw [hs.curve, hs.period, hs.jitter, hs.cost]
 
 theorem share_congr (hs : SameButRanks c c') (m : Fin n) : share c' i m = share c i m := by
   unfold share

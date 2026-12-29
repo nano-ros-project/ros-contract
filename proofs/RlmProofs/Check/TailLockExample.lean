@@ -31,8 +31,8 @@ open RlmProofs.Rta
 /-- d5's facts: the executor's lock, ceiling 0, with `/l/l`'s longest hold. -/
 def facts : CoreFacts 2 where
   task
-    | 0 => ⟨0, 0, 0, 10, 100, 0⟩
-    | 1 => ⟨1, 0, 1, 20, 1000, 0⟩
+    | 0 => ⟨0, 0, 0, 10, 100, 0, none⟩
+    | 1 => ⟨1, 0, 1, 20, 1000, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -206,6 +206,7 @@ theorem critical1 : core.critical 1 0 = 70 := by decide
 
 /-- The rules hold, the two lock rules among them. -/
 theorem obeys : Obeys core run where
+  curve_work := curve_work_none fun m => by first | rfl | (rcases fin2 m with rfl | rfl <;> rfl)
   releases i := by
     refine ⟨fun k => ?_, fun k => Nat.le_refl _, fun k => Nat.le_add_right _ _⟩
     rcases fin2 i with rfl | rfl <;> simp [run, core, facts, CoreFacts.withTaskTail, rel] <;> omega

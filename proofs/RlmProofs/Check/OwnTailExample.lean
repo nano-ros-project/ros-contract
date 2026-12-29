@@ -34,9 +34,9 @@ open RlmProofs.Rta
 /-- d2's facts, with a tail stated. -/
 def facts : CoreFacts 3 where
   task
-    | 0 => ⟨0, 0, 0, 20, 100, 0⟩
-    | 1 => ⟨0, 1, 0, 10, 200, 0⟩
-    | 2 => ⟨1, 0, 1, 10, 400, 0⟩
+    | 0 => ⟨0, 0, 0, 20, 100, 0, none⟩
+    | 1 => ⟨0, 1, 0, 10, 200, 0, none⟩
+    | 2 => ⟨1, 0, 1, 10, 400, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -77,7 +77,7 @@ example : answerOwnTail facts (some tc) none 2 (found 2) .nominal 69 = .not_show
 shown. -/
 example : answerTaskTail facts (some tc) none 0 (found 0) .nominal 30 = .not_shown := by decide
 /-- A task with a tail that holds a more urgent level than its own is refused. -/
-example : answerOwnTail { facts with task := fun m => if m = 2 then ⟨1, 0, 0, 10, 400, 0⟩ else facts.task m }
+example : answerOwnTail { facts with task := fun m => if m = 2 then ⟨1, 0, 0, 10, 400, 0, none⟩ else facts.task m }
     (some fun _ => 5) none 0 (found 0) .nominal 90 = .unanalysable .tail := by decide
 /-- With no tail costs, a stated tail stays refused. -/
 example : answerOwnTail facts none none 0 (found 0) .nominal 90 = .unanalysable .tail := by decide
@@ -194,6 +194,8 @@ theorem frame {i : Fin 3} {k t : Nat} (h : run.pending ⟨i, k⟩ t) : t / 400 =
 /-- The rules hold, for every core with the charged tasks: the one the check
 builds among them. -/
 theorem obeys (hc : c.task = charged.task) : Obeys c run where
+  curve_work := curve_work_none fun m => by
+    rw [hc]; first | rfl | (rcases fin3 m with rfl | rfl | rfl <;> rfl)
   releases i := by
     refine ⟨fun k => ?_, fun k => Nat.le_refl _, fun k => Nat.le_add_right _ _⟩
     rw [hc]

@@ -30,7 +30,7 @@ open RlmProofs RlmProofs.Keys RlmProofs.Rta RlmProofs.Check RlmProofs.Compose.La
 
 /-- One task: level 0, cost 1, period 2, jitter 0, stated plainly. -/
 def facts : CoreFacts 1 where
-  task _ := ⟨0, 0, 0, 1, 2, 0⟩
+  task _ := ⟨0, 0, 0, 1, 2, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -116,12 +116,13 @@ theorem runs_some (o : Nat) {j : Job 1} {t : Nat} (h : (runOff o).runs t = some 
   exact (runs_iff o _ t).mp h
 
 /-- The one task every core of the example has. -/
-def task0 : Task := ⟨0, 0, 0, 1, 2, 0⟩
+def task0 : Task := ⟨0, 0, 0, 1, 2, 0, none⟩
 
 /-- **The run keeps every rule**, for any core with that task, whatever its
 sections and protocol. -/
 theorem obeys_off (o : Nat) {c : Core 1} (hc : c.task = fun _ => task0) (U : Nat) :
     ObeysCut c (runOff o) U where
+  curve_work := curve_work_none_cut fun m => by rw [hc]; rfl
   releases i _ := by
     rw [hc]
     exact ⟨fun k => by simp [task0, runOff]; omega, fun _ => Nat.le_refl _,

@@ -20,8 +20,8 @@ open RlmProofs.Rta RlmProofs.Check RlmProofs.Keys
 
 def facts : CoreFacts 2 where
   task
-    | 0 => ⟨0, 0, 0, 1, 8, 0⟩
-    | 1 => ⟨1, 0, 1, 2, 4, 0⟩
+    | 0 => ⟨0, 0, 0, 1, 8, 0, none⟩
+    | 1 => ⟨1, 0, 1, 2, 4, 0, none⟩
   budgeted _ := some false
   suspends _ := some false
   waits _ := some false
@@ -137,6 +137,7 @@ theorem held_eq (j : Job 2) (t : Nat) : held core run j t = (core.task j.task).t
   simp [run]
 
 theorem obeys : Obeys core run where
+  curve_work := curve_work_none fun m => by first | rfl | (rcases fin2 m with rfl | rfl <;> rfl)
   releases i := by
     refine ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩ <;>
       rcases fin2 i with rfl | rfl <;> simp [run, core, facts] <;> omega

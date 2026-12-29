@@ -85,8 +85,7 @@ theorem level_sbf_valid {i : Fin n} (h : ObeysCut c r (c.task i).level) :
     · simp only [Bool.true_and, ↓reduceIte]
       have hmU : (c.task m).level ≤ (c.task i).level := by
         have := of_decide_eq_true hu; omega
-      refine Nat.le_trans (task_count h m (releasedIn r m t₁ Δ) (t₁ + Δ) fun e he hpe => ?_).1
-        (released_count h m hmU t₁ Δ _)
+      refine (task_demand h m hmU t₁ Δ (t₁ + Δ) (b := t₁) (Δ := Δ) fun e he hpe => ?_).1
       obtain ⟨y, hr, rfl⟩ := runsSome_iff.mp hpe
       have hpend := h.only_pending y _ hr
       have hsince : t₁ ≤ r.release y.task y.index := Nat.not_lt.mp fun hlt => by

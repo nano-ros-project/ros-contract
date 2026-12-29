@@ -16,8 +16,8 @@ namespace RlmProofs.Check.SystemJointExample
 open RlmProofs.Rta RlmProofs.Check
 
 def tasks : Fin 2 → Task
-  | 0 => ⟨0, 0, 0, 1, 10, 0⟩
-  | 1 => ⟨0, 1, 0, 1, 10, 3⟩
+  | 0 => ⟨0, 0, 0, 1, 10, 0, none⟩
+  | 1 => ⟨0, 1, 0, 1, 10, 3, none⟩
 
 def facts : CoreFacts 2 where
   task := tasks

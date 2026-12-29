@@ -28,8 +28,8 @@ namespace RlmProofs.Check.ReleasesExample
 open RlmProofs.Rta
 
 def task : Fin 2 → Task
-  | 0 => ⟨0, 0, 0, 1, 2, 0⟩
-  | 1 => ⟨1, 0, 1, 1, 2, 0⟩
+  | 0 => ⟨0, 0, 0, 1, 2, 0, none⟩
+  | 1 => ⟨1, 0, 1, 1, 2, 0, none⟩
 
 /-- Nothing excluded; one queue per task. -/
 def facts : CoreFacts 2 where
@@ -138,7 +138,8 @@ with these tasks. -/
 theorem obeys_cut (hc : c.task = task) : ObeysCut c run 0 := by
   refine ⟨fun i hi => ?_, fun i k => ?_, fun j => ?_, fun j t h => ?_, fun j t hp => ?_,
     fun j j' t h _ _ => ?_, fun j j' t h _ _ => ?_, fun j j' t h hne _ hp => ?_,
-    frozen_unelevated (fun _ _ => rfl), sections_unelevated (fun _ _ => rfl)⟩
+    frozen_unelevated (fun _ _ => rfl), sections_unelevated (fun _ _ => rfl),
+    curve_work_none_cut fun m => by rw [hc]; first | rfl | (rcases fin2 m with rfl | rfl <;> rfl)⟩
   · rcases fin2 i with rfl | rfl
     · refine ⟨fun k => ?_, fun k => ?_, fun k => ?_⟩ <;> simp [run, hc, task] <;> omega
     · simp [hc, task] at hi

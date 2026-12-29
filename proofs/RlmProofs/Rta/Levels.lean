@@ -66,6 +66,13 @@ through `lo`, and no blocking term counts that (nros 241's review of rlm
 
 namespace RlmProofs.Rta
 
+/-- **A work curve** (ros-contract #208): the most a task's jobs released in
+any window of length `Δ` cost together, `bound Δ`, growing with `Δ`. A task
+with a curve is charged `bound Δ` in a window, not its jobs times its cost. -/
+structure Curve where
+  bound : Nat → Nat
+  mono : ∀ {a b : Nat}, a ≤ b → bound a ≤ bound b
+
 /-- A callback, as a task of one core. -/
 structure Task where
   level : Nat
@@ -76,6 +83,11 @@ structure Task where
   cost : Nat
   period : Nat
   jitter : Nat
+  /-- **A task charged by a work curve** (ros-contract #208), `none` for every
+  task a released format states: such a task is charged its cost times the
+  jobs it releases. The top work on a pooled CPU is the one task with a curve
+  (`CoreFacts.withTop`). -/
+  curve : Option Curve := none
 
 /-- The `n` tasks of a core, and what a checker has to test of them. -/
 structure Core (n : Nat) where
@@ -177,6 +189,12 @@ theorem not_ahead_of_equal_rank {n : Nat} (c : Core n) {j j' : Job n}
   dsimp only
   omega
 
+/-- What the jobs of task `m` with an index below `N`, released in
+`[a, a + Δ)`, cost together in the run. -/
+def CoreRun.windowWork {n : Nat} (r : CoreRun n) (m : Fin n) (a Δ N : Nat) : Nat :=
+  ((List.range N).map fun k =>
+    if a ≤ r.release m k ∧ r.release m k < a + Δ then r.cost ⟨m, k⟩ else 0).sum
+
 /-- **The rules of the scheduler**, 1 to 6. A bound for a task reads rule 6's
 `releases` only of its own level and the more urgent ones (`ObeysCut`). -/
 structure Obeys {n : Nat} (c : Core n) (r : CoreRun n) : Prop where
@@ -225,6 +243,11 @@ structure Obeys {n : Nat} (c : Core n) (r : CoreRun n) : Prop where
     (∀ t, u ≤ t → t < v → r.runs t = some x → held c r x t ≤ l) →
     (∀ t, u ≤ t → t < v → ∃ p : Job n, r.pending p t ∧ (c.task p.task).level ≤ l) →
     r.schedule.service x v ≤ r.schedule.service x u + c.critical x.task l
+  /-- **A task with a curve keeps it** (ros-contract #208): the jobs of the
+  task released in any window of length `Δ` cost, in the run, at most the
+  curve's `bound Δ` together. Nothing else is asked of such a task's releases
+  by the bounds of the other tasks. A core with no curve meets it as it is. -/
+  curve_work : ∀ m (I : Curve), (c.task m).curve = some I → ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ
 
 /-- **The rules of the scheduler, with releases kept only up to level `U`**:
 `Obeys`, except that rule 6's period and jitter are asked only of the tasks of
@@ -252,24 +275,41 @@ structure ObeysCut {n : Nat} (c : Core n) (r : CoreRun n) (U : Nat) : Prop where
     (∀ t, u ≤ t → t < v → r.runs t = some x → held c r x t ≤ l) →
     (∀ t, u ≤ t → t < v → ∃ p : Job n, r.pending p t ∧ (c.task p.task).level ≤ l) →
     r.schedule.service x v ≤ r.schedule.service x u + c.critical x.task l
+  /-- As `Obeys.curve_work`, asked of the tasks of level `U` or a more urgent one. -/
+  curve_work : ∀ m (I : Curve), (c.task m).curve = some I → (c.task m).level ≤ U →
+    ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ
+
+/-- **A core with no curve meets `Obeys.curve_work`** as it is: every core a
+released format builds. -/
+theorem curve_work_none {n : Nat} {c : Core n} {r : CoreRun n} (hc : ∀ m, (c.task m).curve = none) :
+    ∀ m (I : Curve), (c.task m).curve = some I → ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ :=
+  fun m I h => by rw [hc m] at h; cases h
+
+/-- And `ObeysCut.curve_work`, at every cut. -/
+theorem curve_work_none_cut {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat}
+    (hc : ∀ m, (c.task m).curve = none) :
+    ∀ m (I : Curve), (c.task m).curve = some I → (c.task m).level ≤ U →
+      ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ :=
+  fun m I h _ => curve_work_none hc m I h
 
 /-- **Every task's releases keep their period and jitter: every cut.** -/
 theorem Obeys.cut {n : Nat} {c : Core n} {r : CoreRun n} (h : Obeys c r) (U : Nat) :
     ObeysCut c r U :=
   ⟨fun i _ => h.releases i, h.in_order, h.cost_le, h.only_pending, h.never_idle, h.start,
-    h.preempt, h.hold, h.frozen, h.sections⟩
+    h.preempt, h.hold, h.frozen, h.sections, fun m I hI _ => h.curve_work m I hI⟩
 
 /-- A cut keeps every less urgent cut. -/
 theorem ObeysCut.mono {n : Nat} {c : Core n} {r : CoreRun n} {U U' : Nat} (h : ObeysCut c r U)
     (hU : U' ≤ U) : ObeysCut c r U' :=
   ⟨fun i hi => h.releases i (Nat.le_trans hi hU), h.in_order, h.cost_le, h.only_pending,
-    h.never_idle, h.start, h.preempt, h.hold, h.frozen, h.sections⟩
+    h.never_idle, h.start, h.preempt, h.hold, h.frozen, h.sections,
+    fun m I hI hm => h.curve_work m I hI (Nat.le_trans hm hU)⟩
 
 /-- With every task under the cut, it is `Obeys`. -/
 theorem ObeysCut.obeys {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat} (h : ObeysCut c r U)
     (hU : ∀ i, (c.task i).level ≤ U) : Obeys c r :=
   ⟨fun i => h.releases i (hU i), h.in_order, h.cost_le, h.only_pending, h.never_idle, h.start,
-    h.preempt, h.hold, h.frozen, h.sections⟩
+    h.preempt, h.hold, h.frozen, h.sections, fun m I hI => h.curve_work m I hI (hU m)⟩
 
 /-- **Rule 5, inside level `l`**: its jobs start in the order of `ahead`. A
 level needs it only for the bounds of its own tasks, so a level that breaks

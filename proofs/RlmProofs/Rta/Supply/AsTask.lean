@@ -69,27 +69,32 @@ structure ObeysCutExcept (c : Core n) (r : CoreRun n) (U : Nat) (H : Nat → Pro
     (∀ t, u ≤ t → t < v → r.runs t = some x → held c r x t ≤ l) →
     (∀ t, u ≤ t → t < v → (∃ p : Job n, r.pending p t ∧ (c.task p.task).level ≤ l) ∨ H t) →
     r.schedule.service x v ≤ r.schedule.service x u + c.critical x.task l
+  curve_work : ∀ m (I : Curve), (c.task m).curve = some I → (c.task m).level ≤ U →
+    ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ
 
 /-- Idle nowhere is `ObeysCut`. -/
 theorem ObeysCutExcept.obeysCut {c : Core n} {r : CoreRun n} {U : Nat}
     (h : ObeysCutExcept c r U fun _ => False) : ObeysCut c r U :=
   ⟨h.releases, h.in_order, h.cost_le, h.only_pending,
     fun j t hp => (h.never_idle j t hp).resolve_right id, h.start, h.preempt, h.hold, h.frozen,
-    fun x l u v hl hr hp => h.sections x l u v hl hr fun t h₁ h₂ => Or.inl (hp t h₁ h₂)⟩
+    fun x l u v hl hr hp => h.sections x l u v hl hr fun t h₁ h₂ => Or.inl (hp t h₁ h₂),
+    h.curve_work⟩
 
 /-- The idle set matters only through which instants it holds at. -/
 theorem ObeysCutExcept.congr {c : Core n} {r : CoreRun n} {U : Nat} {H H' : Nat → Prop}
     (h : ObeysCutExcept c r U H) (hH : ∀ t, H t ↔ H' t) : ObeysCutExcept c r U H' :=
   ⟨h.releases, h.in_order, h.cost_le, h.only_pending,
     fun j t hp => (h.never_idle j t hp).imp_right (hH t).mp, h.start, h.preempt, h.hold, h.frozen,
-    fun x l u v hl hr hp => h.sections x l u v hl hr fun t h₁ h₂ => (hp t h₁ h₂).imp_right (hH t).mpr⟩
+    fun x l u v hl hr hp => h.sections x l u v hl hr fun t h₁ h₂ => (hp t h₁ h₂).imp_right (hH t).mpr,
+    h.curve_work⟩
 
 /-- And `ObeysCut` is idle nowhere. -/
 theorem ObeysCut.except {c : Core n} {r : CoreRun n} {U : Nat} (h : ObeysCut c r U) :
     ObeysCutExcept c r U fun _ => False :=
   ⟨h.releases, h.in_order, h.cost_le, h.only_pending, fun j t hp => Or.inl (h.never_idle j t hp),
     h.start, h.preempt, h.hold, h.frozen,
-    fun x l u v hl hr hp => h.sections x l u v hl hr fun t h₁ h₂ => (hp t h₁ h₂).resolve_right id⟩
+    fun x l u v hl hr hp => h.sections x l u v hl hr fun t h₁ h₂ => (hp t h₁ h₂).resolve_right id,
+    h.curve_work⟩
 
 /-! ## The source -/
 
@@ -166,7 +171,7 @@ end Handler
 
 /-- The core with the source as its last task, at level `ℓ`. -/
 def extend (c : Core n) (x : Handler) (ℓ : Nat) : Core (n + 1) where
-  task := Fin.lastCases ⟨ℓ, 0, ℓ, x.cost, x.period, 0⟩ c.task
+  task := Fin.lastCases ⟨ℓ, 0, ℓ, x.cost, x.period, 0, none⟩ c.task
   period_pos i := by
     induction i using Fin.lastCases with
     | last => simpa using x.period_pos
@@ -252,10 +257,10 @@ theorem job_cases (y : Job (n + 1)) : (∃ j, y = emb j) ∨ ∃ k, y = src k :=
   simp [extend, emb]
 
 @[simp] theorem extend_task_src (k : Nat) :
-    (extend c x ℓ).task (src (n := n) k).task = ⟨ℓ, 0, ℓ, x.cost, x.period, 0⟩ := by
+    (extend c x ℓ).task (src (n := n) k).task = ⟨ℓ, 0, ℓ, x.cost, x.period, 0, none⟩ := by
   simp [extend, src]
 
-@[simp] theorem extend_task_last : (extend c x ℓ).task (Fin.last n) = ⟨ℓ, 0, ℓ, x.cost, x.period, 0⟩ := by
+@[simp] theorem extend_task_last : (extend c x ℓ).task (Fin.last n) = ⟨ℓ, 0, ℓ, x.cost, x.period, 0, none⟩ := by
   simp [extend]
 
 @[simp] theorem extend_task_cast (m : Fin n) : (extend c x ℓ).task m.castSucc = c.task m := by
@@ -276,6 +281,16 @@ theorem job_cases (y : Job (n + 1)) : (∃ j, y = emb j) ∨ ∃ k, y = src k :=
 @[simp] theorem extendRun_release_src (k : Nat) :
     (extendRun r x).release (src (n := n) k).task (src (n := n) k).index = x.arrival k := by
   simp [extendRun, src]
+
+/-- A task of the core costs, in a window, what it cost before. -/
+theorem windowWork_emb (m : Fin n) (a Δ N : Nat) :
+    (extendRun r x).windowWork m.castSucc a Δ N = r.windowWork m a Δ N := by
+  unfold CoreRun.windowWork
+  congr 1
+  refine List.map_congr_left fun k _ => ?_
+  have h₁ : (extendRun r x).release m.castSucc k = r.release m k := extendRun_release_emb ⟨m, k⟩
+  have h₂ : (extendRun r x).cost ⟨m.castSucc, k⟩ = r.cost ⟨m, k⟩ := extendRun_cost_emb ⟨m, k⟩
+  rw [h₁, h₂]
 
 @[simp] theorem extendRun_elevated_emb (j : Job n) (t : Nat) :
     (extendRun r x).elevated (emb j) t = r.elevated j t := by
@@ -496,6 +511,12 @@ theorem extend_obeys {c : Core n} {r : CoreRun n} {U : Nat} {H : Nat → Prop} {
       have := hrun w h₁ h₂ hr
       rw [held_src] at this
       omega
+  curve_work m I hI hm a Δ N := by
+    induction m using Fin.lastCases with
+    | last => simp [extend] at hI
+    | cast m =>
+      rw [windowWork_emb]
+      exact h.curve_work m I (by simpa [extend] using hI) (by simpa using hm) a Δ N
 
 /-- **One source**: a run of the executor that is idle exactly while the
 handler runs is, extended, a run that keeps every rule. -/
@@ -537,7 +558,8 @@ theorem extend_in_rank_order {c : Core n} {r : CoreRun n} {x : Handler} {ℓ l :
 extended core is stage 3's `C · ⌈Δ/T⌉`. -/
 theorem demand_eq_loss (c : Core n) (x : Handler) (ℓ Δ : Nat) :
     demand (extend c x ℓ) (Fin.last n) Δ = x.lossSource.loss Δ := by
-  simp only [demand, extend_task_last, eta, LossSource.loss, Handler.lossSource]
+  rw [demand_of_none (by simp)]
+  simp only [extend_task_last, eta, LossSource.loss, Handler.lossSource]
   rw [Nat.mul_comm, show Δ + 0 + (x.period - 1) = Δ + x.period - 1 by have := x.period_pos; omega]
 
 /-! ## Not vacuous -/
@@ -548,7 +570,7 @@ open Rta.Example
 
 /-- `Rta.Response`'s one-task run, its task on level 1. -/
 def single1 : Core 1 where
-  task _ := ⟨1, 0, 1, 1, 2, 0⟩
+  task _ := ⟨1, 0, 1, 1, 2, 0, none⟩
   period_pos := by decide
   threshold_le := by decide
 
@@ -574,7 +596,7 @@ theorem tick2_at (t : Nat) : tick2.At t ↔ t % 2 = 1 := by
 theorem run_obeys1 : ObeysCutExcept single1 run 1 tick2.At := by
   have h := run_obeys.cut 1
   refine ⟨fun i _ => ?_, h.in_order, h.cost_le, h.only_pending,
-    fun j t hp => Or.inl (h.never_idle j t hp), ?_, ?_, ?_, h.frozen, ?_⟩
+    fun j t hp => Or.inl (h.never_idle j t hp), ?_, ?_, ?_, h.frozen, ?_, ?_⟩
   · exact (run_obeys.cut 1).releases i (by simp [single])
   · intro j j' t _ _ _
     simp [single1]
@@ -596,6 +618,7 @@ theorem run_obeys1 : ObeysCutExcept single1 run 1 tick2.At := by
     have := hr w h₁ h₂ hw
     simp [held, run, single1] at this
     omega
+  · exact curve_work_none_cut fun _ => rfl
 
 /-- **The bridge applies**: the run extended with the handler as a task on
 level 0 keeps every rule. -/

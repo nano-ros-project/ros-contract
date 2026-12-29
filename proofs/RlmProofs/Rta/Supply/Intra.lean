@@ -57,7 +57,7 @@ theorem busy_of_prefix {j : Job n} {a b : Nat}
 
 /-- Its earlier jobs and itself are released in `[a, a + A]`. -/
 theorem own_le_demand (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level ≤ U) {a : Nat}
-    (ha : a ≤ r.release j.task j.index) :
+    (ha : a ≤ r.release j.task j.index) (hn : (c.task j.task).curve = none) :
     countTo (earlierOwn r j a) j.index * (c.task j.task).cost ≤
       demand c j.task (r.release j.task j.index - a + 1) - (c.task j.task).cost := by
   have hmono : ∀ N, N ≤ j.index → countTo (earlierOwn r j a) N ≤
@@ -85,7 +85,7 @@ theorem own_le_demand (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).lev
     have := hmono j.index (Nat.le_refl _)
     simp only [countTo, sumTo, hlast, Bool.toNat_true] at this ⊢
     omega
-  have hdem := released_count h j.task hU a (r.release j.task j.index - a + 1) (j.index + 1)
+  have hdem := released_count h j.task hU a (r.release j.task j.index - a + 1) (j.index + 1) hn
   have := Nat.mul_le_mul_right (c.task j.task).cost hcount
   rw [Nat.succ_mul] at this
   omega
@@ -95,7 +95,7 @@ theorem intra_bound (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level
     {L T : Nat} {X : Fin n → Nat} (ho : Order c r j.task L X T)
     {a b B Δ : Nat} (hb : Busy c r j a b) (hbL : b ≤ a + L) (hbT : b ≤ T) (hΔ : a + Δ ≤ b)
     (hnd : ¬ r.schedule.completed_by j (a + Δ)) (hB : Blocking c j.task B)
-    (ha : a ≤ r.release j.task j.index) :
+    (ha : a ≤ r.release j.task j.index) (hn : (c.task j.task).curve = none) :
     cnt (intra (delays c r) (levelSupplied c r j.task) j) a Δ ≤
       levelIntraA c j.task B X (r.release j.task j.index - a) Δ := by
   have hnd' : ∀ e < Δ, ¬ r.schedule.completed_by j (a + e) := fun e he hc =>
@@ -138,7 +138,7 @@ theorem intra_bound (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level
       refine ⟨y.index, hlt, decide_eq_true ⟨ht ▸ hsince, hlt⟩, ?_⟩
       rw [← ht]
       exact hr).1
-  have hownD := own_le_demand h hU ha
+  have hownD := own_le_demand h hU ha hn
   have hcover := cnt_cover (List.finRange n)
     (fun m t => sameAhead c j.task m && runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t)
     (p := others) (a := a) Δ fun e _ he => by
@@ -168,7 +168,8 @@ intervals are no longer than `L`, the dispatch rule's `Order` at every
 horizon, and the blocking bound. -/
 theorem level_intra_bounded {i : Fin n} (h : ObeysCut c r (c.task i).level) {L B : Nat} {X : Fin n → Nat}
     (ho : ∀ T, Order c r i L X T) (hB : Blocking c i B)
-    (hL : busy_intervals_are_bounded_by r.schedule (delays c r) (fun j => j.task = i) L) :
+    (hL : busy_intervals_are_bounded_by r.schedule (delays c r) (fun j => j.task = i) L)
+    (hn : (c.task i).curve = none) :
     intra_interference_is_bounded_by r.schedule (delays c r) (levelSupplied c r i) (fun j => j.task = i)
       (levelIntraA c i B X) := by
   intro t₁ t₂ Δ j hj hbusy hΔ hnd
@@ -182,7 +183,7 @@ theorem level_intra_bounded {i : Fin n} (h : ObeysCut c r (c.task i).level) {L B
   have hb := busy_of_prefix hbusy.1 hpos
   rw [countIn_eq_cnt]
   exact intra_bound h (Nat.le_refl _) (ho u₂) hb hLu (Nat.le_refl _) (Nat.le_of_lt hΔ) hnd hB
-    hbusy.1.1.1
+    hbusy.1.1.1 hn
 
 /-- **aRSA on a level's supply**: with the busy intervals no longer than `L`,
 the dispatch rule's `Order`, the blocking bound, threshold equal to level, and
@@ -193,13 +194,14 @@ theorem level_response_time_bound {i : Fin n} (h : ObeysCut c r (c.task i).level
     (hth : (c.task i).threshold = (c.task i).level) {L B R : Nat} {X : Fin n → Nat}
     (ho : ∀ T, Order c r i L X T) (hB : Blocking c i B)
     (hL : busy_intervals_are_bounded_by r.schedule (delays c r) (fun j => j.task = i) L)
+    (hn : (c.task i).curve = none)
     (hfix : ∀ A < L, ∃ F ≤ A + R, 1 + levelIntraA c i B X A F ≤ levelSBF c i F ∧
       levelSBF c i F + ((c.task i).cost - 1) ≤ levelSBF c i (A + R)) :
     ∀ k, r.schedule.completed_by ⟨i, k⟩ (r.release i k + R) := fun k =>
   response_time_bound_restricted_supply (arrives := fun _ => True) (ofTask := fun j => j.task = i)
     (task_cost := (c.task i).cost) (task_rtct := 1)
     (fun _ _ => trivial) (fun j hj => hj ▸ h.cost_le j) work_conserving_run hL
-    (level_sbf_valid h) (level_sbf_unit i) (level_intra_bounded h ho hB hL)
+    (level_sbf_valid h) (level_sbf_unit i) (level_intra_bounded h ho hB hL hn)
     (no_intra_after_start h hth) hfix ⟨i, k⟩ rfl
 
 /-! ## Not vacuous -/
@@ -238,7 +240,7 @@ premise of `level_response_time_bound` holds of this run. -/
 example (k : Nat) : run.schedule.completed_by ⟨0, k⟩ (run.release 0 k + 1) :=
   level_response_time_bound (run_obeys.cut _) rfl (X := fun _ => 0)
     (fun T => order_of_rank (run_obeys.cut 0) ((run_in_rank_order _).before T)) blocking_zero
-    run_bounded (fun A hA => by
+    run_bounded rfl (fun A hA => by
       obtain rfl : A = 0 := by omega
       exact ⟨1, by omega, by decide, by decide⟩) k
 
