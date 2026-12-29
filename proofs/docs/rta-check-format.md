@@ -564,6 +564,18 @@ optional, and with none of them format 12 answers exactly as before):
   before. A `bounded` line adds `"no_midrun_migration": true` and the claim's
   `"migrations"` under `assumed`.
 
+**A derived migration count** (since v0.3.87): with `"no_midrun_migration":
+true`, the cluster may also state `"moves_on_events": true`. Each change of a
+job's home CPU then maps to a release or completion of some job of the
+cluster, of any priority, at or before the move. On Linux, push and pull run
+only at scheduling events, and each event moves a task at most once.
+`moves_on_events` without `no_midrun_migration` is a decode error. When every
+task has a claim, a claim with no `migrations` is charged with the count of
+the cluster's events in its window as `M`, and a stated `M` is used if it is
+smaller (`answerIrqMoves`, sound by `answer_irq_moves_sound`). With a task
+unclaimed, its completions have no bound, so only a stated `M` is used. A
+`bounded` line adds `"moves_on_events": true` under `assumed`.
+
 **What `bounded` means** (`Check/GlobalIrq.lean`, `answer_irq_sound`): as
 format 9, in every run that also keeps each source's arrivals and response
 bound and the interrupt rule (`Rta.Global.ObeysIrq`: besides the lag rule, a

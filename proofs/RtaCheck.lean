@@ -11,6 +11,7 @@ import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
 import RlmProofs.Check.GlobalIrqHeld
+import RlmProofs.Check.GlobalIrqMoves
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
 import RlmProofs.Check.PoolBelowWithin
@@ -680,6 +681,15 @@ where
     -- Stated migration counts take the premise that a running job is not
     -- moved mid-run (`Rta/GlobalIrqBy.lean`); without it they are refused.
     let noMid ← optBool cl "facts.cluster." "no_midrun_migration"
+    -- Since v0.3.87 (rlm #151): each move of a job's home maps to a release
+    -- or completion in the cluster (`Rta/GlobalIrqMoves.lean`); with
+    -- `no_midrun_migration`, the migration count is derived.
+    let movesOn ← optBool cl "facts.cluster." "moves_on_events"
+    if movesOn == some true && noMid != some true then
+      throw "facts.cluster.moves_on_events: needs no_midrun_migration: true"
+    if movesOn.isSome && fmt != 12 then
+      throw "facts.cluster.moves_on_events: read only in format 12"
+    let der : Bool := noMid == some true && movesOn == some true
     unless migs.isEmpty do
       unless fmt == 12 do throw "claims: migrations is read only in format 12"
       unless noMid == some true do
@@ -689,7 +699,7 @@ where
       (affs.getD s.val []).filterMap fun c => if h : c < cpus then some ⟨c, h⟩ else none
     let mig : Fin n → Option Nat := fun m => (migs.find? (·.1 == m.val)).map (·.2)
     let (a, irqAt) : RlmProofs.Check.Global.GlobalAnswer n × Option Nat :=
-      match RlmProofs.Check.Global.answerIrqHeld f srcL aff mig cf with
+      match RlmProofs.Check.Global.answerIrqMoves f srcL aff mig der cf with
       | .answer a => (a, none)
       | .irq_exceeds c => (.bounded, some c.val)
     let ans (k : Nat) : Json := match irqAt with
@@ -708,9 +718,11 @@ where
       if fmt == 12 && irqAt.isNone && (match a with | .bounded => true | _ => false) then
         Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k),
           ("assumed", Json.mkObj ([("irq", Json.arr echo)] ++
-            match migs.find? (·.1 == k) with
+            (match migs.find? (·.1 == k) with
             | some (_, M) => [("no_midrun_migration", Json.bool true), ("migrations", Json.num M)]
-            | none => []))]
+            | none => []) ++
+            (if der then [("no_midrun_migration", Json.bool true), ("moves_on_events", Json.bool true)]
+             else [])))]
       else Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
   /-- Format 11 (rlm #172): a pool of workers sharing one ready set on a set
   of CPUs, bounded by its serialised core. Answered by `Rta.Pool.poolCheck`,

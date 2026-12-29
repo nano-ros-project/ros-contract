@@ -435,3 +435,8 @@
 {"answer":"not_shown","id":"irq-home-m0-tight","task":1}
 {"error":"facts.cluster.no_midrun_migration: a claim states migrations, so it must be true","id":"irq-err-home-flag"}
 {"error":"facts.cluster.irq[1].cpus: 5 is not < 2","id":"irq-err-home-cpu"}
+{"answer":"not_shown","id":"irq-moves-derived","task":0}
+{"answer":{"joint":0},"id":"irq-moves-derived","task":1}
+{"error":"facts.cluster.moves_on_events: needs no_midrun_migration: true","id":"irq-err-moves-flag"}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"},{"R":1,"name":"tick1"},{"R":1,"name":"tick2"},{"R":1,"name":"tick3"},{"R":1,"name":"tick4"},{"R":1,"name":"tick5"},{"R":1,"name":"tick6"},{"R":1,"name":"tick7"}],"moves_on_events":true,"no_midrun_migration":true},"id":"irq-moves-eight-ticks","task":0}
+{"answer":"irq_exceeds","id":"irq-moves-eight-ticks-off","task":0}
