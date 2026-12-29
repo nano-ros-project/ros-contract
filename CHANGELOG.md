@@ -6,7 +6,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.86 (unreleased)
+## v0.3.86 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.86; the workspace version stays 0.51.0, since
+no crate's API changed. Format 14 answers more: a burst-1 pool callback is
+charged by `within`, and every format-5 path of the core is answered below a
+pool. No `bounded` answer of v0.3.85 is lost. Formats 1 to 13 are answered as
+before.
 
 - **Format 14 answers every format-5 path below a pool (#208).** The core
   may now be `answerAll` and `r_ends: "callback"`, with `tail_cost` and
