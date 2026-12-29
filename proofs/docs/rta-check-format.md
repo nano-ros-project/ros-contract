@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) unreleased.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) unreleased.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), and a cluster with non-preemptive sections and spin locks (format 15). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), and one with FIFO suspension locks (format 16). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -484,6 +484,46 @@ holder is the most urgent work on its CPU for the section's length.
 The `np-` and `spin-` cases show sections that overrun a claim, the hold
 anchors against `hold_resumes_on_event`, spin locks charged to the holder
 and to the less urgent, and the decode errors.
+
+**Format 16** (rlm #151, scope note v1.6) is format 15 plus **FIFO
+suspension locks** on the cluster, the shape of FMLP-long. A job that waits
+for the lock suspends, waiters are served in FIFO order, and the holder is
+boosted above every real-time priority of the cluster until it lets go:
+
+```
+"locks": [{"name": "map", "protocol": "fifo_suspend",
+           "implementation": "play_launch ticket_futex_ppc 0.1"}]
+```
+
+- `implementation` is required. It names the lock that keeps the premises,
+  as `pinned_by` names an executor, and the answer echoes it.
+- Requests are stated as in format 15. A suspension request's hold is part
+  of its task's cost, and its waiting is charged separately: at most
+  `(q - 1)` holds per request, where `q` counts the tasks that use the lock.
+  The holds of less urgent tasks that can fall in the window are charged
+  too (`answerLock`, sound by `answer_lock_sound`). A lock's wall-clock hold
+  bound is its longest stated hold plus the cluster's longest non-preemptive
+  stretch, which a boosted holder can wait behind for a CPU. The stated hold
+  is measured with interrupts on.
+- A claim with a less urgent task that uses a suspension lock and has no
+  claim is answered `{"unclaimed": i}`, because that task's requests in the
+  window have no bound without its `R`.
+- More `fifo_suspend` locks than CPUs is a decode error. So is
+  `hold_resumes_on_event` with any suspension lock, since a job resuming
+  from a lock wait or a boost block resumes at no event, and so is
+  `fifo_suspend` in format 15.
+- Refused, and named in the decode error: a priority-inheritance mutex
+  (rt_mutex, `PTHREAD_PRIO_INHERIT`, Zephyr's `k_mutex`), which is not
+  analysed yet, and a mutex with no protocol, whose priority inversion is
+  unbounded.
+
+Realizer recipe: a ticket FIFO over a futex, and the holder raised with
+`PTHREAD_PRIO_PROTECT` to a ceiling above every real-time priority of the
+cluster. Each task is one thread and issues its requests one at a time,
+never nested.
+
+The `lock-` cases show a lock that overruns a claim and one that fits, two
+hold lengths, a less urgent lock user with no claim, and the decode errors.
 
 **Format 14** (rlm #208) is a core on one CPU of a pool's set, **below the
 pool**: a thread at a priority under the pool's, on a CPU the pool's workers

@@ -454,8 +454,23 @@
 {"answer":{"joint":0},"id":"spin-lower","task":1}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"name":"map","protocol":"fifo_spin"}],"np_block":0},"id":"spin-own","task":0}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"name":"map","protocol":"fifo_spin"}],"np_block":0},"id":"spin-own","task":1}
-{"error":"facts.cluster.locks[0].protocol: pi_mutex is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) is analysed. A priority-inheritance mutex needs FMLP-long or OMLP and a suspension-aware analysis","id":"np-err-pi"}
+{"error":"facts.cluster.locks[0].protocol: pi_mutex is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) and, in format 16, \"fifo_suspend\" (a FIFO suspension lock whose holder is boosted) are analysed. A priority-inheritance mutex is not analysed yet, and a mutex with no protocol has unbounded priority inversion","id":"np-err-pi"}
 {"error":"facts.tasks[1].nests: a task with lock requests must state nests: false (a nested request is refused)","id":"np-err-nests"}
 {"error":"facts.tasks[1].requests[0].lock: x is not in facts.cluster.locks","id":"np-err-lock"}
-{"error":"facts.tasks[1].np: np and requests are read only in format 15","id":"np-err-format12"}
+{"error":"facts.tasks[1].np: np and requests are read only in formats 15 and 16","id":"np-err-format12"}
 {"error":"facts.cluster.hold_resumes_on_event: needs no_midrun_migration: true","id":"np-err-resumes"}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"lock-none","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"lock-none","task":1}
+{"answer":"held_exceeds","id":"lock-overruns","task":0}
+{"answer":{"joint":0},"id":"lock-overruns","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"play_launch ticket_futex_ppc 0.1","name":"m","protocol":"fifo_suspend"}],"np_block":0},"id":"lock-bounded","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"play_launch ticket_futex_ppc 0.1","name":"m","protocol":"fifo_suspend"}],"np_block":0},"id":"lock-bounded","task":1}
+{"answer":"held_exceeds","id":"lock-hold2-overruns","task":0}
+{"answer":{"joint":0},"id":"lock-hold2-overruns","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"play_launch ticket_futex_ppc 0.1","name":"m","protocol":"fifo_suspend"}],"np_block":0},"id":"lock-hold2-bounded","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"play_launch ticket_futex_ppc 0.1","name":"m","protocol":"fifo_suspend"}],"np_block":0},"id":"lock-hold2-bounded","task":1}
+{"answer":{"unclaimed":1},"id":"lock-lower-unclaimed","task":0}
+{"error":"facts.cluster.hold_resumes_on_event: refused with a fifo_suspend lock; a job resuming from a lock wait or a boost block resumes at no event","id":"lock-err-resumes"}
+{"error":"facts.cluster.locks[0].implementation: missing","id":"lock-err-implementation"}
+{"error":"facts.cluster.locks: 3 fifo_suspend locks on 2 CPUs; more locks than CPUs is not analysed yet","id":"lock-err-more-than-cpus"}
+{"error":"facts.cluster.locks[0].protocol: fifo_suspend is read only in format 16","id":"lock-err-format15"}

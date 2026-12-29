@@ -8,6 +8,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.88 (unreleased)
 
+- **`rta-check` reads FIFO suspension locks on a cluster (format 16, #151).**
+  Format 16 is format 15 plus locks of protocol `fifo_suspend`: FIFO
+  waiters, and a holder boosted above the cluster's real-time priorities.
+  Each lock states its `implementation`. A claim is charged its requests'
+  waiting and the holds of less urgent lock users (`answerLock`, sound by
+  `answer_lock_sound`). A less urgent lock user with no claim answers
+  `unclaimed`. More locks than CPUs, and `hold_resumes_on_event` with such a
+  lock, are decode errors. Priority-inheritance mutexes stay refused. 10
+  `lock-` goldens.
+
 - **FIFO suspension locks on a global-FP cluster (#151, scope note v1.6, P1).** A boosted FIFO suspension lock (FMLP-long's shape). Each job's requests (`Rta.Global.Req`) keep `LockRules`: a wall-clock hold bound, one request outstanding per task, FIFO, holds within the job's life, and stated counts. `wait_le`: a request waits at most `(q_ℓ − 1) · Lw`, behind one earlier request of each other task using the lock, so a job of `k` waits at most `S_k` (`suspended_le`). `lowerHeld_le`: less urgent holders occupy at most `P_k = Σ η_i(R_k + R_i − 1) · Σ_ℓ nreq i ℓ · Lw ℓ` instants of a window. `ObeysLock`: a CPU running a boosted holder is not slack and a suspended job is excused; it implies `ObeysNp` with the held escape widened by both (`ObeysLock.toNp`), and `global_lock_sound` charges `H + S + P`. `Check.Global.answerLock` is the format-16 check, sound by `answer_lock_sound`; with no locks it is `answerNp` with held anchors (`answerLock_nil`); an unclaimed less urgent lock-user is refused by name. `GlobalLockExample`: one shared lock with a hold of 1 moves a claim of 3 to overrun and 5 to `bounded`.
 
 - **`rta-check` reads non-preemptive sections and spin locks on a cluster
