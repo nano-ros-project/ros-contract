@@ -107,9 +107,32 @@ A core whose numbers make none (`invalid`) on a burst level is refused
 
 namespace RlmProofs.Rta
 
-variable {n : Nat} {c : Core n} {r : CoreRun n}
+variable {n : Nat} {c : Core n} {r : CoreRun n} {H : Nat}
 
 /-! ## The bursting tasks done, the level back in order -/
+
+theorem bursters_rank_order_at {l : Nat} (h : ObeysCutBy c r l H) {bursts : Fin n → Bool}
+    (hrun : RankOrderUnlessBurst c r bursts l) {B L D : Fin n → Nat} {s f : Fin n → Nat → Nat}
+    (hs : ∀ m, (c.task m).level = l → bursts m = true →
+      SolvesShared c m (B m) (fun _ => 0) (L m) (s m) (f m))
+    (hD : ∀ m, (c.task m).level = l → bursts m = true →
+      ∀ q < eta (c.task m).period (c.task m).jitter (L m),
+        f m q + (c.task m).jitter ≤ D m + q * (c.task m).period)
+    (hbelow : ∀ m, (c.task m).level = l → bursts m = true → D m < (c.task m).period) :
+    (∀ x : Job n, (c.task x.task).level = l → bursts x.task = true → due r D x ≤ H →
+      r.schedule.completed_by x (due r D x)) ∧ ∀ T, T ≤ H + 1 → InRankOrderBefore c r l T := by
+  have hdone : ∀ x : Job n, (c.task x.task).level = l ∧ bursts x.task = true → due r D x ≤ H →
+      r.schedule.completed_by x (due r D x) :=
+    bounded_by_due_on_at (S := fun m => (c.task m).level = l ∧ bursts m = true)
+      (fun T => InRankOrderBefore c r l T)
+      (fun T _ hd => no_two_waiting_of h (Nat.le_refl _) hrun hbelow
+        fun x hx hb hdx => hd x ⟨hx, hb⟩ hdx)
+      (fun x ⟨hx, hb⟩ hxH ho => by
+        have ho' : InRankOrderBefore c r (c.task x.task).level (due r D x) := hx ▸ ho
+        exact response_from_nominal_shared_at (hx ▸ h) (order_of_rank_at h ho') (hs x.task hx hb)
+          (hD x.task hx hb) hxH)
+  exact ⟨fun x hx hb => hdone x ⟨hx, hb⟩, fun T hT =>
+    no_two_waiting_of h (Nat.le_refl _) hrun hbelow fun x hx hb hdx => hdone x ⟨hx, hb⟩ (by omega)⟩
 
 /-- **Whole drain, a level where no callback waits one more pass** (rlm #142):
 every task of level `l` that `bursts` solves the check to the end of its job,
@@ -125,19 +148,33 @@ theorem bursters_rank_order {l : Nat} (h : ObeysCut c r l) {bursts : Fin n → B
         f m q + (c.task m).jitter ≤ D m + q * (c.task m).period)
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → D m < (c.task m).period) :
     (∀ x : Job n, (c.task x.task).level = l → bursts x.task = true →
-      r.schedule.completed_by x (due r D x)) ∧ ∀ T, InRankOrderBefore c r l T := by
-  have hdone : ∀ x : Job n, (c.task x.task).level = l ∧ bursts x.task = true →
+      r.schedule.completed_by x (due r D x)) ∧ ∀ T, InRankOrderBefore c r l T :=
+  ⟨fun x hx hb => (bursters_rank_order_at (h.by (due r D x)) hrun hs hD hbelow).1 x hx hb (Nat.le_refl _),
+    fun T => (bursters_rank_order_at (h.by T) hrun hs hD hbelow).2 T (Nat.le_succ _)⟩
+
+theorem bursters_passes_at {l : Nat} (h : ObeysCutBy c r l H) {bursts : Fin n → Bool}
+    {slot : Fin n → Nat} (P : ∀ T, Passes c r l T (BurstAt r bursts) slot)
+    {B L D : Fin n → Nat} {s f : Fin n → Nat → Nat}
+    (hs : ∀ m, (c.task m).level = l → bursts m = true →
+      SolvesShared c m (B m) (passCountMin c m (L m)) (L m) (s m) (f m))
+    (hD : ∀ m, (c.task m).level = l → bursts m = true →
+      ∀ q < eta (c.task m).period (c.task m).jitter (L m),
+        f m q + (c.task m).jitter ≤ D m + q * (c.task m).period)
+    (hbelow : ∀ m, (c.task m).level = l → bursts m = true → D m < (c.task m).period) :
+    (∀ x : Job n, (c.task x.task).level = l → bursts x.task = true → due r D x ≤ H →
+      r.schedule.completed_by x (due r D x)) ∧
+      ∀ T, T ≤ H + 1 → Nonempty (Passes c r l T (fun _ _ => False) slot) := by
+  have hdone : ∀ x : Job n, (c.task x.task).level = l ∧ bursts x.task = true → due r D x ≤ H →
       r.schedule.completed_by x (due r D x) :=
-    bounded_by_due_on (S := fun m => (c.task m).level = l ∧ bursts m = true)
-      (fun T => InRankOrderBefore c r l T)
-      (fun T hd => no_two_waiting_of h (Nat.le_refl _) hrun hbelow
-        fun x hx hb hdx => hd x ⟨hx, hb⟩ hdx)
-      (fun x ⟨hx, hb⟩ ho => by
-        have ho' : InRankOrderBefore c r (c.task x.task).level (due r D x) := hx ▸ ho
-        exact response_from_nominal_shared (hx ▸ h) (order_of_rank h ho') (hs x.task hx hb)
-          (hD x.task hx hb))
-  exact ⟨fun x hx hb => hdone x ⟨hx, hb⟩, fun T =>
-    no_two_waiting_of h (Nat.le_refl _) hrun hbelow fun x hx hb _ => hdone x ⟨hx, hb⟩⟩
+    bounded_by_due_on_at (S := fun m => (c.task m).level = l ∧ bursts m = true)
+      (fun T => Nonempty (Passes c r l T (fun _ _ => False) slot))
+      (fun T _ hd => ⟨passes_drop_of h (Nat.le_refl _) (P T) hbelow
+        fun x hx hb hdx => hd x ⟨hx, hb⟩ hdx⟩)
+      (fun x ⟨hx, hb⟩ hxH ⟨Q⟩ => by
+        subst hx
+        exact response_from_nominal_passes_min_at h Q (hs x.task rfl hb) (hD x.task rfl hb) hxH)
+  exact ⟨fun x hx hb => hdone x ⟨hx, hb⟩, fun T hT =>
+    ⟨passes_drop_of h (Nat.le_refl _) (P T) hbelow fun x hx hb hdx => hdone x ⟨hx, hb⟩ (by omega)⟩⟩
 
 /-- **Whole drain, a level that works in passes** (rlm #142): as
 `bursters_rank_order`, with the pass count, and the pass rules with the
@@ -154,18 +191,9 @@ theorem bursters_passes {l : Nat} (h : ObeysCut c r l) {bursts : Fin n → Bool}
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → D m < (c.task m).period) :
     (∀ x : Job n, (c.task x.task).level = l → bursts x.task = true →
       r.schedule.completed_by x (due r D x)) ∧
-      ∀ T, Nonempty (Passes c r l T (fun _ _ => False) slot) := by
-  have hdone : ∀ x : Job n, (c.task x.task).level = l ∧ bursts x.task = true →
-      r.schedule.completed_by x (due r D x) :=
-    bounded_by_due_on (S := fun m => (c.task m).level = l ∧ bursts m = true)
-      (fun T => Nonempty (Passes c r l T (fun _ _ => False) slot))
-      (fun T hd => ⟨passes_drop_of h (Nat.le_refl _) (P T) hbelow
-        fun x hx hb hdx => hd x ⟨hx, hb⟩ hdx⟩)
-      (fun x ⟨hx, hb⟩ ⟨Q⟩ => by
-        subst hx
-        exact response_from_nominal_passes_min h Q (hs x.task rfl hb) (hD x.task rfl hb))
-  exact ⟨fun x hx hb => hdone x ⟨hx, hb⟩, fun T =>
-    ⟨passes_drop_of h (Nat.le_refl _) (P T) hbelow fun x hx hb _ => hdone x ⟨hx, hb⟩⟩⟩
+      ∀ T, Nonempty (Passes c r l T (fun _ _ => False) slot) :=
+  ⟨fun x hx hb => (bursters_passes_at (h.by (due r D x)) P hs hD hbelow).1 x hx hb (Nat.le_refl _),
+    fun T => (bursters_passes_at (h.by T) P hs hD hbelow).2 T (Nat.le_succ _)⟩
 
 /-! ## Option C's premises are whole drain's -/
 
@@ -291,19 +319,16 @@ theorem answerAllUpTo_of_noneOn {f : CoreFacts n} {w : Fin n → Found} {o : Ori
     · simp only [hb, ↓reduceIte]
   · rfl
 
-/-- **What `bounded` of `answerAllUpTo` means**: every job of task `i` is done
-within `R i` of the release the claim counts from, or has had `p` units of
-service by then, in every run of that core. Assumes `RunsAllCut` at the
-callback's level. -/
-theorem answerAllUpTo_sound_cut {f : CoreFacts n} {w : Fin n → Found} {o : Origin}
+/-- **`answerAllUpTo_sound_cut` at a horizon** (#206). -/
+theorem answerAllUpTo_sound_cut_by {f : CoreFacts n} {w : Fin n → Found} {o : Origin}
     {R : Fin n → Nat} {p : Nat} {i : Fin n} (ha : answerAllUpTo f w o R p i = .bounded) :
-    ∃ c : Core n, c.task = f.task ∧ ∀ r, RunsAllCut f c r (c.task i).level → ∀ k,
-      r.schedule.completed_by ⟨i, k⟩ (o.of r i k + R i) ∨
+    ∃ c : Core n, c.task = f.task ∧ ∀ r H, RunsAllCutBy f c r (c.task i).level H → ∀ k,
+      o.of r i k + R i ≤ H → r.schedule.completed_by ⟨i, k⟩ (o.of r i k + R i) ∨
         p ≤ r.schedule.service ⟨i, k⟩ (o.of r i k + R i) := by
   by_cases hnb : noneOn f.task f.bursts (f.task i).level = true
   · rw [answerAllUpTo_of_noneOn hnb] at ha
-    obtain ⟨c, hc, hall⟩ := answerUpTo_sound_cut ha
-    exact ⟨c, hc, fun r hr => hall r hr.toRunsCut⟩
+    obtain ⟨c, hc, hall⟩ := answerUpTo_sound_cut_by ha
+    exact ⟨c, hc, fun r H hr => hall r H hr.toRunsCutBy⟩
   unfold answerAllUpTo at ha
   split at ha
   · exact absurd ha (by simp)
@@ -322,8 +347,8 @@ theorem answerAllUpTo_sound_cut {f : CoreFacts n} {w : Fin n → Found} {o : Ori
       · next hpass =>
         rw [Bool.and_eq_true] at hpass
         obtain ⟨hbd, hsolb⟩ := hpass
-        refine ⟨c, htask, fun r hr k => ?_⟩
-        have hrun : ObeysCut c r (c.task i).level := by
+        refine ⟨c, htask, fun r H hr k hkH => ?_⟩
+        have hrun : ObeysCutBy c r (c.task i).level H := by
           unfold excludedAll at hex
           (repeat' split at hex) <;> first | (cases hex; done) | skip
           next h₁ h₂ h₃ h₄ _ _ =>
@@ -353,7 +378,7 @@ theorem answerAllUpTo_sound_cut {f : CoreFacts n} {w : Fin n → Found} {o : Ori
             unfold burstCount
             rw [hm]
             simp [hwaits]
-          obtain ⟨_, ho⟩ := bursters_rank_order hrun (hr.in_bursts (c.task i).level hbl hwaits)
+          obtain ⟨_, ho⟩ := bursters_rank_order_at hrun (hr.in_bursts (c.task i).level hbl hwaits)
             (B := fun m => (tailFound c m (w m)).blocking) (L := fun m => (tailFound c m (w m)).length)
             (s := fun m q => (tailFound c m (w m)).starts.getD q 0)
             (f := fun m q => (tailFound c m (w m)).ends.getD q 0)
@@ -361,15 +386,15 @@ theorem answerAllUpTo_sound_cut {f : CoreFacts n} {w : Fin n → Found} {o : Ori
           obtain ⟨hsol, hR⟩ := solvesUpTo_iff hsolb
           rw [hcount i rfl] at hsol
           cases o with
-          | nominal => exact response_from_nominal_upto hrun (order_of_rank hrun (ho _)) hsol hR
-          | actual => exact response_from_release_upto hrun (order_of_rank hrun (ho _)) hsol hR
+          | nominal => exact response_from_nominal_upto_at hrun (order_of_rank_at hrun (ho _ (by simp only [Origin.of] at hkH; omega))) hsol hR hkH
+          | actual => exact response_from_release_upto_at hrun (order_of_rank_at hrun (ho _ (by simp only [Origin.of] at hkH; omega))) hsol hR hkH
         · have hcount : ∀ m, (c.task m).level = (c.task i).level →
               burstCount f c m (w m).length = passCountMin c m (w m).length := fun m hm => by
             unfold burstCount
             rw [hm]
             simp [hwaits]
           have hP := hr.in_burst_passes (c.task i).level hbl (by simpa using hwaits)
-          obtain ⟨_, hQ⟩ := bursters_passes hrun (fun T => Classical.choice (hP T))
+          obtain ⟨_, hQ⟩ := bursters_passes_at hrun (fun T => Classical.choice (hP T))
             (B := fun m => (tailFound c m (w m)).blocking) (L := fun m => (tailFound c m (w m)).length)
             (s := fun m q => (tailFound c m (w m)).starts.getD q 0)
             (f := fun m q => (tailFound c m (w m)).ends.getD q 0)
@@ -378,12 +403,26 @@ theorem answerAllUpTo_sound_cut {f : CoreFacts n} {w : Fin n → Found} {o : Ori
           rw [hcount i rfl] at hsol
           cases o with
           | nominal =>
-            exact response_from_nominal_upto hrun
-              (order_of_passes_min hrun (Nat.le_refl _) (Classical.choice (hQ _)) _) hsol hR
+            exact response_from_nominal_upto_at hrun
+              (order_of_passes_min_at hrun (Nat.le_refl _)
+                (Classical.choice (hQ _ (by simp only [Origin.of] at hkH; omega))) _ hkH) hsol hR hkH
           | actual =>
-            exact response_from_release_upto hrun
-              (order_of_passes_min hrun (Nat.le_refl _) (Classical.choice (hQ _)) _) hsol hR
+            exact response_from_release_upto_at hrun
+              (order_of_passes_min_at hrun (Nat.le_refl _)
+                (Classical.choice (hQ _ (by simp only [Origin.of] at hkH; omega))) _ hkH) hsol hR hkH
       · exact absurd ha (by simp)
+
+/-- **What `bounded` of `answerAllUpTo` means**: every job of task `i` is done
+within `R i` of the release the claim counts from, or has had `p` units of
+service by then, in every run of that core. Assumes `RunsAllCut` at the
+callback's level. -/
+theorem answerAllUpTo_sound_cut {f : CoreFacts n} {w : Fin n → Found} {o : Origin}
+    {R : Fin n → Nat} {p : Nat} {i : Fin n} (ha : answerAllUpTo f w o R p i = .bounded) :
+    ∃ c : Core n, c.task = f.task ∧ ∀ r, RunsAllCut f c r (c.task i).level → ∀ k,
+      r.schedule.completed_by ⟨i, k⟩ (o.of r i k + R i) ∨
+        p ≤ r.schedule.service ⟨i, k⟩ (o.of r i k + R i) :=
+  let ⟨c, hc, hall⟩ := answerAllUpTo_sound_cut_by ha
+  ⟨c, hc, fun r hr k => hall r _ (hr.by _) k (Nat.le_refl _)⟩
 
 /-- `answerAllUpTo_sound_cut` under `RunsAll`. -/
 theorem answerAllUpTo_sound {f : CoreFacts n} {w : Fin n → Found} {o : Origin}
@@ -448,6 +487,32 @@ theorem answerAllOwnTail_sound_cut {f : CoreFacts n} {tc : Option (Fin n → Nat
   split at ha
   · obtain ⟨c, hc, hall⟩ := answerAllUpTo_sound_cut ha
     exact ⟨c, hc, fun r hr S k => S.done_of (hall r hr k)⟩
+  · exact absurd ha (by simp)
+
+/-- `answerAllOwnTail_sound_cut` at a horizon (#206). -/
+theorem answerAllOwnTail_sound_cut_by {f : CoreFacts n} {tc : Option (Fin n → Nat)}
+    {tl : Option (TailLock n)} {w : Fin n → Found} {o : Origin} {R : Fin n → Nat} {i : Fin n}
+    (ha : answerAllOwnTail f tc tl w o R i = .bounded) :
+    ∃ c : Core n, c.task = (effectiveTask f tc).task ∧
+      ∀ r H, RunsAllCutBy (effectiveTask f tc) c r (c.task i).level H →
+        ∀ S : TailSplit f (tc.getD fun _ => 0) r, ∀ k, o.of r i k + R i ≤ H →
+          S.callbackDone ⟨i, k⟩ (o.of r i k + R i) := by
+  unfold answerAllOwnTail at ha
+  unfold effectiveTask
+  revert ha
+  generalize f.tail = x
+  intro ha
+  have plain : answerAll f w o R i = .bounded → ∃ c : Core n, c.task = f.task ∧
+      ∀ r H, RunsAllCutBy f c r (c.task i).level H →
+        ∀ S : TailSplit f (tc.getD fun _ => 0) r, ∀ k, o.of r i k + R i ≤ H →
+          S.callbackDone ⟨i, k⟩ (o.of r i k + R i) :=
+    fun h => by
+      obtain ⟨c, hc, hall⟩ := answerAll_sound_cut_by h
+      exact ⟨c, hc, fun r H hr S k hk => S.done_of (Or.inl (hall r H hr k hk))⟩
+  rcases x with _ | _ | _ <;> rcases tc with _ | t <;> simp only at ha ⊢ <;> try exact plain ha
+  split at ha
+  · obtain ⟨c, hc, hall⟩ := answerAllUpTo_sound_cut_by ha
+    exact ⟨c, hc, fun r H hr S k hk => S.done_of (hall r H hr k hk)⟩
   · exact absurd ha (by simp)
 
 /-- `answerAllOwnTail_sound_cut` under `RunsAll`. -/

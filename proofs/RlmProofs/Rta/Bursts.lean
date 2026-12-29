@@ -26,7 +26,7 @@ is due by. A job's bound needs rank order only before its own due instant
 
 namespace RlmProofs.Rta
 
-variable {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat}
+variable {n : Nat} {c : Core n} {r : CoreRun n} {U H : Nat}
 
 /-- **Today's drain, inside level `l`**: a job that starts out of rank order
 is one of a task that `bursts`, and another job of its task was waiting at an
@@ -37,7 +37,7 @@ def RankOrderUnlessBurst (c : Core n) (r : CoreRun n) (bursts : Fin n → Bool) 
     bursts j.task = true ∧ ∃ y u, y.task = j.task ∧ y ≠ j ∧
       r.release j.task j.index ≤ u + 1 ∧ u < t ∧ r.pending y u
 
-theorem nominal_apart (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) {k k' : Nat}
+theorem nominal_apart (h : ObeysCutBy c r U H) (m : Fin n) (hm : (c.task m).level ≤ U) {k k' : Nat}
     (hk : k < k') :
     r.nominal m k + (c.task m).period ≤ r.nominal m k' := by
   induction k' with
@@ -64,7 +64,7 @@ def BurstAt (r : CoreRun n) (bursts : Fin n → Bool) (y : Job n) (v : Nat) : Pr
 `T` meets a bound below its period, counted from the nominal release, and is
 done by then. Only the jobs of a task that bursts are read (rlm #142): a job of
 any other task of the level may end later. -/
-theorem no_burst_of (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
+theorem no_burst_of (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
     {R : Fin n → Nat}
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
     (hdone : ∀ x : Job n, (c.task x.task).level = l → bursts x.task = true → due r R x < T →
@@ -99,7 +99,7 @@ theorem no_burst_of (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (
 
 /-- **No such start before `T`**, when each job of a bursting task due before
 `T` meets a bound below its period, counted from the nominal release. -/
-theorem no_burst (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
+theorem no_burst (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
     {R : Fin n → Nat}
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
     (hdone : ∀ x : Job n, (c.task x.task).level = l → due r R x < T →
@@ -109,7 +109,7 @@ theorem no_burst (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU
   no_burst_of h hlU hbelow (fun x hx _ hd => hdone x hx hd) htT hl hr
 
 /-- `no_two_waiting`, reading only the jobs of a task that bursts (rlm #142). -/
-theorem no_two_waiting_of (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
+theorem no_two_waiting_of (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
     (hrun : RankOrderUnlessBurst c r bursts l) {R : Fin n → Nat}
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
     (hdone : ∀ x : Job n, (c.task x.task).level = l → bursts x.task = true → due r R x < T →
@@ -120,7 +120,7 @@ theorem no_two_waiting_of (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : 
 
 /-- **No two jobs of a bursting task wait together before `T`**, when each
 one due before `T` meets a bound below its period. So rank order holds. -/
-theorem no_two_waiting (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
+theorem no_two_waiting (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
     (hrun : RankOrderUnlessBurst c r bursts l) {R : Fin n → Nat}
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
     (hdone : ∀ x : Job n, (c.task x.task).level = l → due r R x < T →
@@ -151,6 +151,27 @@ theorem bounded_by_due_on {S : Fin n → Prop} {R : Fin n → Nat} (Q : Nat → 
     · exact ih x hx hlt
     · exact hstep x hx (hQ _ fun y hy hyd => ih y hy (by omega))
 
+/-- **The same induction, up to a horizon `H`** (#206): every such job due by
+`H` meets its bound, when `Q` holds before each instant by `H` once every job
+due earlier meets its own. -/
+theorem bounded_by_due_on_at {S : Fin n → Prop} {R : Fin n → Nat} {H : Nat} (Q : Nat → Prop)
+    (hQ : ∀ T, T ≤ H → (∀ x : Job n, S x.task → due r R x < T →
+      r.schedule.completed_by x (due r R x)) → Q T)
+    (hstep : ∀ x : Job n, S x.task → due r R x ≤ H → Q (due r R x) →
+      r.schedule.completed_by x (due r R x)) :
+    ∀ x : Job n, S x.task → due r R x ≤ H → r.schedule.completed_by x (due r R x) := by
+  suffices hall : ∀ d, d ≤ H + 1 → ∀ x : Job n, S x.task → due r R x < d →
+      r.schedule.completed_by x (due r R x) from
+    fun x hx hxH => hall _ (Nat.succ_le_succ hxH) x hx (Nat.lt_succ_self _)
+  intro d
+  induction d with
+  | zero => exact fun _ _ _ h0 => absurd h0 (Nat.not_lt_zero _)
+  | succ d ih =>
+    intro hd x hx hxd
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hxd) with hlt | heq
+    · exact ih (by omega) x hx hlt
+    · exact hstep x hx (by omega) (hQ _ (by omega) fun y hy hyd => ih (by omega) y hy (by omega))
+
 /-- **Induction on the instant a job is due by**: every job of level `l`
 meets its bound if it does whenever `Q` holds before its due instant, and `Q`
 holds before an instant once every job of the level due earlier meets its own. -/
@@ -165,7 +186,16 @@ theorem bounded_by_due {l : Nat} {R : Fin n → Nat} (Q : Nat → Prop)
 /-- **Every job of level `l` meets its bound**, when each one does given rank
 order before its own due instant, and every task that bursts has a bound
 below its period. -/
-theorem bounded_with_bursts (h : ObeysCut c r U) {bursts : Fin n → Bool} {l : Nat} (hlU : l ≤ U)
+theorem bounded_with_bursts_at (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l : Nat} (hlU : l ≤ U)
+    (hrun : RankOrderUnlessBurst c r bursts l) {R : Fin n → Nat}
+    (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
+    (hstep : ∀ x : Job n, (c.task x.task).level = l → due r R x ≤ H →
+      InRankOrderBefore c r l (due r R x) → r.schedule.completed_by x (due r R x)) :
+    ∀ x : Job n, (c.task x.task).level = l → due r R x ≤ H → r.schedule.completed_by x (due r R x) :=
+  bounded_by_due_on_at (S := fun m => (c.task m).level = l) _
+    (fun _ _ hd => no_two_waiting h hlU hrun hbelow hd) hstep
+
+theorem bounded_with_bursts (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l : Nat} (hlU : l ≤ U)
     (hrun : RankOrderUnlessBurst c r bursts l) {R : Fin n → Nat}
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
     (hstep : ∀ x : Job n, (c.task x.task).level = l → InRankOrderBefore c r l (due r R x) →
@@ -179,17 +209,28 @@ them from `Solves`), and every task that
 bursts has a bound below its period: then every job of the level meets its
 bound. Assumes that the executor schedules by rules 1 to 4 and 6 (`Obeys`) and,
 inside level `l`, by rank except as `RankOrderUnlessBurst` allows. -/
+theorem response_from_nominal_bursts_at {l : Nat} (h : ObeysCutBy c r l H) {bursts : Fin n → Bool}
+    (hrun : RankOrderUnlessBurst c r bursts l) {B L R : Fin n → Nat} {s f : Fin n → Nat → Nat}
+    (hs : ∀ i, (c.task i).level = l → SolvesShared c i (B i) (fun _ => 0) (L i) (s i) (f i))
+    (hR : ∀ i, (c.task i).level = l → ∀ q < eta (c.task i).period (c.task i).jitter (L i),
+      f i q + (c.task i).jitter ≤ R i + q * (c.task i).period)
+    (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period) :
+    ∀ i k, (c.task i).level = l → r.nominal i k + R i ≤ H →
+      r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R i) := by
+  intro i k hi hH
+  refine bounded_with_bursts_at h (Nat.le_refl _) hrun hbelow (fun x hx hxH ho => ?_) ⟨i, k⟩ hi hH
+  have ho' : InRankOrderBefore c r (c.task x.task).level (due r R x) := hx ▸ ho
+  exact response_from_nominal_shared_at (hx ▸ h) (order_of_rank_at h ho') (hs x.task hx) (hR x.task hx) hxH
+
 theorem response_from_nominal_bursts {l : Nat} (h : ObeysCut c r l) {bursts : Fin n → Bool}
     (hrun : RankOrderUnlessBurst c r bursts l) {B L R : Fin n → Nat} {s f : Fin n → Nat → Nat}
     (hs : ∀ i, (c.task i).level = l → SolvesShared c i (B i) (fun _ => 0) (L i) (s i) (f i))
     (hR : ∀ i, (c.task i).level = l → ∀ q < eta (c.task i).period (c.task i).jitter (L i),
       f i q + (c.task i).jitter ≤ R i + q * (c.task i).period)
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period) :
-    ∀ i k, (c.task i).level = l → r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R i) := by
-  intro i k hi
-  refine bounded_with_bursts h (Nat.le_refl _) hrun hbelow (fun x hx ho => ?_) ⟨i, k⟩ hi
-  have ho' : InRankOrderBefore c r (c.task x.task).level (due r R x) := hx ▸ ho
-  exact response_from_nominal_shared (hx ▸ h) (order_of_rank h ho') (hs x.task hx) (hR x.task hx)
+    ∀ i k, (c.task i).level = l → r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R i) :=
+  fun i k hi => response_from_nominal_bursts_at (h.by (r.nominal i k + R i)) hrun hs hR hbelow i k hi
+    (Nat.le_refl _)
 
 /-! ## A level that works in passes, with bursts
 
@@ -202,7 +243,7 @@ condition as above, so the pass count holds there. -/
 
 /-- The pass rules, with no exception, before `T`, reading only the jobs of a
 task that bursts (rlm #142). -/
-def passes_drop_of (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
+def passes_drop_of (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
     {R : Fin n → Nat}
     {slot : Fin n → Nat} (P : Passes c r l T (BurstAt r bursts) slot)
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
@@ -219,7 +260,7 @@ def passes_drop_of (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (h
     no_burst_of h hlU hbelow hdone huT hl hx.1 (P.front hx huT hl hfu hfp hfirst hpend hns hz hbeh)
 
 /-- The pass rules, with no exception, before `T`. -/
-def passes_drop (h : ObeysCut c r U) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
+def passes_drop (h : ObeysCutBy c r U H) {bursts : Fin n → Bool} {l T : Nat} (hlU : l ≤ U)
     {R : Fin n → Nat}
     {slot : Fin n → Nat} (P : Passes c r l T (BurstAt r bursts) slot)
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period)
@@ -233,6 +274,22 @@ subscriptions burst.** Every task of level `l` solves the pass check, and
 every task that bursts has a bound below its period. Assumes that the
 executor schedules by rules 1 to 4 and 6 (`Obeys`) and, inside level `l`, by
 `Passes` except as `BurstAt` allows, before every instant. -/
+theorem response_from_nominal_passes_bursts_at {l : Nat} (h : ObeysCutBy c r l H) {bursts : Fin n → Bool}
+    {slot : Fin n → Nat} (P : ∀ T, Passes c r l T (BurstAt r bursts) slot)
+    {B L R : Fin n → Nat} {s f : Fin n → Nat → Nat}
+    (hs : ∀ i, (c.task i).level = l → SolvesShared c i (B i) (passCountMin c i (L i)) (L i) (s i) (f i))
+    (hR : ∀ i, (c.task i).level = l → ∀ q < eta (c.task i).period (c.task i).jitter (L i),
+      f i q + (c.task i).jitter ≤ R i + q * (c.task i).period)
+    (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period) :
+    ∀ i k, (c.task i).level = l → r.nominal i k + R i ≤ H →
+      r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R i) := by
+  intro i k hi hH
+  refine bounded_by_due_on_at (S := fun m => (c.task m).level = l)
+    (fun T => Nonempty (Passes c r l T (fun _ _ => False) slot))
+    (fun T _ hd => ⟨passes_drop h (Nat.le_refl _) (P T) hbelow hd⟩) (fun x hx hxH ⟨Q⟩ => ?_) ⟨i, k⟩ hi hH
+  subst hx
+  exact response_from_nominal_passes_min_at h Q (hs x.task rfl) (hR x.task rfl) hxH
+
 theorem response_from_nominal_passes_bursts {l : Nat} (h : ObeysCut c r l) {bursts : Fin n → Bool}
     {slot : Fin n → Nat} (P : ∀ T, Passes c r l T (BurstAt r bursts) slot)
     {B L R : Fin n → Nat} {s f : Fin n → Nat → Nat}
@@ -240,11 +297,8 @@ theorem response_from_nominal_passes_bursts {l : Nat} (h : ObeysCut c r l) {burs
     (hR : ∀ i, (c.task i).level = l → ∀ q < eta (c.task i).period (c.task i).jitter (L i),
       f i q + (c.task i).jitter ≤ R i + q * (c.task i).period)
     (hbelow : ∀ m, (c.task m).level = l → bursts m = true → R m < (c.task m).period) :
-    ∀ i k, (c.task i).level = l → r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R i) := by
-  intro i k hi
-  refine bounded_by_due (fun T => Nonempty (Passes c r l T (fun _ _ => False) slot))
-    (fun T hd => ⟨passes_drop h (Nat.le_refl _) (P T) hbelow hd⟩) (fun x hx ⟨Q⟩ => ?_) ⟨i, k⟩ hi
-  subst hx
-  exact response_from_nominal_passes_min h Q (hs x.task rfl) (hR x.task rfl)
+    ∀ i k, (c.task i).level = l → r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R i) :=
+  fun i k hi => response_from_nominal_passes_bursts_at (h.by (r.nominal i k + R i)) P hs hR hbelow i k hi
+    (Nat.le_refl _)
 
 end RlmProofs.Rta

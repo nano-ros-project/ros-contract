@@ -8,6 +8,8 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.84 (unreleased)
 
+- **Each core is sound at a horizon (#206, first step).** `ObeysCutBy c r U H` is `ObeysCut` with the releases kept only up to `H` (`ReleasesBy`, now in `Rta/Arrivals.lean`): `late_by` is asked only of a job released by `H` or due by its jitter before `H`, every executor rule over the whole run. Every path a format 5 case is answered on (rank order, passes, bursts, own tails, `answerAll`) gives, under it, every job whose bound is by `H` done by it: the `_at` lemmas in `Rta` and the `_by` soundness theorems in `Check`, ending in `Case5.done_of_bound_by : k.HorizonSound k.RulesBy`. `joint_sound_rules` is `joint_sound` with that discharged. Every theorem the ledger cites, every Check soundness theorem and every theorem used outside the chain keeps its name and statement, as a corollary at `H` the job's bound; internal chain lemmas take `ObeysCutBy` and, where they read a window's releases, that the window ends by `H`. The goldens are unchanged.
+
 - **Streams that close a cycle of bounds hold jointly (#206, second step).**
   `Check/SystemJoint.lean`: with every stream assumed, every claim bounded
   and every hop passing with a positive bound, and an acyclic stream graph,

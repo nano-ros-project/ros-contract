@@ -10,7 +10,7 @@ competing tasks release in `L` (`exists_busy`).
 
 namespace RlmProofs.Rta
 
-variable {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat}
+variable {n : Nat} {c : Core n} {r : CoreRun n} {U H : Nat}
 
 /-- Tasks whose jobs may start before a job of `i`, other than `i` itself. -/
 def before (c : Core n) (i m : Fin n) : Bool :=
@@ -87,7 +87,7 @@ def Blocking (c : Core n) (i : Fin n) (B : Nat) : Prop :=
     (c.inherit = true → sumOver n (behindTask c i) (share c i) ≤ B)
 
 /-- Job `k` is released no earlier than `k`. -/
-theorem index_le_release (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (k : Nat) :
+theorem index_le_release_at (h : ObeysCutBy c r U H) (m : Fin n) (hm : (c.task m).level ≤ U) (k : Nat) :
     k ≤ r.release m k := by
   have h₁ := (h.releases m hm).nominal_apart 0 k
   have h₂ := (h.releases m hm).not_early k
@@ -95,11 +95,19 @@ theorem index_le_release (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level
   rw [Nat.zero_add] at h₁
   omega
 
-theorem release_mono (h : ObeysCut c r U) (m : Fin n) {k k' : Nat} (hk : k ≤ k') :
+theorem index_le_release (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (k : Nat) :
+    k ≤ r.release m k :=
+  index_le_release_at (h := h.by (0)) (m := m) (hm := hm) (k := k)
+
+theorem release_mono_at (h : ObeysCutBy c r U H) (m : Fin n) {k k' : Nat} (hk : k ≤ k') :
     r.release m k ≤ r.release m k' := by
   induction hk with
   | refl => exact Nat.le_refl _
   | step _ ih => exact Nat.le_trans ih (h.in_order m _)
+
+theorem release_mono (h : ObeysCut c r U) (m : Fin n) {k k' : Nat} (hk : k ≤ k') :
+    r.release m k ≤ r.release m k' :=
+  release_mono_at (h := h.by (0)) (m := m) (hk := hk)
 
 /-- Whether `x` has the CPU. -/
 def isRun (r : CoreRun n) (x : Job n) (t : Nat) : Bool := decide (r.runs t = some x)
@@ -107,9 +115,13 @@ def isRun (r : CoreRun n) (x : Job n) (t : Nat) : Bool := decide (r.runs t = som
 theorem cnt_isRun_le_service (x : Job n) (a Δ : Nat) :
     cnt (isRun r x) a Δ ≤ r.schedule.service x (a + Δ) := cnt_le_countTo _ _ _
 
+theorem cnt_isRun_le_cost_at (h : ObeysCutBy c r U H) (x : Job n) (a Δ : Nat) :
+    cnt (isRun r x) a Δ ≤ (c.task x.task).cost :=
+  Nat.le_trans (cnt_isRun_le_service x a Δ) (Nat.le_trans (service_le_cost_at h x _) (h.cost_le x))
+
 theorem cnt_isRun_le_cost (h : ObeysCut c r U) (x : Job n) (a Δ : Nat) :
     cnt (isRun r x) a Δ ≤ (c.task x.task).cost :=
-  Nat.le_trans (cnt_isRun_le_service x a Δ) (Nat.le_trans (service_le_cost h x _) (h.cost_le x))
+  cnt_isRun_le_cost_at (h := h.by (0)) (x := x) (a := a) (Δ := Δ)
 
 /-- What `x` runs in `[a, a + Δ)` is the service it gets there. -/
 theorem cnt_isRun_add_service (x : Job n) (a Δ : Nat) :
@@ -126,32 +138,37 @@ theorem cnt_isRun_add_service (x : Job n) (a Δ : Nat) :
 the first `Δ` of the interval, under any lock protocol: its cost, if its task
 blocks `j`'s; else it runs there only holding `j`'s level or a more urgent
 one, so inside one critical section (rlm #124). -/
-theorem Busy.early_behind_share (h : ObeysCut c r U) {j : Job n} {a b Δ : Nat} (hb : Busy c r j a b)
+theorem Busy.early_behind_share_at (h : ObeysCutBy c r U H) {j : Job n} {a b Δ : Nat} (hb : Busy c r j a b)
     (hΔ : a + Δ ≤ b) {l : Job n} (_hl : Behind c j l) (hs : r.started l a) :
     cnt (isRun r l) a Δ ≤ share c j.task l.task := by
   unfold share
   split
-  · exact cnt_isRun_le_cost h l a Δ
+  · exact cnt_isRun_le_cost_at h l a Δ
   · next hth =>
     have hheld : ∀ t, a ≤ t → t < a + Δ → r.runs t = some l → held c r l t ≤ (c.task j.task).level :=
       fun t h₁ h₂ hr => by
-        obtain ⟨p, hp, _, hpend⟩ := hb.waiting h h₁ (by omega)
+        obtain ⟨p, hp, _, hpend⟩ := hb.waiting_at h h₁ (by omega)
         have := h.preempt l p t hr (started_mono h₁ hs) hpend
         have := level_le_of_competing hp
         omega
     have hwait : ∀ t, a ≤ t → t < a + Δ → ∃ p : Job n, r.pending p t ∧
         (c.task p.task).level ≤ (c.task j.task).level := fun t h₁ h₂ => by
-      obtain ⟨p, hp, _, hpend⟩ := hb.waiting h h₁ (by omega)
+      obtain ⟨p, hp, _, hpend⟩ := hb.waiting_at h h₁ (by omega)
       exact ⟨p, hpend, level_le_of_competing hp⟩
     have hsec := h.sections l (c.task j.task).level a (a + Δ) (by omega) hheld hwait
     have := cnt_isRun_add_service (r := r) l a Δ
     omega
 
+theorem Busy.early_behind_share (h : ObeysCut c r U) {j : Job n} {a b Δ : Nat} (hb : Busy c r j a b)
+    (hΔ : a + Δ ≤ b) {l : Job n} (_hl : Behind c j l) (hs : r.started l a) :
+    cnt (isRun r l) a Δ ≤ share c j.task l.task :=
+  Busy.early_behind_share_at (h := h.by (0)) (hb := hb) (hΔ := hΔ) (_hl := _hl) (hs := hs)
+
 /-- Under the ceiling protocol that is at most the blocking. -/
-theorem Busy.early_behind_count (h : ObeysCut c r U) {j : Job n} {a b Δ B : Nat} (hb : Busy c r j a b)
+theorem Busy.early_behind_count_at (h : ObeysCutBy c r U H) {j : Job n} {a b Δ B : Nat} (hb : Busy c r j a b)
     (hΔ : a + Δ ≤ b) {l : Job n} (hl : Behind c j l) (hs : r.started l a)
     (hB : Blocking c j.task B) : cnt (isRun r l) a Δ ≤ B := by
-  refine Nat.le_trans (hb.early_behind_share h hΔ hl hs) ?_
+  refine Nat.le_trans (hb.early_behind_share_at h hΔ hl hs) ?_
   unfold share
   unfold Behind at hl
   dsimp only at hl
@@ -159,7 +176,12 @@ theorem Busy.early_behind_count (h : ObeysCut c r U) {j : Job n} {a b Δ B : Nat
   · exact hB.1 _ ⟨by omega, by omega⟩
   · exact hB.2.1 _ ⟨by omega, by omega⟩
 
-theorem task_count (h : ObeysCut c r U) (m : Fin n) (K : Nat → Bool) (N : Nat) {p : Nat → Bool} {a Δ : Nat}
+theorem Busy.early_behind_count (h : ObeysCut c r U) {j : Job n} {a b Δ B : Nat} (hb : Busy c r j a b)
+    (hΔ : a + Δ ≤ b) {l : Job n} (hl : Behind c j l) (hs : r.started l a)
+    (hB : Blocking c j.task B) : cnt (isRun r l) a Δ ≤ B :=
+  Busy.early_behind_count_at (h := h.by (0)) (hb := hb) (hΔ := hΔ) (hl := hl) (hs := hs) (hB := hB)
+
+theorem task_count_at (h : ObeysCutBy c r U H) (m : Fin n) (K : Nat → Bool) (N : Nat) {p : Nat → Bool} {a Δ : Nat}
     (hp : ∀ e < Δ, p (a + e) = true → ∃ k < N, K k = true ∧ r.runs (a + e) = some ⟨m, k⟩) :
     cnt p a Δ ≤ countTo K N * (c.task m).cost ∧
       ((∃ k < N, K k = true ∧ cnt (isRun r ⟨m, k⟩) a Δ < (c.task m).cost) →
@@ -172,28 +194,41 @@ theorem task_count (h : ObeysCut c r U) (m : Fin n) (K : Nat → Bool) (N : Nat)
     intro k
     cases hK : K k with
     | false => simp [cnt_none]
-    | true => simpa [hK] using cnt_isRun_le_cost h ⟨m, k⟩ a Δ
+    | true => simpa [hK] using cnt_isRun_le_cost_at h ⟨m, k⟩ a Δ
   rw [← sum_range_const]
   refine ⟨Nat.le_trans hcover (sum_le _ hle), fun ⟨k, hk, hK, hlt⟩ => ?_⟩
   exact Nat.le_trans (Nat.succ_le_succ hcover)
     (sum_step _ _ _ hle (List.mem_range.mpr hk) (by simpa [hK] using hlt))
 
+theorem task_count (h : ObeysCut c r U) (m : Fin n) (K : Nat → Bool) (N : Nat) {p : Nat → Bool} {a Δ : Nat}
+    (hp : ∀ e < Δ, p (a + e) = true → ∃ k < N, K k = true ∧ r.runs (a + e) = some ⟨m, k⟩) :
+    cnt p a Δ ≤ countTo K N * (c.task m).cost ∧
+      ((∃ k < N, K k = true ∧ cnt (isRun r ⟨m, k⟩) a Δ < (c.task m).cost) →
+        cnt p a Δ + 1 ≤ countTo K N * (c.task m).cost) :=
+  task_count_at (h := h.by (0)) (m := m) (K := K) (N := N) (hp := hp)
+
 /-- Indices released in `[a, a + Δ)`. -/
 def releasedIn (r : CoreRun n) (m : Fin n) (a Δ k : Nat) : Bool :=
   decide (a ≤ r.release m k ∧ r.release m k < a + Δ)
 
-theorem released_count (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a Δ N : Nat)
-    (hn : (c.task m).curve = none) :
+/-- `released_count` at a horizon: the window's instants are by `H` (#206). -/
+theorem released_count_at (h : ObeysCutBy c r U H) (m : Fin n) (hm : (c.task m).level ≤ U) (a Δ N : Nat)
+    (hn : (c.task m).curve = none) (hH : a + Δ ≤ H + 1) :
     countTo (releasedIn r m a Δ) N * (c.task m).cost ≤ demand c m Δ := by
   rw [demand_of_none hn]
-  exact Nat.mul_le_mul_right _ ((h.releases m hm).releases_in_window (c.period_pos m) a Δ N)
+  exact Nat.mul_le_mul_right _ ((h.releases m hm).releases_in_window (c.period_pos m) a Δ N hH)
+
+theorem released_count (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a Δ N : Nat)
+    (hn : (c.task m).curve = none) :
+    countTo (releasedIn r m a Δ) N * (c.task m).cost ≤ demand c m Δ :=
+  released_count_at (h.by (a + Δ)) m hm a Δ N hn (Nat.le_succ _)
 
 /-- **What a task's jobs released in `[a, a + E)` run** in `[b, b + Δ)` is
 at most its demand over `E`, and less by one while one of them is not done:
 `task_count` and `released_count` for a task with no curve, the jobs' own
 costs and `curve_work` for one with a curve (ros-contract #208). -/
-theorem task_demand (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a E N : Nat)
-    {p : Nat → Bool} {b Δ : Nat}
+theorem task_demand_at (h : ObeysCutBy c r U H) (m : Fin n) (hm : (c.task m).level ≤ U) (a E N : Nat)
+    {p : Nat → Bool} {b Δ : Nat} (hH : a + E ≤ H + 1)
     (hp : ∀ e < Δ, p (b + e) = true →
       ∃ k < N, releasedIn r m a E k = true ∧ r.runs (b + e) = some ⟨m, k⟩) :
     cnt p b Δ ≤ demand c m E ∧
@@ -201,8 +236,8 @@ theorem task_demand (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ 
         cnt p b Δ + 1 ≤ demand c m E) := by
   cases hc : (c.task m).curve with
   | none =>
-    have ht := task_count h m (releasedIn r m a E) N hp
-    have hr := released_count h m hm a E N hc
+    have ht := task_count_at h m (releasedIn r m a E) N hp
+    have hr := released_count_at h m hm a E N hc hH
     refine ⟨Nat.le_trans ht.1 hr, fun ⟨k, hk, hK, hlt⟩ => Nat.le_trans (ht.2 ⟨k, hk, hK, ?_⟩) hr⟩
     exact Nat.lt_of_lt_of_le hlt (h.cost_le _)
   | some I =>
@@ -218,7 +253,7 @@ theorem task_demand (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ 
       by_cases hK : a ≤ r.release m k ∧ r.release m k < a + E
       · have hK' : releasedIn r m a E k = true := decide_eq_true hK
         simp only [hK', Bool.true_and, hK, and_self, ↓reduceIte]
-        exact Nat.le_trans (cnt_isRun_le_service _ b Δ) (service_le_cost h _ _)
+        exact Nat.le_trans (cnt_isRun_le_service _ b Δ) (service_le_cost_at h _ _)
       · have hK' : releasedIn r m a E k = false := decide_eq_false hK
         simp only [hK', Bool.false_and, hK, ↓reduceIte]
         exact Nat.le_of_eq (cnt_none Δ fun _ _ => rfl)
@@ -227,6 +262,15 @@ theorem task_demand (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ 
     refine Nat.le_trans (Nat.succ_le_succ hcover) (Nat.le_trans (sum_step _ _ _ hle
       (List.mem_range.mpr hk) ?_) hw)
     simpa [hK, hK'] using hlt
+
+theorem task_demand (h : ObeysCut c r U) (m : Fin n) (hm : (c.task m).level ≤ U) (a E N : Nat)
+    {p : Nat → Bool} {b Δ : Nat}
+    (hp : ∀ e < Δ, p (b + e) = true →
+      ∃ k < N, releasedIn r m a E k = true ∧ r.runs (b + e) = some ⟨m, k⟩) :
+    cnt p b Δ ≤ demand c m E ∧
+      ((∃ k < N, releasedIn r m a E k = true ∧ cnt (isRun r ⟨m, k⟩) b Δ < r.cost ⟨m, k⟩) →
+        cnt p b Δ + 1 ≤ demand c m E) :=
+  task_demand_at (h.by (a + E)) m hm a E N (Nat.le_succ _) hp
 
 /-- Tasks whose jobs compete with a job of `i`: `i` itself and `before`. -/
 def competes (c : Core n) (i m : Fin n) : Bool := decide (m = i) || before c i m
@@ -297,7 +341,7 @@ structure Order (c : Core n) (r : CoreRun n) (i : Fin n) (L : Nat) (X : Fin n �
 /-- **Rank order is a dispatch rule with nothing behind**: under
 `InRankOrder`, a task's jobs start in order and no job behind one of them
 starts inside its busy interval, so `X` is 0. -/
-theorem order_of_rank (h : ObeysCut c r U) {i : Fin n} {L T : Nat}
+theorem order_of_rank_at (h : ObeysCutBy c r U H) {i : Fin n} {L T : Nat}
     (ho : InRankOrderBefore c r (c.task i).level T) : Order c r i L (fun _ => 0) T := by
   refine ⟨fun x y t htT hr hns hp hx hy hlt => ?_, fun j a b hj hb _ hbT m => ?_⟩
   · refine ho x y t htT hr hns hp (by rw [hx]) (by rw [hy]) ?_
@@ -310,6 +354,10 @@ theorem order_of_rank (h : ObeysCut c r U) {i : Fin n} {L T : Nat}
     obtain ⟨y, hr, hy, hns, _⟩ := runsSome_iff.mp hl
     exact hns (hb.behind_started h ho hbT (Nat.le_add_right a e) (by omega) hr hy)
 
+theorem order_of_rank (h : ObeysCut c r U) {i : Fin n} {L T : Nat}
+    (ho : InRankOrderBefore c r (c.task i).level T) : Order c r i L (fun _ => 0) T :=
+  order_of_rank_at (h := h.by (0)) (ho := ho)
+
 theorem total_zero : total (fun _ : Fin n => 0) = 0 := by
   unfold total
   induction (List.finRange n) with
@@ -318,7 +366,7 @@ theorem total_zero : total (fun _ : Fin n => 0) = 0 := by
 
 /-- What runs behind `j` in a busy interval takes at most the blocking and the
 dispatch rule's count. -/
-theorem behind_count (h : ObeysCut c r U) {j : Job n} {L T : Nat} {X : Fin n → Nat}
+theorem behind_count_at (h : ObeysCutBy c r U H) {j : Job n} {L T : Nat} {X : Fin n → Nat}
     (ho : Order c r j.task L X T)
     {a b B Δ : Nat} (hb : Busy c r j a b) (hbL : b ≤ a + L) (hbT : b ≤ T) (hΔ : a + Δ ≤ b)
     (hB : Blocking c j.task B) {p : Nat → Bool}
@@ -353,7 +401,7 @@ theorem behind_count (h : ObeysCut c r U) {j : Job n} {L T : Nat} {X : Fin n →
         have hsame : cnt (runsSome r fun y => Behind c j y ∧ r.started y a ∧ y.task = m) a Δ ≤
             cnt (isRun r l) a Δ := cnt_mono Δ fun e' he' hpe' => by
           obtain ⟨l', hr', _, hs', hm'⟩ := runsSome_iff.mp hpe'
-          have := hb.one_early_of_task h (Nat.le_add_right a e) (Nat.le_add_right a e') hr hr'
+          have := hb.one_early_of_task_at h (Nat.le_add_right a e) (Nat.le_add_right a e') hr hr'
             (hm.trans hm'.symm) hs hs'
           simp [isRun, hr', this]
         have hbt : behindTask c j.task m = true := by
@@ -362,7 +410,7 @@ theorem behind_count (h : ObeysCut c r U) {j : Job n} {L T : Nat} {X : Fin n →
           rw [← hm]
           simpa using hl
         rw [ite_eq_left hbt]
-        have hsh := hb.early_behind_share h hΔ hl hs
+        have hsh := hb.early_behind_share_at h hΔ hl hs
         rw [hm] at hsh
         exact Nat.le_trans hsame hsh
       · rw [cnt_none Δ fun e he => by
@@ -376,10 +424,10 @@ theorem behind_count (h : ObeysCut c r U) {j : Job n} {L T : Nat} {X : Fin n →
       obtain ⟨l, hr, hl, hs⟩ := runsSome_iff.mp hpe
       have hsame : cnt early a Δ ≤ cnt (isRun r l) a Δ := cnt_mono Δ fun e' he' hpe' => by
         obtain ⟨l', hr', hl', hs'⟩ := runsSome_iff.mp hpe'
-        have := hb.one_early_behind h hc (Nat.le_add_right a e) (by omega) (Nat.le_add_right a e')
+        have := hb.one_early_behind_at h hc (Nat.le_add_right a e) (by omega) (Nat.le_add_right a e')
           (by omega) hr hr' hl hl' hs hs'
         simp [isRun, hr', this]
-      exact Nat.le_trans hsame (hb.early_behind_count h hΔ hl hs hB)
+      exact Nat.le_trans hsame (hb.early_behind_count_at h hΔ hl hs hB)
     · rw [cnt_none Δ fun e he => by
         cases hpe : early (a + e) with
         | false => rfl
@@ -394,11 +442,19 @@ theorem behind_count (h : ObeysCut c r U) {j : Job n} {L T : Nat} {X : Fin n →
     exact Nat.le_trans (cnt_prefix _ a (by omega)) (ho.behind j a b rfl hb hbL hbT m)
   omega
 
+theorem behind_count (h : ObeysCut c r U) {j : Job n} {L T : Nat} {X : Fin n → Nat}
+    (ho : Order c r j.task L X T)
+    {a b B Δ : Nat} (hb : Busy c r j a b) (hbL : b ≤ a + L) (hbT : b ≤ T) (hΔ : a + Δ ≤ b)
+    (hB : Blocking c j.task B) {p : Nat → Bool}
+    (hp : ∀ e < Δ, p (a + e) = true → ∃ l, r.runs (a + e) = some l ∧ Behind c j l) :
+    cnt p a Δ ≤ B + total X :=
+  behind_count_at (h := h.by (0)) (ho := ho) (hb := hb) (hbL := hbL) (hbT := hbT) (hΔ := hΔ) (hB := hB) (hp := hp)
+
 /-- **A busy interval ends by `L`**, when `L` covers the blocking, the
 dispatch rule's count and all that competing tasks release in it. -/
-theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level ≤ U)
+theorem quiet_by_at (h : ObeysCutBy c r U H) {j : Job n} (hU : (c.task j.task).level ≤ U)
     {X : Fin n → Nat} {a B L T : Nat}
-    (ho : Order c r j.task L X T) (hT : a + L ≤ T)
+    (ho : Order c r j.task L X T) (hT : a + L ≤ T) (hH : a + L ≤ H + 1)
     (hB : Blocking c j.task B)
     (hL : B + total X + sumOver n (competes c j.task) (fun m => demand c m L) ≤ L)
     (hb : Busy c r j a (a + L)) : Quiet c r j (a + L) := by
@@ -413,7 +469,7 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
   have hsplit := cnt_mono (p := fun _ => true)
     (q := fun t => runsSome r (Behind c j) t || runsSome r (fun y => ¬ Behind c j y) t)
     (a := a) L fun e he _ => by
-      obtain ⟨y, _, _, hy⟩ := hb.waiting h (Nat.le_add_right a e) (Nat.add_lt_add_left he a)
+      obtain ⟨y, _, _, hy⟩ := hb.waiting_at h (Nat.le_add_right a e) (Nat.add_lt_add_left he a)
       cases hr : r.runs (a + e) with
       | none => exact absurd hr (h.never_idle y _ hy)
       | some z =>
@@ -422,7 +478,7 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
         · rw [runsSome_of (P := fun y => ¬ Behind c j y) hr hz, Bool.or_true]
   have hor := cnt_or (fun t => runsSome r (Behind c j) t)
     (fun t => runsSome r (fun y => ¬ Behind c j y) t) a L
-  have hbehind := behind_count h ho hb (Nat.le_refl _) hT (Nat.le_refl _) hB
+  have hbehind := behind_count_at h ho hb (Nat.le_refl _) hT (Nat.le_refl _) hB
     (p := fun t => runsSome r (Behind c j) t) fun e _ he => runsSome_iff.mp he
   have hcover := cnt_cover (List.finRange n)
     (fun m t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t)
@@ -431,12 +487,12 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
       exact ⟨y.task, List.mem_finRange _, runsSome_of hr ⟨hy, rfl⟩⟩
   have hindex : ∀ {e : Nat} {y : Job n}, e < L → r.runs (a + e) = some y → ¬ Behind c j y →
       y.index < a + L ∧ releasedIn r y.task a L y.index = true := fun {e y} he hr hy => by
-    have h₁ := hb.released_since h (Nat.le_add_right a e) hr hy
+    have h₁ := hb.released_since_at h (Nat.le_add_right a e) hr hy
     have h₂ := (h.only_pending y _ hr).1
-    have h₃ := index_le_release h y.task
+    have h₃ := index_le_release_at h y.task
       (Nat.le_trans (level_le_of_competing hy) hU) y.index
     exact ⟨by omega, decide_eq_true ⟨h₁, by omega⟩⟩
-  have htask : ∀ m, (c.task m).level ≤ U → _ := fun m hm => task_demand h m hm a L (a + L)
+  have htask : ∀ m, (c.task m).level ≤ U → _ := fun m hm => task_demand_at h m hm a L (a + L) hH
     (p := fun t => runsSome r (fun y => ¬ Behind c j y ∧ y.task = m) t) (b := a) (Δ := L)
     fun e he hpe => by
       obtain ⟨y, hr, hy, rfl⟩ := runsSome_iff.mp hpe
@@ -455,7 +511,7 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
     rw [competes_of_competing hcomp]
     refine (htask x.task (Nat.le_trans (level_le_of_competing hcomp) hU)).2
       ⟨x.index, ?_, decide_eq_true ⟨hsince, hrel⟩, ?_⟩
-    · have := index_le_release h x.task (Nat.le_trans (level_le_of_competing hcomp) hU) x.index
+    · have := index_le_release_at h x.task (Nat.le_trans (level_le_of_competing hcomp) hU) x.index
       omega
     · have h₁ := cnt_isRun_le_service (r := r) x a L
       have h₃ : ¬ r.cost x ≤ r.schedule.service x (a + L) := hnc
@@ -465,6 +521,14 @@ theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level �
   unfold sumOver at hL
   dsimp only at hL
   omega
+
+theorem quiet_by (h : ObeysCut c r U) {j : Job n} (hU : (c.task j.task).level ≤ U)
+    {X : Fin n → Nat} {a B L T : Nat}
+    (ho : Order c r j.task L X T) (hT : a + L ≤ T)
+    (hB : Blocking c j.task B)
+    (hL : B + total X + sumOver n (competes c j.task) (fun m => demand c m L) ≤ L)
+    (hb : Busy c r j a (a + L)) : Quiet c r j (a + L) :=
+  quiet_by_at (h.by (a + L)) hU ho hT (Nat.le_succ _) hB hL hb
 
 /-- The last instant up to `m` at which `P` holds. -/
 theorem last_upto {P : Nat → Prop} (h0 : P 0) (m : Nat) :

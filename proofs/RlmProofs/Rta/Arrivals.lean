@@ -116,4 +116,71 @@ theorem release_after (h : Releases T J nominal release) {a k : Nat} (hk : a ≤
 
 end Releases
 
+/-! ## Releases kept up to a horizon (#206) -/
+
+/-- **A task's releases up to `H`**: its nominal releases at least `T` apart
+and no job released before its nominal release, everywhere; and no job late
+beyond its jitter, asked of each job whose lateness could show before `H`:
+released before `H`, or due by its jitter before `H`. -/
+structure ReleasesBy (T J : Nat) (nom rel : Nat → Nat) (H : Nat) : Prop where
+  apart : ∀ k, nom k + T ≤ nom (k + 1)
+  not_early : ∀ k, nom k ≤ rel k
+  late_by : ∀ k, (rel k < H ∨ nom k + J < H) → rel k ≤ nom k + J
+
+theorem ReleasesBy.mono {T J H H' : Nat} {nom rel : Nat → Nat} (h : ReleasesBy T J nom rel H)
+    (hle : H' ≤ H) : ReleasesBy T J nom rel H' :=
+  ⟨h.apart, h.not_early, fun k hk => h.late_by k (by omega)⟩
+
+theorem Releases.toBy {T J : Nat} {nom rel : Nat → Nat} (h : Releases T J nom rel) (H : Nat) :
+    ReleasesBy T J nom rel H :=
+  ⟨h.apart, h.not_early, fun k _ => h.late_by k⟩
+
+/-- Kept up to every horizon is kept. -/
+theorem ReleasesBy.releases {T J : Nat} {nom rel : Nat → Nat} (h : ∀ H, ReleasesBy T J nom rel H) :
+    Releases T J nom rel :=
+  ⟨(h 0).apart, (h 0).not_early, fun k => (h (rel k + 1)).late_by k (Or.inl (Nat.lt_succ_self _))⟩
+
+namespace ReleasesBy
+
+variable {T J H : Nat} {nominal release : Nat → Nat}
+
+theorem nominal_apart (h : ReleasesBy T J nominal release H) (k q : Nat) :
+    nominal k + q * T ≤ nominal (k + q) := by
+  induction q with
+  | zero => simp
+  | succ q ih =>
+    have := h.apart (k + q)
+    rw [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc k q 1]
+    omega
+
+/-- A job released by the horizon is not late: before it, `late_by` holds,
+and at it, a job late beyond its jitter would be due before `H`. -/
+theorem late_le (h : ReleasesBy T J nominal release H) {k : Nat} (hk : release k ≤ H) :
+    release k ≤ nominal k + J := by
+  by_cases hlt : release k < H
+  · exact h.late_by k (Or.inl hlt)
+  · by_cases hn : nominal k + J < H
+    · exact h.late_by k (Or.inr hn)
+    · omega
+
+/-- **At most `eta T J Δ` jobs are released in `[a, a + Δ)`**, for a window
+whose instants are all by the horizon. -/
+theorem releases_in_window (h : ReleasesBy T J nominal release H) (hT : 0 < T) (a Δ n : Nat)
+    (hH : a + Δ ≤ H + 1) :
+    countTo (fun k => decide (a ≤ release k ∧ release k < a + Δ)) n ≤ eta T J Δ := by
+  refine countTo_le_span (fun k k' hk hk' => ?_) n
+  have hk := of_decide_eq_true hk
+  have hk' := of_decide_eq_true hk'
+  by_cases hle : k' ≤ k
+  · have : 1 ≤ eta T J Δ := le_eta (m := 0) hT (by omega)
+    omega
+  · obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_le hle)
+    have h₁ := h.nominal_apart k q
+    have h₂ := h.not_early (k + q)
+    have h₃ := h.late_le (k := k) (by omega)
+    have := le_eta (m := q) (J := J) (Δ := Δ) hT (by omega)
+    omega
+
+end ReleasesBy
+
 end RlmProofs.Rta

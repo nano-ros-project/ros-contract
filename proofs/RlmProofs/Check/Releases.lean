@@ -146,4 +146,53 @@ theorem answerAllOwnTailRel_sound {f : CoreFacts n} {rel : Fin n → Bool}
   let ⟨h, hrel⟩ := withReleases_bounded ha
   ⟨hrel, answerAllOwnTail_sound_cut h⟩
 
+/-! ## At a horizon (#206) -/
+
+/-- `answerTaskTailRel_sound` at a horizon: with the releases kept up to `H`,
+every job whose bound is by `H` is done by it. -/
+theorem answerTaskTailRel_sound_by {f : CoreFacts n} {rel : Fin n → Bool} {tc : Option (Fin n → Nat)}
+    {tl : Option (TailLock n)} {i : Fin n} {w : Found} {o : Origin} {R : Nat}
+    (ha : answerTaskTailRel f rel tc tl i w o R = .bounded) :
+    (∀ m, (f.task m).level ≤ (f.task i).level → rel m = true) ∧
+    ∃ c : Core n, c.task = (effectiveTask f tc).task ∧
+      ∀ r H, RunsCutBy (effectiveTask f tc) c r (c.task i).level H → ∀ k,
+        o.of r i k + R ≤ H → r.schedule.completed_by ⟨i, k⟩ (o.of r i k + R) :=
+  let ⟨h, hrel⟩ := withReleases_bounded ha
+  ⟨hrel, answerTaskTail_sound_cut_by h⟩
+
+/-- `answerOwnTailRel_sound` at a horizon. -/
+theorem answerOwnTailRel_sound_by {f : CoreFacts n} {rel : Fin n → Bool} {tc : Option (Fin n → Nat)}
+    {tl : Option (TailLock n)} {i : Fin n} {w : Found} {o : Origin} {R : Nat}
+    (ha : answerOwnTailRel f rel tc tl i w o R = .bounded) :
+    (∀ m, (f.task m).level ≤ (f.task i).level → rel m = true) ∧
+    ∃ c : Core n, c.task = (effectiveTask f tc).task ∧
+      ∀ r H, RunsCutBy (effectiveTask f tc) c r (c.task i).level H →
+        ∀ S : TailSplit f (tc.getD fun _ => 0) r, ∀ k, o.of r i k + R ≤ H →
+          S.callbackDone ⟨i, k⟩ (o.of r i k + R) :=
+  let ⟨h, hrel⟩ := withReleases_bounded ha
+  ⟨hrel, answerOwnTail_sound_cut_by h⟩
+
+/-- `answerAllTaskTailRel_sound` at a horizon. -/
+theorem answerAllTaskTailRel_sound_by {f : CoreFacts n} {rel : Fin n → Bool}
+    {tc : Option (Fin n → Nat)} {tl : Option (TailLock n)} {w : Fin n → Found} {o : Origin}
+    {R : Fin n → Nat} {i : Fin n} (ha : answerAllTaskTailRel f rel tc tl w o R i = .bounded) :
+    (∀ m, (f.task m).level ≤ (f.task i).level → rel m = true) ∧
+    ∃ c : Core n, c.task = (effectiveTask f tc).task ∧
+      ∀ r H, RunsAllCutBy (effectiveTask f tc) c r (c.task i).level H → ∀ k,
+        o.of r i k + R i ≤ H → r.schedule.completed_by ⟨i, k⟩ (o.of r i k + R i) :=
+  let ⟨h, hrel⟩ := withReleases_bounded ha
+  ⟨hrel, answerAllTaskTail_sound_cut_by h⟩
+
+/-- `answerAllOwnTailRel_sound` at a horizon. -/
+theorem answerAllOwnTailRel_sound_by {f : CoreFacts n} {rel : Fin n → Bool}
+    {tc : Option (Fin n → Nat)} {tl : Option (TailLock n)} {w : Fin n → Found} {o : Origin}
+    {R : Fin n → Nat} {i : Fin n} (ha : answerAllOwnTailRel f rel tc tl w o R i = .bounded) :
+    (∀ m, (f.task m).level ≤ (f.task i).level → rel m = true) ∧
+    ∃ c : Core n, c.task = (effectiveTask f tc).task ∧
+      ∀ r H, RunsAllCutBy (effectiveTask f tc) c r (c.task i).level H →
+        ∀ S : TailSplit f (tc.getD fun _ => 0) r, ∀ k, o.of r i k + R i ≤ H →
+          S.callbackDone ⟨i, k⟩ (o.of r i k + R i) :=
+  let ⟨h, hrel⟩ := withReleases_bounded ha
+  ⟨hrel, answerAllOwnTail_sound_cut_by h⟩
+
 end RlmProofs.Check

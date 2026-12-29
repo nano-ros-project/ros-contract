@@ -45,7 +45,7 @@ exceeded by 2); justifying it needs a window from the release instead.
 -/
 namespace RlmProofs.Rta
 
-variable {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat}
+variable {n : Nat} {c : Core n} {r : CoreRun n} {U H : Nat}
 
 /-! ## Counting through a strictly increasing map -/
 
@@ -224,7 +224,7 @@ theorem Passes.once_ne {l T : Nat} {E : Job n → Nat → Prop} {slot : Fin n �
 
 /-- A started, unfinished job of the level or a more urgent one keeps any job
 of the level off the CPU. -/
-theorem held_off (h : ObeysCut c r U) {x y : Job n} {u l : Nat} (hx : r.runs u = some x)
+theorem held_off (h : ObeysCutBy c r U H) {x y : Job n} {u l : Nat} (hx : r.runs u = some x)
     (hxl : (c.task x.task).level = l) (hyl : (c.task y.task).level ≤ l) (hne : y ≠ x)
     (hs : r.started y u) (hp : r.pending y u) : False := by
   have := h.hold y x u hx hne hs hp
@@ -239,7 +239,7 @@ variable {j : Job n} {a b : Nat}
 before a job behind `j` starts in it: one that was waiting at its front, or
 one of the same callback that the pass started first. It was released in the
 interval and is done by then. -/
-theorem front_job {l T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
+theorem front_job {l T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
     (hbT : b ≤ T)
     (hjl : (c.task j.task).level = l) {x : Job n} {u : Nat} (hx : StartsAt r x u) (hxb : Behind c j x)
     (hxl : (c.task x.task).level = l) (hub : u < b) (hpass : P.pass a < P.pass u)
@@ -250,7 +250,7 @@ theorem front_job {l T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} 
   have haf : a < f := Nat.not_le.mp fun hfa => by
     have := P.mono hfa
     omega
-  obtain ⟨y, hy, hrel, hpend⟩ := hb.waiting h (Nat.le_of_lt haf) (by omega)
+  obtain ⟨y, hy, hrel, hpend⟩ := hb.waiting_at h (Nat.le_of_lt haf) (by omega)
   -- What competes with `j` and starts before `u` is done by `u`.
   have done_by : ∀ {w : Job n}, ¬ Behind c j w → r.started w u → r.release w.task w.index ≤ u →
       r.schedule.completed_by w u := fun {w} hw hs hrw => Classical.byContradiction fun hnd => by
@@ -267,7 +267,7 @@ theorem front_job {l T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} 
       dsimp only at hy ⊢
       rw [hzl, hzr]
       exact hy
-    have hzrel := hb.released_since h (by omega) hzv.1 hzc
+    have hzrel := hb.released_since_at h (by omega) hzv.1 hzc
     have hpv : P.pass v = P.pass u := Nat.le_antisymm (P.mono (Nat.le_of_lt hvu)) (hfp ▸ P.mono hfv)
     refine ⟨v, z, by omega, Nat.le_of_lt hvu, hpv, hzc, hzrel, h.only_pending z v hzv.1,
       done_by hzc (started_after hzv.1 hvu) ?_⟩
@@ -320,25 +320,31 @@ theorem late_starts {j : Job n} {a b : Nat} (m : Fin n) :
     exact hy
 
 /-- And by an index below `b`, for a task under the cut. -/
-theorem late_covered (h : ObeysCut c r U) {j : Job n} {a b : Nat} (m : Fin n)
+theorem late_covered_at (h : ObeysCutBy c r U H) {j : Job n} {a b : Nat} (m : Fin n)
     (hm : (c.task m).level ≤ U) :
     ∀ e < b - a, lateBehind c r j a m (a + e) = true →
       ∃ k < b, startsIn c r j m a b k = true ∧ r.runs (a + e) = some ⟨m, k⟩ := by
   intro e he hl
   obtain ⟨k, hs, hr⟩ := late_starts m e he hl
-  have h₁ := index_le_release h m hm k
+  have h₁ := index_le_release_at h m hm k
   have h₂ := (h.only_pending _ _ hr).1
   exact ⟨k, by dsimp only at h₂; omega, hs, hr⟩
+
+theorem late_covered (h : ObeysCut c r U) {j : Job n} {a b : Nat} (m : Fin n)
+    (hm : (c.task m).level ≤ U) :
+    ∀ e < b - a, lateBehind c r j a m (a + e) = true →
+      ∃ k < b, startsIn c r j m a b k = true ∧ r.runs (a + e) = some ⟨m, k⟩ :=
+  late_covered_at (h := h.by (0)) (m := m) (hm := hm)
 
 theorem cdec {p : Prop} : @decide p (Classical.propDecidable p) = true ↔ p :=
   @decide_eq_true_iff _ (Classical.propDecidable _)
 
 /-- What a job behind `j` that starts inside its busy interval is at `j`'s level:
 a less urgent one waits while a competing job does (rule 5). -/
-theorem Busy.behind_level (h : ObeysCut c r U) {j : Job n} {a b : Nat} (hb : Busy c r j a b) {x : Job n}
+theorem Busy.behind_level (h : ObeysCutBy c r U H) {j : Job n} {a b : Nat} (hb : Busy c r j a b) {x : Job n}
     {u : Nat} (hx : StartsAt r x u) (hau : a ≤ u) (hub : u < b) (hxb : Behind c j x) :
     (c.task x.task).level = (c.task j.task).level := by
-  obtain ⟨y, hy, _, hp⟩ := hb.waiting h hau hub
+  obtain ⟨y, hy, _, hp⟩ := hb.waiting_at h hau hub
   have h₁ := level_le_of_behind hxb
   have h₂ := level_le_of_competing hy
   have h₃ := h.start x y u hx.1 hx.2 hp
@@ -391,7 +397,7 @@ theorem indices_le_starts {m : Fin n} :
     exact congrArg Job.index this
 
 /-- Two jobs of a task start in different passes. -/
-theorem passes_differ {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b) (hbT : b ≤ T)
+theorem passes_differ {T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b) (hbT : b ≤ T)
     (hjl : (c.task j.task).level = l) {m : Fin n} {t t' : Nat}
     (ht : startAt c r j m a b t = true) (ht' : startAt c r j m a b t' = true) (hne : t ≠ t')
     (hE : ∀ z w, E z w → z.task ≠ m) :
@@ -404,7 +410,7 @@ theorem passes_differ {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop
   exact hne (starts_unique hx hx')
 
 /-- At most one of them starts in the pass the interval begins in. -/
-theorem first_pass_one {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b) (hbT : b ≤ T)
+theorem first_pass_one {T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b) (hbT : b ≤ T)
     (hjl : (c.task j.task).level = l) {m : Fin n} (hE : ∀ z w, E z w → z.task ≠ m) :
     countTo (fun t => startAt c r j m a b t && decide (P.pass t = P.pass a)) b ≤ 1 := by
   have := count_le_of_inj (P := fun t => startAt c r j m a b t && decide (P.pass t = P.pass a))
@@ -416,7 +422,7 @@ theorem first_pass_one {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Pro
   simpa [countTo_single 0] using this
 
 /-- Each start in a later pass uses up a competing job, which finishes before it. -/
-theorem later_pass_finish {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
+theorem later_pass_finish {T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
     (hbT : b ≤ T)
     (hjl : (c.task j.task).level = l) {m : Fin n} {t : Nat} (hE : ∀ z w, E z w → z.task ≠ m)
     (ht : (startAt c r j m a b t && decide (P.pass t ≠ P.pass a)) = true) :
@@ -433,7 +439,7 @@ theorem later_pass_finish {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → 
     runs_of_completes hne hce, hce⟩⟩
 
 /-- So starts in later passes are no more than the finishes. -/
-theorem later_passes_le {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
+theorem later_passes_le {T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
     (hbT : b ≤ T)
     (hjl : (c.task j.task).level = l) {m : Fin n} (hE : ∀ z w, E z w → z.task ≠ m) :
     countTo (fun t => startAt c r j m a b t && decide (P.pass t ≠ P.pass a)) b ≤
@@ -463,7 +469,7 @@ theorem later_passes_le {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Pr
 
 /-- A job runs for the last time once, so finishes of `p`'s jobs are no more
 than its releases in the interval. -/
-theorem finishes_le_releases (h : ObeysCut c r U) (hab : a ≤ b) (p : Fin n)
+theorem finishes_le_releases (h : ObeysCutBy c r U H) (hab : a ≤ b) (p : Fin n)
     (hp : (c.task p).level ≤ U) :
     countTo (finishOf r p a b) b ≤ countTo (releasedIn r p a (b - a)) b := by
   refine count_le_of_inj (g := fun t => if ht : finishOf r p a b t = true then
@@ -471,7 +477,7 @@ theorem finishes_le_releases (h : ObeysCut c r U) (hab : a ≤ b) (p : Fin n)
   · simp only [ht, ↓reduceDIte]
     obtain ⟨h₁, h₂, _, _⟩ := Classical.choose_spec (cdec.mp ht)
     refine ⟨decide_eq_true ⟨h₁, by omega⟩, ?_⟩
-    have := index_le_release h p hp (Classical.choose (cdec.mp ht))
+    have := index_le_release_at h p hp (Classical.choose (cdec.mp ht))
     omega
   · simp only [ht, ht', ↓reduceDIte] at he
     obtain ⟨_, _, hr, hc⟩ := Classical.choose_spec (cdec.mp ht)
@@ -484,8 +490,8 @@ theorem finishes_le_releases (h : ObeysCut c r U) (hab : a ≤ b) (p : Fin n)
     · exact (h.only_pending _ t hr).2 (completed_mono hlt hc')
 
 /-- The finishes, task by task. -/
-theorem finishes_le (h : ObeysCut c r U) (hU : (c.task j.task).level ≤ U) (hab : a ≤ b) {L : Nat}
-    (hbL : b ≤ a + L) :
+theorem finishes_le (h : ObeysCutBy c r U H) (hU : (c.task j.task).level ≤ U) (hab : a ≤ b) {L : Nat}
+    (hbL : b ≤ a + L) (hbH : b ≤ H + 1) :
     countTo (finishAt c r j a b) b ≤
       sumOver n (competes c j.task) fun p => eta (c.task p).period (c.task p).jitter L := by
   rw [countTo_eq_cnt]
@@ -505,7 +511,7 @@ theorem finishes_le (h : ObeysCut c r U) (hU : (c.task j.task).level ≤ U) (hab
       have hp := Nat.le_trans (level_le_of_competes hK) hU
       refine Nat.le_trans (finishes_le_releases h hab p hp)
         (Nat.le_trans ?_ (eta_mono _ _ (by omega : b - a ≤ L)))
-      exact (h.releases p hp).releases_in_window (c.period_pos p) a (b - a) b
+      exact (h.releases p hp).releases_in_window (c.period_pos p) a (b - a) b (by omega)
 
 end Count
 
@@ -526,9 +532,9 @@ The count needs `once` and `front` only for the task it counts: a start that
 `E` allows is one of a task `B` marks, and such a task is counted by `W`,
 whatever bounds it (nano-ros #7464, #7528: under option C a subscription runs
 several of its waiting messages in one pass). -/
-theorem order_of_passes_with {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c.task i).level ≤ U)
+theorem order_of_passes_with {T : Nat} (h : ObeysCutBy c r U H) {i : Fin n} (hU : (c.task i).level ≤ U)
     {E : Job n → Nat → Prop}
-    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (B : Fin n → Bool)
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (hTH : T ≤ H) (B : Fin n → Bool)
     (hE : ∀ y v, E y v → B y.task = true) (W : Fin n → Nat)
     (hW : ∀ (j : Job n) a b, j.task = i → Busy c r j a b → b ≤ a + L → b ≤ T →
       ∀ m, B m = true → cnt (lateBehind c r j a m) a (b - a) ≤ W m) :
@@ -552,8 +558,8 @@ theorem order_of_passes_with {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c
     exact hm ⟨hl, by omega⟩
   rw [passCount, ite_eq_left hm]
   rcases Nat.lt_or_ge a b with hab | hba
-  · have hcount := (task_count h m (startsIn c r j m a b) b
-      (late_covered h m (by rw [hm.1]; exact hU))).1
+  · have hcount := (task_count_at h m (startsIn c r j m a b) b
+      (late_covered_at h m (by rw [hm.1]; exact hU))).1
     refine Nat.le_trans hcount (Nat.mul_le_mul_right _ ?_)
     have hsplit : countTo (startAt c r j m a b) b ≤
         countTo (fun t => startAt c r j m a b t && decide (P.pass t = P.pass a)) b +
@@ -564,7 +570,7 @@ theorem order_of_passes_with {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c
       by_cases hp : P.pass e = P.pass a <;> simp [he, hp]
     have h₁ := first_pass_one h P hb hbT rfl (m := m) hEm
     have h₂ := later_passes_le h P hb hbT rfl (m := m) hEm
-    have h₃ := finishes_le h hU (Nat.le_of_lt hab) hbL (j := j)
+    have h₃ := finishes_le h hU (Nat.le_of_lt hab) hbL (by omega) (j := j)
     have h₄ := indices_le_starts (c := c) (r := r) (j := j) (m := m) (a := a) (b := b)
     omega
   · have : b - a = 0 := by omega
@@ -572,11 +578,15 @@ theorem order_of_passes_with {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c
     exact Nat.zero_le _
 
 /-- **What passes give `Order`**, where no start is an exception. -/
-theorem order_of_passes {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c.task i).level ≤ U) {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot)
-    (L : Nat) : Order c r i L (passCount c i L) T := by
-  have o := order_of_passes_with h hU P L (fun _ => false) (fun _ _ hf => hf.elim) (fun _ => 0)
+theorem order_of_passes_at {T : Nat} (h : ObeysCutBy c r U H) {i : Fin n} (hU : (c.task i).level ≤ U) {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot)
+    (L : Nat) (hTH : T ≤ H) : Order c r i L (passCount c i L) T := by
+  have o := order_of_passes_with h hU P L hTH (fun _ => false) (fun _ _ hf => hf.elim) (fun _ => 0)
     (fun _ _ _ _ _ _ _ _ hm => Bool.noConfusion hm)
   exact ⟨o.own, fun j a b hj hb hbL hbT m => by simpa using o.behind j a b hj hb hbL hbT m⟩
+
+theorem order_of_passes {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c.task i).level ≤ U) {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot)
+    (L : Nat) : Order c r i L (passCount c i L) T :=
+  order_of_passes_at (h := h.by (T)) (hU := hU) (P := P) (L := L) (hTH := Nat.le_refl _)
 
 /-- **From the nominal release, on a level that works in passes.** Assumes
 that the executor schedules by rules 1 to 4 and 6 (`Obeys`) and by `Passes`

@@ -25,7 +25,7 @@ is not settled here.
 
 namespace RlmProofs.Rta
 
-variable {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat}
+variable {n : Nat} {c : Core n} {r : CoreRun n} {U H : Nat}
 
 /-- Competing with `i`, on its level. -/
 def sameComp (c : Core n) (i p : Fin n) : Bool :=
@@ -59,7 +59,7 @@ variable {j : Job n} {a b : Nat} {l : Nat}
 
 /-- **Each start behind `j` in a later pass is tied to a job of `j`'s level**,
 in that pass: one released by the start, or one that finishes before it. -/
-theorem level_event {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
+theorem level_event {T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
     (hbT : b ≤ T) (hjl : (c.task j.task).level = l) {x : Job n} {u : Nat} (hx : StartsAt r x u)
     (hxb : Behind c j x) (hxl : (c.task x.task).level = l) (hau : a ≤ u) (hub : u < b)
     (hpass : P.pass a < P.pass u) (hE : ∀ z w, E z w → z.task ≠ x.task) :
@@ -87,7 +87,7 @@ theorem level_event {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} 
     intro w s hw hwl hfs hsu hp hd
     obtain ⟨e, hse, heu, hne, hce⟩ := crossing (Q := r.schedule.completed_by w) hp.2 hd hsu
     have hre := runs_of_completes hne hce
-    have hrel := hb.released_since h (by omega) hre hw
+    have hrel := hb.released_since_at h (by omega) hre hw
     have hrb := (h.only_pending w e hre).1
     refine ⟨e, hpe (by omega) (Nat.le_of_lt heu), Nat.le_of_lt heu, Or.inl ⟨heu, cdec.mpr
       ⟨by omega, by omega, w, hw, hwl.trans hjl.symm, hrel, by omega, hre, hce⟩⟩⟩
@@ -110,7 +110,7 @@ theorem level_event {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} 
           (fun z v hzv hzt hfv hvu => hz ⟨z, v, hzv, hzt, hfv, hvu⟩) (Behind.of_competing hy hxb)) rfl
       exact fin_of hy hyl (Nat.le_refl f) hfu hpend (done_by hy hstarted (Nat.le_trans hpend.1 hfu))
   · -- The job waiting at `u` is of `j`'s level, and was not waiting at `f`.
-    obtain ⟨y, hy, hrel, hpend⟩ := hb.waiting h hau hub
+    obtain ⟨y, hy, hrel, hpend⟩ := hb.waiting_at h hau hub
     have hyl : (c.task y.task).level = l := by
       have h₁ := hjl ▸ level_le_of_competing hy
       have h₂ := h.start x y u hx.1 hx.2 hpend
@@ -136,7 +136,7 @@ theorem countTo_interleave (R1 R0 : Nat → Bool) : ∀ N,
     omega
 
 /-- So starts in later passes are no more than those releases and finishes. -/
-theorem later_passes_le_level {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
+theorem later_passes_le_level {T : Nat} (h : ObeysCutBy c r U H) {E : Job n → Nat → Prop} {slot : Fin n → Nat} (P : Passes c r l T E slot) (hb : Busy c r j a b)
     (hbT : b ≤ T) (hjl : (c.task j.task).level = l) {m : Fin n} (hE : ∀ z w, E z w → z.task ≠ m) :
     countTo (fun t => startAt c r j m a b t && decide (P.pass t ≠ P.pass a)) b ≤
       countTo (finSame c r j a b) b + countTo (relSame c r j a b) b := by
@@ -187,14 +187,14 @@ theorem later_passes_le_level {T : Nat} (h : ObeysCut c r U) {E : Job n → Nat 
 
 /-- A job is released once, so release instants of `p` are no more than its
 releases. -/
-theorem rels_le_releases (h : ObeysCut c r U) (hab : a ≤ b) (p : Fin n) (hp : (c.task p).level ≤ U) :
+theorem rels_le_releases (h : ObeysCutBy c r U H) (hab : a ≤ b) (p : Fin n) (hp : (c.task p).level ≤ U) :
     countTo (relOf r p a b) b ≤ countTo (releasedIn r p a (b - a)) b := by
   refine count_le_of_inj (g := fun t => if ht : relOf r p a b t = true then
       Classical.choose (cdec.mp ht) else 0) b (fun t _ ht => ?_) (fun t t' _ _ ht ht' he => ?_)
   · simp only [ht, ↓reduceDIte]
     obtain ⟨h₁, h₂, _⟩ := Classical.choose_spec (cdec.mp ht)
     refine ⟨decide_eq_true ⟨h₁, by omega⟩, ?_⟩
-    have := index_le_release h p hp (Classical.choose (cdec.mp ht))
+    have := index_le_release_at h p hp (Classical.choose (cdec.mp ht))
     omega
   · simp only [ht, ht', ↓reduceDIte] at he
     obtain ⟨_, _, hr⟩ := Classical.choose_spec (cdec.mp ht)
@@ -202,7 +202,8 @@ theorem rels_le_releases (h : ObeysCut c r U) (hab : a ≤ b) (p : Fin n) (hp : 
     rw [he] at hr
     exact hr.symm.trans hr'
 
-theorem finSame_le (h : ObeysCut c r U) (hU : (c.task j.task).level ≤ U) (hab : a ≤ b) {L : Nat} (hbL : b ≤ a + L) :
+theorem finSame_le (h : ObeysCutBy c r U H) (hU : (c.task j.task).level ≤ U) (hab : a ≤ b) {L : Nat} (hbL : b ≤ a + L)
+    (hbH : b ≤ H + 1) :
     countTo (finSame c r j a b) b ≤
       sumOver n (sameComp c j.task) fun p => eta (c.task p).period (c.task p).jitter L := by
   rw [countTo_eq_cnt]
@@ -222,9 +223,10 @@ theorem finSame_le (h : ObeysCut c r U) (hU : (c.task j.task).level ≤ U) (hab 
       have hp := Nat.le_trans (level_le_of_sameComp hK) hU
       refine Nat.le_trans (finishes_le_releases h hab p hp)
         (Nat.le_trans ?_ (eta_mono _ _ (by omega : b - a ≤ L)))
-      exact (h.releases p hp).releases_in_window (c.period_pos p) a (b - a) b
+      exact (h.releases p hp).releases_in_window (c.period_pos p) a (b - a) b (by omega)
 
-theorem relSame_le (h : ObeysCut c r U) (hU : (c.task j.task).level ≤ U) (hab : a ≤ b) {L : Nat} (hbL : b ≤ a + L) :
+theorem relSame_le (h : ObeysCutBy c r U H) (hU : (c.task j.task).level ≤ U) (hab : a ≤ b) {L : Nat} (hbL : b ≤ a + L)
+    (hbH : b ≤ H + 1) :
     countTo (relSame c r j a b) b ≤
       sumOver n (sameComp c j.task) fun p => eta (c.task p).period (c.task p).jitter L := by
   rw [countTo_eq_cnt]
@@ -244,7 +246,7 @@ theorem relSame_le (h : ObeysCut c r U) (hU : (c.task j.task).level ≤ U) (hab 
       have hp := Nat.le_trans (level_le_of_sameComp hK) hU
       refine Nat.le_trans (rels_le_releases h hab p hp)
         (Nat.le_trans ?_ (eta_mono _ _ (by omega : b - a ≤ L)))
-      exact (h.releases p hp).releases_in_window (c.period_pos p) a (b - a) b
+      exact (h.releases p hp).releases_in_window (c.period_pos p) a (b - a) b (by omega)
 
 end LevelCount
 
@@ -258,9 +260,10 @@ def passCountLevel (c : Core n) (i : Fin n) (L : Nat) (m : Fin n) : Nat :=
 
 /-- **What passes give `Order`, by `i`'s level**, a task `B` marks counted by
 `W` (`order_of_passes_with`). -/
-theorem order_of_passes_level_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
+theorem order_of_passes_level_with {T : Nat} (h : ObeysCutBy c r U H) {i : Fin n}
     (hU : (c.task i).level ≤ U) {E : Job n → Nat → Prop}
-    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (B : Fin n → Bool)
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (hTH : T ≤ H)
+    (B : Fin n → Bool)
     (hE : ∀ y v, E y v → B y.task = true) (W : Fin n → Nat)
     (hW : ∀ (j : Job n) a b, j.task = i → Busy c r j a b → b ≤ a + L → b ≤ T →
       ∀ m, B m = true → cnt (lateBehind c r j a m) a (b - a) ≤ W m) :
@@ -284,8 +287,8 @@ theorem order_of_passes_level_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
     exact hm ⟨hl, by omega⟩
   rw [passCountLevel, ite_eq_left hm]
   rcases Nat.lt_or_ge a b with hab | hba
-  · have hcount := (task_count h m (startsIn c r j m a b) b
-      (late_covered h m (by rw [hm.1]; exact hU))).1
+  · have hcount := (task_count_at h m (startsIn c r j m a b) b
+      (late_covered_at h m (by rw [hm.1]; exact hU))).1
     refine Nat.le_trans hcount (Nat.mul_le_mul_right _ ?_)
     have hsplit : countTo (startAt c r j m a b) b ≤
         countTo (fun t => startAt c r j m a b t && decide (P.pass t = P.pass a)) b +
@@ -296,8 +299,8 @@ theorem order_of_passes_level_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
       by_cases hp : P.pass e = P.pass a <;> simp [he, hp]
     have h₁ := first_pass_one h P hb hbT rfl (m := m) hEm
     have h₂ := later_passes_le_level h P hb hbT rfl (m := m) hEm
-    have h₃ := finSame_le h hU (Nat.le_of_lt hab) hbL (j := j)
-    have h₃' := relSame_le h hU (Nat.le_of_lt hab) hbL (j := j)
+    have h₃ := finSame_le h hU (Nat.le_of_lt hab) hbL (by omega) (j := j)
+    have h₃' := relSame_le h hU (Nat.le_of_lt hab) hbL (by omega) (j := j)
     have h₄ := indices_le_starts (c := c) (r := r) (j := j) (m := m) (a := a) (b := b)
     omega
   · have : b - a = 0 := by omega
@@ -306,9 +309,10 @@ theorem order_of_passes_level_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
 
 /-- **What passes give `Order`, by `i`'s level**, where no start is an
 exception. -/
-theorem order_of_passes_level {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c.task i).level ≤ U)
-    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot) (L : Nat) : Order c r i L (passCountLevel c i L) T := by
-  have o := order_of_passes_level_with h hU P L (fun _ => false) (fun _ _ hf => hf.elim) (fun _ => 0)
+theorem order_of_passes_level {T : Nat} (h : ObeysCutBy c r U H) {i : Fin n} (hU : (c.task i).level ≤ U)
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot) (L : Nat) (hTH : T ≤ H) :
+    Order c r i L (passCountLevel c i L) T := by
+  have o := order_of_passes_level_with h hU P L hTH (fun _ => false) (fun _ _ hf => hf.elim) (fun _ => 0)
     (fun _ _ _ _ _ _ _ _ hm => Bool.noConfusion hm)
   exact ⟨o.own, fun j a b hj hb hbL hbT m => by simpa using o.behind j a b hj hb hbL hbT m⟩
 
@@ -317,25 +321,32 @@ def passCountMin (c : Core n) (i : Fin n) (L : Nat) (m : Fin n) : Nat :=
   min (passCount c i L m) (passCountLevel c i L m)
 
 /-- **What passes give `Order`**, with the smaller count. -/
-theorem order_of_passes_min {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c.task i).level ≤ U)
-    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot) (L : Nat) : Order c r i L (passCountMin c i L) T :=
+theorem order_of_passes_min_at {T : Nat} (h : ObeysCutBy c r U H) {i : Fin n} (hU : (c.task i).level ≤ U)
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot) (L : Nat) (hTH : T ≤ H) :
+    Order c r i L (passCountMin c i L) T :=
   ⟨P.own i rfl, fun j a b hj hb hbL hbT m => Nat.le_min.mpr
-    ⟨(order_of_passes h hU P L).behind j a b hj hb hbL hbT m,
-      (order_of_passes_level h hU P L).behind j a b hj hb hbL hbT m⟩⟩
+    ⟨(order_of_passes_at h hU P L hTH).behind j a b hj hb hbL hbT m,
+      (order_of_passes_level h hU P L hTH).behind j a b hj hb hbL hbT m⟩⟩
+
+theorem order_of_passes_min {T : Nat} (h : ObeysCut c r U) {i : Fin n} (hU : (c.task i).level ≤ U)
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T (fun _ _ => False) slot) (L : Nat) :
+    Order c r i L (passCountMin c i L) T :=
+  order_of_passes_min_at (h := h.by (T)) (hU := hU) (P := P) (L := L) (hTH := Nat.le_refl _)
 
 /-- **What passes give `Order`, with the smaller count**, a task `B` marks
 counted by `W` (nano-ros #7464, #7528). The count needs `once` and `front` only
 for the task it counts, so a level whose subscriptions run several messages in
 one pass (option C) keeps it for every other task. -/
-theorem order_of_passes_min_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
+theorem order_of_passes_min_with_at {T : Nat} (h : ObeysCutBy c r U H) {i : Fin n}
     (hU : (c.task i).level ≤ U) {E : Job n → Nat → Prop}
-    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (B : Fin n → Bool)
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (hTH : T ≤ H)
+    (B : Fin n → Bool)
     (hE : ∀ y v, E y v → B y.task = true) (W : Fin n → Nat)
     (hW : ∀ (j : Job n) a b, j.task = i → Busy c r j a b → b ≤ a + L → b ≤ T →
       ∀ m, B m = true → cnt (lateBehind c r j a m) a (b - a) ≤ W m) :
     Order c r i L (fun m => if B m = true then W m else passCountMin c i L m) T := by
-  have o₁ := order_of_passes_with h hU P L B hE W hW
-  have o₂ := order_of_passes_level_with h hU P L B hE W hW
+  have o₁ := order_of_passes_with h hU P L hTH B hE W hW
+  have o₂ := order_of_passes_level_with h hU P L hTH B hE W hW
   refine ⟨o₁.own, fun j a b hj hb hbL hbT m => ?_⟩
   have h₁ := o₁.behind j a b hj hb hbL hbT m
   have h₂ := o₂.behind j a b hj hb hbL hbT m
@@ -345,6 +356,25 @@ theorem order_of_passes_min_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
   · simp only [hBm] at h₁ h₂ ⊢
     exact Nat.le_min.mpr ⟨h₁, h₂⟩
 
+theorem order_of_passes_min_with {T : Nat} (h : ObeysCut c r U) {i : Fin n}
+    (hU : (c.task i).level ≤ U) {E : Job n → Nat → Prop}
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level T E slot) (L : Nat) (B : Fin n → Bool)
+    (hE : ∀ y v, E y v → B y.task = true) (W : Fin n → Nat)
+    (hW : ∀ (j : Job n) a b, j.task = i → Busy c r j a b → b ≤ a + L → b ≤ T →
+      ∀ m, B m = true → cnt (lateBehind c r j a m) a (b - a) ≤ W m) :
+    Order c r i L (fun m => if B m = true then W m else passCountMin c i L m) T :=
+  order_of_passes_min_with_at (h.by T) hU P L (Nat.le_refl _) B hE W hW
+
+/-- **From the nominal release, on a level that works in passes**, with the
+smaller count, at a horizon (#206). -/
+theorem response_from_nominal_passes_min_at {i : Fin n} (h : ObeysCutBy c r (c.task i).level H) {k R : Nat}
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level (r.nominal i k + R) (fun _ _ => False) slot)
+    {B L : Nat} {s f : Nat → Nat} (hs : SolvesShared c i B (passCountMin c i L) L s f)
+    (hR : ∀ q < eta (c.task i).period (c.task i).jitter L,
+      f q + (c.task i).jitter ≤ R + q * (c.task i).period) (hH : r.nominal i k + R ≤ H) :
+    r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R) :=
+  response_from_nominal_shared_at h (order_of_passes_min_at h (Nat.le_refl _) P L hH) hs hR hH
+
 /-- **From the nominal release, on a level that works in passes**, with the
 smaller count. -/
 theorem response_from_nominal_passes_min {i : Fin n} (h : ObeysCut c r (c.task i).level) {k R : Nat}
@@ -353,16 +383,24 @@ theorem response_from_nominal_passes_min {i : Fin n} (h : ObeysCut c r (c.task i
     (hR : ∀ q < eta (c.task i).period (c.task i).jitter L,
       f q + (c.task i).jitter ≤ R + q * (c.task i).period) :
     r.schedule.completed_by ⟨i, k⟩ (r.nominal i k + R) :=
-  response_from_nominal_shared h (order_of_passes_min h (Nat.le_refl _) P L) hs hR
+  response_from_nominal_passes_min_at (h.by _) P hs hR (Nat.le_refl _)
 
 /-- **From the actual release, on a level that works in passes**, with the
 smaller count. -/
+theorem response_from_release_passes_min_at {i : Fin n} (h : ObeysCutBy c r (c.task i).level H) {k R : Nat}
+    {slot : Fin n → Nat} (P : Passes c r (c.task i).level (r.release i k + R) (fun _ _ => False) slot)
+    {B L : Nat} {s f : Nat → Nat} (hs : SolvesShared c i B (passCountMin c i L) L s f)
+    (hR : ∀ q < eta (c.task i).period (c.task i).jitter L,
+      f q ≤ R + (q * (c.task i).period - (c.task i).jitter)) (hH : r.release i k + R ≤ H) :
+    r.schedule.completed_by ⟨i, k⟩ (r.release i k + R) :=
+  response_from_release_shared_at h (order_of_passes_min_at h (Nat.le_refl _) P L hH) hs hR hH
+
 theorem response_from_release_passes_min {i : Fin n} (h : ObeysCut c r (c.task i).level) {k R : Nat}
     {slot : Fin n → Nat} (P : Passes c r (c.task i).level (r.release i k + R) (fun _ _ => False) slot)
     {B L : Nat} {s f : Nat → Nat} (hs : SolvesShared c i B (passCountMin c i L) L s f)
     (hR : ∀ q < eta (c.task i).period (c.task i).jitter L,
       f q ≤ R + (q * (c.task i).period - (c.task i).jitter)) :
     r.schedule.completed_by ⟨i, k⟩ (r.release i k + R) :=
-  response_from_release_shared h (order_of_passes_min h (Nat.le_refl _) P L) hs hR
+  response_from_release_passes_min_at (h.by _) P hs hR (Nat.le_refl _)
 
 end RlmProofs.Rta
