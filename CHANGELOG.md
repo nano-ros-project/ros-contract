@@ -8,6 +8,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **A periodic server's supply** (`Rta/Supply/Server.lean`, P7, #35): a
+  budget of `Q` per period `P` gives every window of length `Δ` at least
+  `serverSBF P Q Δ`, the exact periodic-resource staircase; it is a valid
+  unit SBF for aRSA, and at least `(Q/P)·(Δ − 2(P−Q))`. A job under a
+  `P = 5, Q = 2` server is bounded through aRSA. P7 lean is now partial.
+
 - **A two-core run that meets every premise of the chain bound**
   (`Link/SystemTraceExample.lean`, #30): a timer task on core 0 publishing,
   a relay on core 1, one stream; `Keeps`, `Delivers`, `RouteOk` and the
