@@ -6,7 +6,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.76 (unreleased)
+## v0.3.76 - 2026-12-29
+
+GRAMMAR_VERSION moves to 0.3.76. The workspace version stays 0.47.0: no
+crate's API changes. This release is the proofs and `rta-check` only:
+format 6 checks a message-released task's releases across cores.
 
 - **A system of cores in `rta-check` (format 6, #165).** One line holds
   several format 5 cases and the **streams** between them: a consumer task
