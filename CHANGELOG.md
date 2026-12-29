@@ -6,7 +6,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.78 (unreleased)
+## v0.3.78 - 2026-12-29
+
+GRAMMAR_VERSION moves to 0.3.78 and the workspace version to 0.49.0: the
+API break is additive (new public fields `ModeDecl::recovery_within`,
+`ModeDecl::latched`, `ModeContract::recovery_within_ms` and
+`ModeContract::latched`, the `TraceCheck::Recovery` and
+`TraceCheck::ArrivalCurve` variants, and `FaultKind::defaults`). Two
+meanings change: an omitted `on:` claims `reported` only with a `when`, and
+an arrival curve is judged from the discovery allowance's end when the
+startup backlog is drained by then. From this tag on, each release carries a
+prebuilt `rta-check` for x86_64 and aarch64 Linux.
 
 - **The response-time check is proved monotone in the facts.** A claim it
   accepts under some facts it accepts under easier ones (a shorter cost, a
