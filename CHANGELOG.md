@@ -6,6 +6,25 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.79 (unreleased)
+
+- **A silence's detection is charged what its monitor adds (#177,
+  register K59).** Found by the monitor-soundness proof
+  (`Monitor.Example.detection_exceeds_charge`): a hazard's fdti for a
+  silence was `max_outage`, but a monitor reports only after crediting the
+  last take (κ), running its check (λ) and reading its own drifting,
+  truncating clock (ε). `consequence::detection_charge` is now the charge:
+  `max_outage + κ + λ + ε` for a silence, the deadline or lease `+ ε` for a
+  QoS event, `max_latency` unchanged for `late`, the fastest detector whose
+  facts are known, and `Unverified` naming the missing facts otherwise,
+  never 0. ε = (B + g)·r/(1 − r) + g (`clock_error_ms`). The facts are the
+  target's: `measured.<target>.monitor: { credit_lag, check_latency }` and
+  `measured.<target>.clock: { drift, granularity }` (host-facts.md 3.6,
+  `HostTerms::silence_facts`); a realizer may derive κ and λ from its own
+  analysis. `detection_ms` keeps its meaning, the detectors' bound, which
+  is the instant judged at run time; an FDTI sum that reads it
+  under-charges and should move to `detection_charge`.
+
 ## v0.3.78 - 2026-12-29
 
 GRAMMAR_VERSION moves to 0.3.78 and the workspace version to 0.49.0: the

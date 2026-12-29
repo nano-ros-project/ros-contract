@@ -189,6 +189,29 @@ plain resource fact, and play_launch's global EDF test (#0129) reads it now.
 |---|---|---|
 | M.clock_offset | `clock_offset.<link>` | a **cost**: the most this target's clock and the clock at the far end of `<link>` can differ (ε), as this target sees it. `max` required, with provenance (`chronyc tracking`, `ptp4l`, or a stated reference). Read by `max_latency`'s on-time test (on time within `max_latency − ε`, late past `max_latency + ε`, undecided between, which is unverified) and by `source-latency-external` (`take − stamp ≤ source_latency + max_latency + ε`). Unstated: the clocks are not known to agree, and only arrivals are timed across the link |
 
+### 3.6 A silence's detection (rlm #177, register K59)
+
+What a silence monitor adds to a subscriber's `max_outage` before it can
+report, charged into a hazard's fdti and a fault reaction's detection
+(`consequence::detection_charge`). Each is a **cost**; unstated (and not
+derived by the realizer's own analysis) leaves the detector unverified,
+never charged as 0.
+
+| id | key | charged as |
+|---|---|---|
+| M.monitor.credit_lag | `monitor.credit_lag` | κ: the longest from an on-time take to the monitor crediting it (nano-ros credits at the end of the executor pass, so its pass bound derives it) |
+| M.monitor.check_latency | `monitor.check_latency` | λ: the longest from a subscriber's window closing to its check running, for a detector that is not itself an analysed path of the node (nano-ros: the wake latency plus a pass in flight). A watchdog that is a polled timer path states 0: the reaction hop charges its wait |
+| M.clock.drift | `clock.drift` | r: the most this target's clock gains or loses per second of real time, as a duration (`50us` is 50 ppm); less than 1 s |
+| M.clock.granularity | `clock.granularity` | g: the clock's reading step |
+
+A silence timed by `max_outage` B is charged B + κ + λ + ε, with
+ε = (B + g)·r/(1 − r) + g, the real time past B before a drifting, truncating
+clock is sure to show B (`Monitor.Clock.Drift`; for the first window B is
+`max_outage` + the discovery allowance). A QoS deadline or lease is charged
+its time + ε. `late` by `max_latency` is unchanged. The monitor's soundness
+(`Monitor.outage_reported`, `Monitor.report_has_gap`) is proved under the
+same terms.
+
 It replaces the contract's deprecated `links.<l>.clock` (K19): "synced" names no
 precision, and both checks need one. `migrate` cannot invent ε, so it reports
 `clock: synced` and asks for the bound.

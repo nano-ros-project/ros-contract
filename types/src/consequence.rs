@@ -538,6 +538,121 @@ pub struct Detectors {
     pub mechanism: crate::DetectMechanism,
 }
 
+/// A target's facts for charging the detection of a silence (rlm #177,
+/// register K59), each `None` where neither stated nor derived. Read from
+/// the platform file by [`crate::host_facts::HostTerms::silence_facts`]; a
+/// realizer may fill `credit_lag_ms` and `check_latency_ms` from its own
+/// analysis instead (nano-ros: the core's longest pass, plus the wake
+/// latency).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SilenceFacts {
+    /// κ: from an on-time take to the monitor crediting it.
+    pub credit_lag_ms: Option<f64>,
+    /// λ: from the window closing to the check running; 0 for a detector
+    /// that is a polled path of the node, whose wait the reaction hop
+    /// charges.
+    pub check_latency_ms: Option<f64>,
+    /// r = ρ/den as ms gained or lost per second of real time.
+    pub drift_ms_per_s: Option<f64>,
+    /// g: the clock's reading step.
+    pub granularity_ms: Option<f64>,
+}
+
+/// ε (rlm #177): the most real time beyond `bound_ms` before a drifting,
+/// truncating clock is sure to show `bound_ms`, `(bound + g)·r/(1 − r) + g`
+/// with `r` the drift per second (the reference span `den·(B + g)/(den −
+/// ρ)` of `Monitor.Clock.Drift`, less `B`). `None` when either is unstated.
+pub fn clock_error_ms(bound_ms: f64, f: &SilenceFacts) -> Option<f64> {
+    let r = f.drift_ms_per_s? / 1000.0;
+    let g = f.granularity_ms?;
+    (r < 1.0).then(|| (bound_ms + g) * r / (1.0 - r) + g)
+}
+
+/// The static charge for a subscriber's detection of one fault class
+/// ([`detection_charge`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum DetectionCharge {
+    /// No detector of the subscriber counts for the class.
+    None,
+    /// The fastest verified detector's charge, ms.
+    Ms(f64),
+    /// Detectors count, and none can be charged: each fact named is
+    /// neither stated nor derived. Never charged as 0.
+    Unverified(Vec<&'static str>),
+}
+
+/// The fault detection time a hazard's FDTI and a fault reaction charge
+/// (since v0.3.79, rlm #177, register K59): [`detection_ms`]'s detectors,
+/// each widened by what its monitor adds before it can report.
+/// - A silence timed by `max_outage` (`omission`, `loss`, under
+///   `diagnostics` or `application`): `max_outage + κ + λ + ε`.
+/// - A QoS event (the deadline, the lease): its time `+ ε`; its callback is
+///   a release the response-time analysis already bounds.
+/// - `late` by `max_latency`: unchanged, decided at the take.
+///
+/// The charge is the fastest detector whose facts are all known: that is
+/// sound, since the fault is detected by then whatever the others do. With
+/// detectors counting and none known, `Unverified` names what is missing.
+/// [`detection_ms`] stays the detectors' bound, the instant the detection
+/// is judged at run time.
+pub fn detection_charge(
+    kind: crate::FaultKind,
+    d: &Detectors,
+    f: &SilenceFacts,
+) -> DetectionCharge {
+    use crate::FaultKind as F;
+    let outage = match d.mechanism {
+        crate::DetectMechanism::Qos => None,
+        _ => d.max_outage_ms,
+    };
+    let mut missing: Vec<&'static str> = Vec::new();
+    let mut need = |v: Option<f64>, name: &'static str| {
+        if v.is_none() && !missing.contains(&name) {
+            missing.push(name);
+        }
+        v
+    };
+    let mut known: Vec<f64> = Vec::new();
+    let mut counts = false;
+    let qos: &[Option<f64>] = match kind {
+        F::Omission => &[d.deadline_ms, d.lease_ms],
+        F::Late => &[d.deadline_ms],
+        _ => &[],
+    };
+    for b in qos.iter().flatten() {
+        counts = true;
+        let eps = clock_error_ms(*b, f);
+        need(f.drift_ms_per_s, "measured.clock.drift");
+        need(f.granularity_ms, "measured.clock.granularity");
+        if let Some(e) = eps {
+            known.push(b + e);
+        }
+    }
+    if matches!(kind, F::Omission | F::Loss)
+        && let Some(b) = outage
+    {
+        counts = true;
+        let k = need(f.credit_lag_ms, "measured.monitor.credit_lag");
+        let l = need(f.check_latency_ms, "measured.monitor.check_latency");
+        need(f.drift_ms_per_s, "measured.clock.drift");
+        need(f.granularity_ms, "measured.clock.granularity");
+        if let (Some(k), Some(l), Some(e)) = (k, l, clock_error_ms(b, f)) {
+            known.push(b + k + l + e);
+        }
+    }
+    if matches!(kind, F::Late)
+        && let Some(b) = d.max_latency_ms
+    {
+        counts = true;
+        known.push(b);
+    }
+    match known.into_iter().reduce(f64::min) {
+        Some(ms) => DetectionCharge::Ms(ms),
+        None if counts => DetectionCharge::Unverified(missing),
+        None => DetectionCharge::None,
+    }
+}
+
 /// The fault detection time of one subscriber for one fault class, in ms:
 /// the fastest of its detectors that counts for the class (the FDTI table of
 /// contract-theory.md). `omission`: the deadline, the lease, and
@@ -1070,6 +1185,78 @@ mod tests {
         };
         assert_eq!(detection_ms(F::Loss, &diag), Some(10.0));
         assert_eq!(detection_ms(F::Omission, &Detectors::default()), None);
+    }
+
+    /// rlm #177 (K59): a silence's charge adds the monitor's lags and the
+    /// clock's error, an unstated one is unverified, and the fastest known
+    /// detector is charged when another is unknown.
+    #[test]
+    fn a_silence_is_charged_its_monitor_lags_and_clock_error() {
+        use crate::FaultKind as F;
+        let app = Detectors {
+            max_outage_ms: Some(10.0),
+            mechanism: crate::DetectMechanism::Application,
+            ..Detectors::default()
+        };
+        let f = SilenceFacts {
+            credit_lag_ms: Some(1.0),
+            check_latency_ms: Some(0.5),
+            drift_ms_per_s: Some(0.0),
+            granularity_ms: Some(1.0),
+        };
+        // 10 + 1 + 0.5 + (0 drift) + 1 granularity.
+        assert_eq!(
+            detection_charge(F::Omission, &app, &f),
+            DetectionCharge::Ms(12.5)
+        );
+        // nros 133's counterexample: B = 49, g = 4, rho/den = 10/11 needs a
+        // reference span of 583/1 = 583 - 49 = 534 past B, within float.
+        let e = clock_error_ms(
+            49.0,
+            &SilenceFacts {
+                drift_ms_per_s: Some(1000.0 * 10.0 / 11.0),
+                granularity_ms: Some(4.0),
+                ..f
+            },
+        )
+        .unwrap();
+        assert!((e - 534.0).abs() < 1e-6, "{e}");
+        let bare = SilenceFacts::default();
+        let DetectionCharge::Unverified(missing) = detection_charge(F::Loss, &app, &bare) else {
+            panic!("an unstated lag is never 0");
+        };
+        assert!(
+            missing.contains(&"measured.monitor.credit_lag"),
+            "{missing:?}"
+        );
+        assert!(missing.contains(&"measured.clock.drift"), "{missing:?}");
+        // A known QoS deadline is charged when the outage's facts are not.
+        let both = Detectors {
+            deadline_ms: Some(30.0),
+            ..app
+        };
+        let clock_only = SilenceFacts {
+            drift_ms_per_s: Some(0.0),
+            granularity_ms: Some(1.0),
+            ..bare
+        };
+        assert_eq!(
+            detection_charge(F::Omission, &both, &clock_only),
+            DetectionCharge::Ms(31.0)
+        );
+        assert_eq!(
+            detection_charge(F::Reported, &both, &f),
+            DetectionCharge::None
+        );
+        // `late` by max_latency is decided at the take: unchanged.
+        let late = Detectors {
+            max_latency_ms: Some(20.0),
+            ..Detectors::default()
+        };
+        assert_eq!(
+            detection_charge(F::Late, &late, &bare),
+            DetectionCharge::Ms(20.0)
+        );
     }
 
     /// autoware-contract #123 (v0.3.61): an input-triggered path that reads

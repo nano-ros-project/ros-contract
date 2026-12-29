@@ -270,6 +270,24 @@ pub const HOST_FACTS: &[HostFact] = &[
     // clock agreement (5, rlm #108): this target's clock against the far end
     // of a link it judges
     fact("M.clock_offset", "measured.clock_offset.<link>", Role::Cost),
+    // a silence's detection (rlm #177): the monitor's lags and this
+    // target's own clock error
+    fact(
+        "M.monitor.credit_lag",
+        "measured.monitor.credit_lag",
+        Role::Cost,
+    ),
+    fact(
+        "M.monitor.check_latency",
+        "measured.monitor.check_latency",
+        Role::Cost,
+    ),
+    fact("M.clock.drift", "measured.clock.drift", Role::Cost),
+    fact(
+        "M.clock.granularity",
+        "measured.clock.granularity",
+        Role::Cost,
+    ),
     fact(
         "M.supply.budget",
         "measured.supply.<level>.budget",
@@ -960,6 +978,44 @@ pub struct HostTerms {
     /// timed across the link.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub clock_offset: BTreeMap<String, Term>,
+    /// M.monitor (rlm #177): how late this target's silence monitor sees
+    /// what it judges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor: Option<MonitorLags>,
+    /// M.clock (rlm #177): this target's own clock against real time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock: Option<ClockError>,
+}
+
+/// `measured.<target>.monitor` (rlm #177): the lags a silence monitor adds
+/// to a subscriber's `max_outage` before it can report.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonitorLags {
+    /// κ: the longest from an on-time take to the monitor crediting it
+    /// (nano-ros credits at the end of the executor pass).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_lag: Option<Term>,
+    /// λ: the longest from a subscriber's window closing to its check
+    /// running, for a detector that is not itself an analysed path of the
+    /// node (nano-ros: the wake latency plus a pass in flight). A watchdog
+    /// that is a polled timer path states 0: its wait is the reaction hop's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_latency: Option<Term>,
+}
+
+/// `measured.<target>.clock` (rlm #177).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClockError {
+    /// The most the clock gains or loses per second of real time, as a
+    /// duration (50us is 50 ppm). Less than 1s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drift: Option<Term>,
+    /// The clock's reading step: a reading is the true local time
+    /// truncated by at most this much.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granularity: Option<Term>,
 }
 
 /// One interrupt source: a sporadic task above every level. `name` is
@@ -1280,6 +1336,23 @@ impl HostTerms {
             .map(|d| d.as_millis_f64())
     }
 
+    /// The silence-detection facts this target states (rlm #177), for
+    /// [`crate::consequence::detection_charge`]: each `None` where unstated.
+    pub fn silence_facts(&self) -> crate::consequence::SilenceFacts {
+        let ms = |t: Option<&Term>| {
+            t.and_then(|t| t.bound(Role::Cost))
+                .map(|d| d.as_millis_f64())
+        };
+        let mon = self.monitor.as_ref();
+        let clk = self.clock.as_ref();
+        crate::consequence::SilenceFacts {
+            credit_lag_ms: ms(mon.and_then(|m| m.credit_lag.as_ref())),
+            check_latency_ms: ms(mon.and_then(|m| m.check_latency.as_ref())),
+            drift_ms_per_s: ms(clk.and_then(|c| c.drift.as_ref())),
+            granularity_ms: ms(clk.and_then(|c| c.granularity.as_ref())),
+        }
+    }
+
     fn single(&self, key: &str) -> Option<&Term> {
         match key {
             "kernel_release_latency" => self.kernel_release_latency.as_ref(),
@@ -1379,6 +1452,39 @@ impl HostTerms {
                 "measured.clock_offset.<link>",
                 &at(&format!("clock_offset.{link}")),
             )?;
+        }
+        if let Some(m) = &self.monitor {
+            for (key, t) in [
+                ("credit_lag", &m.credit_lag),
+                ("check_latency", &m.check_latency),
+            ] {
+                if let Some(t) = t {
+                    t.check(
+                        &format!("measured.monitor.{key}"),
+                        &at(&format!("monitor.{key}")),
+                    )?;
+                }
+            }
+        }
+        if let Some(c) = &self.clock {
+            for (key, t) in [("drift", &c.drift), ("granularity", &c.granularity)] {
+                if let Some(t) = t {
+                    t.check(
+                        &format!("measured.clock.{key}"),
+                        &at(&format!("clock.{key}")),
+                    )?;
+                }
+            }
+            if c.drift
+                .as_ref()
+                .and_then(|t| t.max)
+                .is_some_and(|d| d.as_millis_f64() >= 1000.0)
+            {
+                return Err(format!(
+                    "`{}` is a second or more per second: the clock would not advance",
+                    at("clock.drift")
+                ));
+            }
         }
         if let Some(ovh) = &self.overheads {
             for (key, entry) in ovh.entries() {
@@ -1606,6 +1712,36 @@ mod tests {
         for f in HOST_FACTS {
             assert!(f.path.starts_with("requires.") || f.path.starts_with("measured."));
         }
+    }
+
+    /// rlm #177: the monitor's lags and the clock's error are stated per
+    /// target and read as silence facts.
+    #[test]
+    fn a_target_states_its_monitor_lags_and_clock_error() {
+        let ok = serde_json::json!({
+            "monitor": {
+                "credit_lag": { "max": "2ms", "source": "stated", "run": "pass bound" },
+                "check_latency": { "max": "500us", "source": "measured", "n": 1000, "run": "r" }
+            },
+            "clock": {
+                "drift": { "max": "50us", "source": "stated", "run": "datasheet" },
+                "granularity": { "max": "1ms", "source": "stated", "run": "tick" }
+            }
+        });
+        let f = terms(ok).unwrap().silence_facts();
+        assert_eq!(f.credit_lag_ms, Some(2.0));
+        assert_eq!(f.check_latency_ms, Some(0.5));
+        assert_eq!(f.drift_ms_per_s, Some(0.05));
+        assert_eq!(f.granularity_ms, Some(1.0));
+        assert_eq!(
+            terms(serde_json::json!({})).unwrap().silence_facts(),
+            Default::default()
+        );
+        let fast = serde_json::json!({
+            "clock": { "drift": { "max": "1s", "source": "stated", "run": "r" } }
+        });
+        let e = terms(fast).unwrap_err();
+        assert!(e.contains("clock.drift"), "{e}");
     }
 
     #[test]
