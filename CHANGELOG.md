@@ -6,7 +6,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.83 (unreleased)
+## v0.3.83 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.83; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` gains two formats: 11 (a pool of workers
+sharing one ready set on a set of CPUs, bounded by its serialised core, for
+an executor whose dispatch rule is pinned as work-conserving) and 12 (a
+cluster under global fixed priority with interrupt sources). Formats 1 to 10
+are answered as before. The rest is proofs behind them and new goldens.
 
 - `rta-check` goldens: nano-ros's bounded-chain image as a real format-5 case
   (`nros-bounded-chain-waits`, 26 tasks, two of them `waits`, own tails,
