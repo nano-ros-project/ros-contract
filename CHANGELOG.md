@@ -8,6 +8,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.82 (unreleased)
 
+- **`rta-check` answers a cluster under global fixed priority (format 9,
+  #151).** A format 9 case states `facts.cluster` (`cpus`, `policy:
+  "global_fixed_priority"`), its tasks (`level`, smaller more urgent;
+  `cost`, `period`, `jitter`) and claims (`task`, `R`), with no `found`
+  part. It is answered by `answerGlobal` (`answer_global_sound`): the
+  claims hold jointly, so each is `bounded` only when all pass; the claim
+  at fault is `not_shown` or `{"unclaimed": m}` (a task at or above it with
+  no claim), and the others `{"joint": k}`, naming it.
+
 - **Global fixed priority on a cluster, in Lean** (`Rta/Global.lean`,
   `Check/Global.lean`, #151, P15): Bertogna and Cirinei's response-time bound
   with jitter for threads on `m` identical CPUs under work-conserving global

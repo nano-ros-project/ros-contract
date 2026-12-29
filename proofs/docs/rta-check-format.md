@@ -1,12 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) from v0.3.82.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) and format 9 (a cluster under global fixed priority) from v0.3.82.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
-(format 6), routes across a system's streams (format 7), and deadline-miss
-claims on one core (format 8). Certificates for hazard bounds are a
+(format 6), routes across a system's streams (format 7), deadline-miss
+claims on one core (format 8), and a cluster under global fixed priority
+(format 9). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -334,6 +335,45 @@ The `twca-` cases show a certified claim, one that exceeds, a sporadic claim
 with nothing stated, a stated `Ω` (exceeds, then certified for a looser
 target), an overload task below the claim's level, `s = 0`, unproved
 releases, a `twca` block refused in format 5, and a `y` of the wrong length.
+
+**Format 9** (rlm #151) is a **cluster**: threads on `cpus` identical CPUs
+under work-conserving global fixed priority, where at every instant the
+`cpus` most urgent ready jobs run.
+
+```json
+{"format": 9, "id": "...", "producer": {...},
+ "facts": {"cluster": {"cpus": 2, "policy": "global_fixed_priority"},
+           "tasks": [{"level": 0, "cost": 1, "period": 4, "jitter": 0}, ...]},
+ "claims": [{"task": 0, "R": 1}, {"task": 1, "R": 1}, {"task": 2, "R": 3}]}
+```
+
+- `level`: the thread's priority, smaller more urgent. Equal levels
+  interfere with each other both ways.
+- Every task at or above a claimed one needs a claim of its own, because
+  the test reads its `R`. No `found` part: the test is one inequality per
+  claim, Bertogna and Cirinei's with jitter, with no search.
+- `cpus` of 0 and a `policy` other than `"global_fixed_priority"` are
+  decode errors.
+
+One line per claim. The claims hold jointly, so each is
+`{"answer": "bounded"}` only when every claim passes. Otherwise the claim at
+fault is `"not_shown"` (its inequality fails) or `{"unclaimed": m}` (task `m`,
+at or above it, has no claim), and every other claim is `{"joint": k}`,
+naming the claim at fault.
+
+**What `bounded` means** (`Check/Global.lean`, `answer_global_sound`): in
+every run on the cluster that keeps each task's period and jitter, runs a
+job only while released and unfinished and on one CPU at a time, and is work
+conserving under global fixed priority, every job of each claimed task is
+done within its `R` of its release. Linux SCHED_FIFO on a cluster only
+approximates work conservation (push and pull balancing); that is the
+producer's premise. Not answered: a dispatch lag, non-preemptible sections,
+locks, affinity narrower than the cluster, callbacks on a worker pool. Each
+job is taken to run for its full cost.
+
+The `gfp-` cases show bounded claims, a claim one short, an unclaimed task
+above a claim, one CPU, a tie in level, jitter that pushes `R + J` past the
+period, and `cpus` 0 and another policy refused.
 
 **Equal ranks** (rlm #139, every format, no new field): tasks of one level
 with the same `rank` in different slots are served in any order, possibly a

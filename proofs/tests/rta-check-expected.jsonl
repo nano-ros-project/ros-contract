@@ -208,3 +208,22 @@
 {"id":"twca-unproved","task":2,"twca":{"unknown":{"unanalysable":"releases"}}}
 {"error":"claims[0].twca: format 5 has no twca block; state format 8","id":"twca-format-5"}
 {"error":"claims[0].twca.y: 2 entries, not one per task (3)","id":"twca-bad-y"}
+{"answer":"bounded","id":"gfp-bounded","task":0}
+{"answer":"bounded","id":"gfp-bounded","task":1}
+{"answer":"bounded","id":"gfp-bounded","task":2}
+{"answer":{"joint":2},"id":"gfp-not-shown","task":0}
+{"answer":{"joint":2},"id":"gfp-not-shown","task":1}
+{"answer":"not_shown","id":"gfp-not-shown","task":2}
+{"answer":{"joint":2},"id":"gfp-unclaimed","task":0}
+{"answer":{"unclaimed":1},"id":"gfp-unclaimed","task":2}
+{"answer":{"joint":2},"id":"gfp-one-cpu","task":0}
+{"answer":{"joint":2},"id":"gfp-one-cpu","task":1}
+{"answer":"not_shown","id":"gfp-one-cpu","task":2}
+{"answer":"bounded","id":"gfp-ties","task":0}
+{"answer":"bounded","id":"gfp-ties","task":1}
+{"answer":"bounded","id":"gfp-ties","task":2}
+{"answer":{"joint":2},"id":"gfp-jitter-over-period","task":0}
+{"answer":{"joint":2},"id":"gfp-jitter-over-period","task":1}
+{"answer":"not_shown","id":"gfp-jitter-over-period","task":2}
+{"error":"facts.cluster.cpus: must be at least 1","id":"gfp-no-cpus"}
+{"error":"facts.cluster.policy: not \"global_fixed_priority\"","id":"gfp-policy"}

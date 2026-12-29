@@ -7,11 +7,12 @@ import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Link.RouteCheck
 import RlmProofs.Twca.Check
+import RlmProofs.Check.Global
 
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 7), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 9), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -423,6 +424,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
     | .ok j => pure j
     | .error e => throw s!"not JSON: {e}"
   if (j.getObjVal? "streams").isOk then return ← checkSystem j
+  if (j.getObjValAs? Nat "format").toOption == some 9 then return ← checkCluster j
   let d ← decode j false
   pure (d.id, (d.answers d.stated).map (fun (m, a) => line d.id m a) ++ d.twca)
 where
@@ -513,6 +515,49 @@ where
       let (ci, t, ls, B) := routes[k]
       out := out.push (routeLine id k ls (RlmProofs.Link.routeCheck cs5 streams (ci, t) ls B))
     pure (id, out)
+  /-- Format 9 (rlm #151): one cluster of identical CPUs under work-conserving
+  global fixed priority, answered by `answerGlobal` (`Check/Global.lean`),
+  sound by `answer_global_sound`. The claims hold jointly, so each claim is
+  `bounded` only when all are. -/
+  checkCluster (j : Json) : Decode (Json × Array Json) := do
+    let id ← field j "" "id"
+    let facts ← field j "" "facts"
+    let cl ← field facts "facts." "cluster"
+    let cpus ← nat cl "facts.cluster." "cpus"
+    unless 0 < cpus do throw "facts.cluster.cpus: must be at least 1"
+    match (← field cl "facts.cluster." "policy").getStr? with
+    | .ok "global_fixed_priority" => pure ()
+    | _ => throw "facts.cluster.policy: not \"global_fixed_priority\""
+    let .ok ts := (← field facts "facts." "tasks").getArr? | throw "facts.tasks: not a list"
+    let n := ts.size
+    let mut tasks : Array RlmProofs.Rta.Global.GTask := #[]
+    for h : m in [0:n] do
+      let p := s!"facts.tasks[{m}]."
+      tasks := tasks.push {
+        prio := ← nat ts[m] p "level", cost := ← nat ts[m] p "cost"
+        period := ← nat ts[m] p "period", jitter := ← nat ts[m] p "jitter" }
+    let .ok cs := (← field j "" "claims").getArr? | throw "claims: not a list"
+    let mut claims : Array (Nat × Nat) := #[]
+    for h : k in [0:cs.size] do
+      let p := s!"claims[{k}]."
+      let t ← nat cs[k] p "task"
+      unless t < n do throw s!"{p}task: {t} is not < {n}"
+      if claims.any (·.1 == t) then throw s!"{p}task: task {t} already has a claim"
+      claims := claims.push (t, ← nat cs[k] p "R")
+    let f : RlmProofs.Check.Global.GFacts n :=
+      { cpus, task := fun m => tasks.getD m.val ⟨0, 0, 0, 0⟩ }
+    let cf : Fin n → Option Nat := fun m => (claims.find? (·.1 == m.val)).map (·.2)
+    let a := RlmProofs.Check.Global.answerGlobal f cf
+    let ans (k : Nat) : Json := match a with
+      | .bounded => "bounded"
+      | .no_cpus => Json.mkObj [("unknown", "no_cpus")]
+      | .unclaimed above c =>
+        if c.val == k then Json.mkObj [("unclaimed", Json.num above.val)]
+        else Json.mkObj [("joint", Json.num c.val)]
+      | .not_shown c =>
+        if c.val == k then "not_shown" else Json.mkObj [("joint", Json.num c.val)]
+    pure (id, claims.map fun (k, _) =>
+      Json.mkObj [("id", id), ("task", Json.num k), ("answer", ans k)])
   taskJson (g : Nat × Nat) : Json := Json.mkObj [("case", Json.num g.1), ("task", Json.num g.2)]
   whyJson : RlmProofs.Link.RouteWhy → Json
     | .notBounded g => Json.mkObj [("not_bounded", taskJson g)]
