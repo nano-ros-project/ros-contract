@@ -907,7 +907,7 @@ pub const FIELDS: &[Field] = &[
         "arrival_curve",
         Context::Endpoint,
         Kind::Requirement,
-        "Subscriber: what this endpoint is made to ABSORB, an arrival curve (network calculus, Cruz; Le Boudec and Thiran): the token bucket `{ rate, burst }` (rate ρ, burst σ), the sporadic bound `{ min_interarrival }`, or both. Not a QoS policy, and not the rate it needs (`min_rate`): a consumer bounds the device's read path and the router's pacing by it. `rate` and `burst` come together, so an unstated burst never reads as unbounded. Refused under `pub:`/`cli:`.",
+        "Subscriber: what this endpoint is made to ABSORB, an arrival curve (network calculus, Cruz; Le Boudec and Thiran): the token bucket `{ rate, burst }` (rate ρ, burst σ), the sporadic bound `{ min_interarrival }`, or both. Not a QoS policy, and not the rate it needs (`min_rate`): a consumer bounds the device's read path and the router's pacing by it. `rate` and `burst` come together, so an unstated burst never reads as unbounded. Refused under `pub:`/`cli:`. With the target platform file's `discovery: { allowance }` (since v0.3.78), it is judged from creation + allowance when every message that arrived before then was taken before then, else from creation (`arrival-curve-startup-backlog`); an analysis relying on it names the allowance and bounds releases after it.",
     ),
     removed(
         "min_interarrival",

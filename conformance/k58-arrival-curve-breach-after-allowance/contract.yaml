@@ -1,0 +1,6 @@
+# Register K58: the startup burst drains in time, then three messages arrive at 400, 401 and 402 ms: violated at 402 ms, as without an allowance.
+nodes:
+  detector: { pub: { out: {} } }
+  brake: { sub: { obstacles: { arrival_curve: { rate: 50Hz, burst: 2 } } } }
+topics:
+  /obstacles: { type: std_msgs/msg/Header, pub: [detector/out], sub: [brake/obstacles] }

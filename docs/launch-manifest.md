@@ -612,7 +612,12 @@ depends on the publisher's rate:
   added to that first interval only. A run on the target may write how long
   each subscriber took to match, `measured.discovery.<node>/<subscriber>:
   { max, n, run }` (an upper bound, since v0.3.70), and a measured `max`
-  over the allowance is `discovery-measured-exceeds` (a warning). It accrues only while the current
+  over the allowance is `discovery-measured-exceeds` (a warning). The same
+  allowance delays when a subscriber's `arrival_curve` starts to be judged
+  (since v0.3.78): from creation + allowance, if every message that arrived
+  before then was taken before then; otherwise from creation, and the breach
+  is `arrival-curve-startup-backlog`, decided at the allowance's end. An
+  analysis that relies on the curve names the allowance as a premise. It accrues only while the current
   mode's contract has a path publishing the topic, so a dead or hung
   publisher still accrues it, and outside such modes nothing does. A
   topic whose every publisher is `aperiodic`, `once`, or external with no

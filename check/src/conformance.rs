@@ -476,6 +476,18 @@ struct TraceSpec {
     /// `recovery`: the `mode` events entering the level above, ms.
     #[serde(default)]
     moves_ms: Vec<u64>,
+    /// Judge the `arrival_curve` of this subscriber, `<node>/<endpoint>`,
+    /// with the target's discovery allowance (since v0.3.78, register K58,
+    /// rlm #168).
+    #[serde(default)]
+    arrival_curve: Option<String>,
+    /// `arrival_curve`: each message's arrival at the subscription, ms.
+    #[serde(default)]
+    arrivals_ms: Vec<u64>,
+    /// `arrival_curve`: when each arrival was taken, ms, or `null` if never
+    /// (one per `arrivals_ms`).
+    #[serde(default)]
+    taken_ms: Vec<Option<u64>>,
 }
 
 /// A subscriber's trace, with its bounds resolved: publish i (from 1) is at
@@ -521,6 +533,25 @@ pub struct TraceCase {
 /// What a run-time case judges, with the trace.
 #[derive(Debug, Clone)]
 pub enum TraceCheck {
+    /// `sub.<e>.arrival_curve { rate, burst }` with the target's
+    /// `discovery.allowance` (since v0.3.78, register K58, rlm #168;
+    /// contract-semantics.md 4.3). The token bucket, `count(s, t) <= burst +
+    /// rate * (t - s)` over arrivals in `[s, t]`, is judged on the arrivals at
+    /// or after `A` = creation (0) + allowance, but only if every arrival
+    /// before `A` was taken before `A`; otherwise (and with no allowance)
+    /// from creation. A breach before `A` is decided at `A`, when it is known
+    /// that the allowance does not apply (`arrival-curve-startup-backlog`).
+    /// Unverified when the trace ends before `A` and the curve from creation
+    /// does not hold.
+    ArrivalCurve {
+        endpoint: String,
+        rate_hz: f64,
+        burst: u32,
+        allowance_ms: Option<f64>,
+        arrivals_ms: Vec<u64>,
+        taken_ms: Vec<Option<u64>>,
+        end_ms: u64,
+    },
     /// `modes.<M'>.recovery.within` and `modes.<M>.latched` (since v0.3.78,
     /// register K57, rlm #167; contract-semantics.md 4.3). While M is
     /// active, M' becoming available starts an obligation: M is held for
@@ -791,6 +822,65 @@ pub fn hazard_when_verdict(
         (Verdict::Unverified, None)
     } else {
         (Verdict::Holds, None)
+    }
+}
+
+/// The first arrival, ms, at which a token bucket `{ rate, burst }` judged
+/// over `arrivals` (sorted) breaks: the earliest `a_j` with some `i <= j` and
+/// `j - i + 1 > burst + rate * (a_j - a_i)`.
+fn bucket_breach(rate_hz: f64, burst: u32, arrivals: &[u64]) -> Option<f64> {
+    for j in 0..arrivals.len() {
+        for i in 0..=j {
+            let count = (j - i + 1) as f64;
+            let span_s = (arrivals[j] - arrivals[i]) as f64 / 1000.0;
+            if count > f64::from(burst) + rate_hz * span_s + 1e-9 {
+                return Some(arrivals[j] as f64);
+            }
+        }
+    }
+    None
+}
+
+/// K58's verdict on a subscriber's arrival curve with a startup
+/// allowance, and the first breach instant when violated
+/// ([`TraceCheck::ArrivalCurve`]). The one definition a monitor calls.
+pub fn arrival_curve_verdict(
+    rate_hz: f64,
+    burst: u32,
+    allowance_ms: Option<f64>,
+    arrivals_ms: &[u64],
+    taken_ms: &[Option<u64>],
+    end_ms: u64,
+) -> (Verdict, Option<f64>) {
+    let mut sorted = arrivals_ms.to_vec();
+    sorted.sort_unstable();
+    let from_creation = bucket_breach(rate_hz, burst, &sorted);
+    let Some(breach) = from_creation else {
+        return (Verdict::Holds, None);
+    };
+    let Some(a) = allowance_ms else {
+        return (Verdict::Violated, Some(breach));
+    };
+    if (end_ms as f64) < a {
+        return (Verdict::Unverified, None);
+    }
+    let drained = arrivals_ms.iter().enumerate().all(|(k, &t)| {
+        (t as f64) >= a
+            || taken_ms
+                .get(k)
+                .copied()
+                .flatten()
+                .is_some_and(|x| (x as f64) < a)
+    });
+    if !drained {
+        // The curve is judged from creation; its breach is decided no
+        // sooner than `A`, when the allowance is known not to apply.
+        return (Verdict::Violated, Some(breach.max(a)));
+    }
+    let after: Vec<u64> = sorted.into_iter().filter(|&t| (t as f64) >= a).collect();
+    match bucket_breach(rate_hz, burst, &after) {
+        None => (Verdict::Holds, None),
+        Some(b) => (Verdict::Violated, Some(b)),
     }
 }
 
@@ -1296,6 +1386,43 @@ fn trace_case_from(
                 end_ms,
             }
         }
+        (None, None) if spec.arrival_curve.is_some() => {
+            let ep_ref = spec.arrival_curve.clone().unwrap();
+            let (node, ep) = ep_ref
+                .rsplit_once('/')
+                .ok_or_else(|| format!("[{reg}] `arrival_curve` names <node>/<endpoint>"))?;
+            let props = manifest
+                .nodes
+                .get(node)
+                .and_then(|n| n.subscribers.get(ep))
+                .ok_or_else(|| format!("[{reg}] no subscriber {ep_ref}"))?;
+            let curve = props
+                .arrival_curve
+                .as_ref()
+                .ok_or_else(|| format!("[{reg}] {ep_ref} states no `arrival_curve`"))?;
+            if spec.taken_ms.len() != spec.arrivals_ms.len() {
+                return Err(format!(
+                    "[{reg}] `taken_ms` gives one entry per `arrivals_ms`"
+                ));
+            }
+            let end_ms = spec.end_ms.unwrap_or_else(|| {
+                spec.arrivals_ms
+                    .iter()
+                    .copied()
+                    .chain(spec.taken_ms.iter().flatten().copied())
+                    .max()
+                    .unwrap_or(0)
+            });
+            TraceCheck::ArrivalCurve {
+                endpoint: ep_ref.clone(),
+                rate_hz: curve.rate_hz,
+                burst: curve.burst,
+                allowance_ms,
+                arrivals_ms: spec.arrivals_ms,
+                taken_ms: spec.taken_ms,
+                end_ms,
+            }
+        }
         (None, None) if spec.recovery.is_some() => {
             let level = spec.recovery.clone().unwrap();
             let below = spec
@@ -1367,7 +1494,7 @@ fn trace_case_from(
                 "[{reg}] a trace names exactly one of `max_outage`, `availability`, `outages`, \
                  `lossless`, \
                  `min_rate`, `sub_min_rate`, `miss`, `creations`, `source_latency_external`, \
-                 `call_timeout`, `hazard`, `recovery`"
+                 `call_timeout`, `hazard`, `recovery`, `arrival_curve`"
             ));
         }
     };
@@ -1403,6 +1530,25 @@ pub fn trace_cases() -> Result<Vec<TraceCase>, String> {
 /// The reference judge: each key's definition (dynamic.md) over the trace.
 pub fn judge_trace(check: &TraceCheck) -> Verdict {
     match check {
+        TraceCheck::ArrivalCurve {
+            rate_hz,
+            burst,
+            allowance_ms,
+            arrivals_ms,
+            taken_ms,
+            end_ms,
+            ..
+        } => {
+            arrival_curve_verdict(
+                *rate_hz,
+                *burst,
+                *allowance_ms,
+                arrivals_ms,
+                taken_ms,
+                *end_ms,
+            )
+            .0
+        }
         TraceCheck::Recovery {
             within_ms,
             dwell_min_ms,
@@ -1773,6 +1919,23 @@ pub fn breach(check: &TraceCheck) -> Option<Breach> {
         }
         // Its trace carries no publish instants, only ages.
         TraceCheck::SourceLatencyExternal { .. } => None,
+        TraceCheck::ArrivalCurve {
+            rate_hz,
+            burst,
+            allowance_ms,
+            arrivals_ms,
+            taken_ms,
+            end_ms,
+            ..
+        } => at(arrival_curve_verdict(
+            *rate_hz,
+            *burst,
+            *allowance_ms,
+            arrivals_ms,
+            taken_ms,
+            *end_ms,
+        )
+        .1?),
         TraceCheck::Recovery {
             within_ms,
             dwell_min_ms,

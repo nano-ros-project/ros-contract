@@ -1,0 +1,1 @@
+{"register": "K58", "target": {"name": "bench", "discovery": {"allowance": "300ms"}}, "trace": {"arrival_curve": "brake/obstacles", "arrivals_ms": [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110], "taken_ms": [120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130], "end_ms": 250}, "verdict": "unverified"}

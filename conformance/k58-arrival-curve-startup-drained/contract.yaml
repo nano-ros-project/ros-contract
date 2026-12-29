@@ -1,0 +1,6 @@
+# Register K58: eleven queued messages arrive at once during the 300 ms discovery allowance and are all taken before it ends; steady state after: holds.
+nodes:
+  detector: { pub: { out: {} } }
+  brake: { sub: { obstacles: { arrival_curve: { rate: 50Hz, burst: 2 } } } }
+topics:
+  /obstacles: { type: std_msgs/msg/Header, pub: [detector/out], sub: [brake/obstacles] }

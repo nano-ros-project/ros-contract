@@ -38,6 +38,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   reduction is proved, a case carrying it is refused with a reason naming
   #172; before, the unknown key was ignored and the case judged as an
   ordinary core. Case `reduction-refused`.
+- **An arrival curve's startup allowance (#168, register K58).** The
+  target's `discovery: { allowance }`, which already widens the first
+  interval of an outage, now also delays when a subscriber's
+  `arrival_curve` is judged: from creation + allowance, provided every
+  message that arrived before then was taken before then. A backlog carried
+  past the allowance acts as extra burst, so then the curve is judged from
+  creation and its breach is decided at the allowance's end
+  (`arrival-curve-startup-backlog`). An analysis whose release rests on the
+  curve names the allowance as a premise and bounds releases after it. No
+  allowance keeps today's meaning. `TraceCheck::ArrivalCurve` and
+  `arrival_curve_verdict` are the one definition; no new key. Cases
+  `k58-arrival-curve-*`.
 - **`rta-check` refuses lock facts on a core stated to share no lock.**
   A case with `"locks": false` and a non-empty `lock_facts` is now a decode
   error. The checker read the listed sections anyway, counting an unstated

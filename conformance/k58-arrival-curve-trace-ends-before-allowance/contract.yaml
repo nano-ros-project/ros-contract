@@ -1,0 +1,6 @@
+# Register K58: the trace ends at 250 ms, before the allowance does, with a burst the curve does not fit: unverified.
+nodes:
+  detector: { pub: { out: {} } }
+  brake: { sub: { obstacles: { arrival_curve: { rate: 50Hz, burst: 2 } } } }
+topics:
+  /obstacles: { type: std_msgs/msg/Header, pub: [detector/out], sub: [brake/obstacles] }

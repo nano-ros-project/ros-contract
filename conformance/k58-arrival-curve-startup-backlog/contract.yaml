@@ -1,0 +1,6 @@
+# Register K58: as the drained case, but the last queued message is taken at 305 ms, after the allowance ends: the curve is judged from creation, and its breach at 102 ms is decided at 300 ms (arrival-curve-startup-backlog).
+nodes:
+  detector: { pub: { out: {} } }
+  brake: { sub: { obstacles: { arrival_curve: { rate: 50Hz, burst: 2 } } } }
+topics:
+  /obstacles: { type: std_msgs/msg/Header, pub: [detector/out], sub: [brake/obstacles] }

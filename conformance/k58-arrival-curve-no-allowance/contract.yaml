@@ -1,0 +1,6 @@
+# Register K58: the drained case with no discovery allowance stated: judged from creation, violated at the third message of the burst, 102 ms.
+nodes:
+  detector: { pub: { out: {} } }
+  brake: { sub: { obstacles: { arrival_curve: { rate: 50Hz, burst: 2 } } } }
+topics:
+  /obstacles: { type: std_msgs/msg/Header, pub: [detector/out], sub: [brake/obstacles] }
