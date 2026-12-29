@@ -8,6 +8,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **Ticks and interrupts as lost supply** (`Rta/Supply/Overhead.lean`, #32
+  stage 3, P8). A loss source (the tick: `tick_us`, `tick_handler`; an
+  `interrupts[]` row: `min_interarrival`, `handler`; each plus
+  `overheads.interrupt`) with arrivals at least `T` apart, done within `C` of
+  each, runs at most `C · ⌈Δ/T⌉` in any window of length `Δ`
+  (`LossSource.runs_le`, tight for the tick). A valid unit SBF less
+  `Σ C · ⌈Δ/T⌉` stays one for the supply less the sources
+  (`valid_after_loss`, `unit_after_loss`), including a level's
+  (`level_after_loss_valid`). A row charged this way is not also a task above
+  every level.
+
 - **The restricted-supply abstract RTA** (`Rta/Supply/Abstract.lean`, #32
   stage 1), ported from Prosa's aRSA. With a supply-bound function valid in
   the task's busy intervals (`ValidBusySBF`, unit), a bound on the
