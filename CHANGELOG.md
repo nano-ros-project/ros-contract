@@ -8,6 +8,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.87 (unreleased)
 
+- **The migration bound, derived from the cluster's events (#151, scope note v1.4, B2).** `MovesOnEvents`: each change of a job's home in its window maps injectively to an earlier instant of the window at which some job of the cluster, any priority, is released or completes (cluster key `moves_on_events`, beside `no_midrun_migration`). `cnt_inj` counts through such an injection, `visits_of_moves` bounds the CPUs a job is at home on by its moves plus one, and `moves_visits` gives `Visits` with `M = evAll τ R = Σ_i (2 · η_i(R) + 1)` when every task is claimed (`task_events` at `Δ = 1`). `global_irq_by_d_sound` is `global_irq_by_sound` with the held bound read with every claimed job due before this one done, and `global_irq_moves_sound` uses it. `Check.Global.answerIrqMoves` derives `M` for a claim with none stated and takes the smaller of the stated and derived ones otherwise; without the derivation it is `answerIrqHeld` (`answerIrqMoves_off`), and `answer_irq_moves_sound` is its soundness. One task on eight CPUs with a tick each: a claim of 7 is `bounded` where `heldCharge` overruns it (`GlobalIrqMovesExample`).
 - **Platform files state a dispatch lag and an interrupt's CPUs and
   response.** These are for global-scheduling cluster cases (format 12),
   asked for by play_launch.
