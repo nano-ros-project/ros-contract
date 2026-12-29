@@ -8,6 +8,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **The checks' soundness, naming the core** (`Check/CoreSound.lean`):
+  `answer_sound_core`, `answerAll_sound_core`, `answerUpTo_sound_core`,
+  `answerAllUpTo_sound_core`, `answerAllOwnTail_sound_core` and
+  `answerAllOwnTailRel_sound_core` state `f.core? = some c ∧ …` where the
+  existing theorems state only `c.task = f.task`; the existing statements are
+  unchanged. `Check/HandlerRun.lean` closes #32's loop with them:
+  `handler_run_bounded` and `handler_run_bounded_all`, a `bounded` answer on
+  facts whose core is the executor's extended with a handler holds on the
+  executor's own run. `rta-check-format.md` adds that interrupt masking
+  breaks the handler premise unless each masked section is charged as
+  blocking (`interrupts_off_max`).
+
 - **A handler is a top-level task** (`Rta/Supply/AsTask.lean`, #32). A run of
   the executor that is idle while a tick or interrupt handler runs (at once,
   without a break, for at most `C`, arrivals at least `T` apart) is a run of

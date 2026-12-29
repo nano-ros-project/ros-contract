@@ -271,6 +271,20 @@ the checks' answers hold of it. Nested handlers are one task each, the one
 that preempts the other more urgent. The task's demand is the handler's lost
 supply, `cost · ⌈Δ/period⌉` (`demand_eq_loss`).
 
+**Interrupt masking breaks this premise.** A section that runs with
+interrupts off delays a handler, so it does not start at once. A target with
+such sections fits this charge only when each one is a non-preemptible
+section of the job that runs it, charged as blocking (the
+`interrupts_off_max` host term, host-facts.md section 3.1). Where that does
+not hold, the premise is false for the target and this charge is not sound
+for it.
+
+A `bounded` answer on facts whose core is the executor's extended with such a
+task holds on the executor's own run: `Check.handler_run_bounded` (for
+`answer`) and `handler_run_bounded_all` (for `answerAllOwnTailRel`, the check
+nano-ros's encoder uses), through the soundness theorems that name the core
+(`Check/CoreSound.lean`).
+
 **The producer states each source once.** A tick or `interrupts[]` row stated
 as a task must not also be charged anywhere else in the case: in another
 task's `cost`, in a `blocking`, or as a second task for the same source. The
