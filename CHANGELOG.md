@@ -8,6 +8,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **A handler is a top-level task** (`Rta/Supply/AsTask.lean`, #32). A run of
+  the executor that is idle while a tick or interrupt handler runs (at once,
+  without a break, for at most `C`, arrivals at least `T` apart) is a run of
+  the core extended with the handler as a task above everything the executor
+  holds, and that run keeps every rule (`extend_obeys`, `extend_obeysCut`,
+  `extend_in_rank_order`), so today's checks cover it unchanged. The task's
+  demand is stage 3's lost supply (`demand_eq_loss`). Several sources:
+  `ObeysCutExcept`, applied once per source. `rta-check-format.md` says how
+  to state the tick and an `interrupts[]` row as such a task, and that the
+  producer charges each source once. No new format; no golden moves.
+
 - **A level's intra-supply interference bound** (`Rta/Supply/Intra.lean`,
   #32, the bound stage 2 owed). In a busy interval of a job of `i`, the
   delay suffered while no more urgent level runs is at most

@@ -244,6 +244,39 @@ A section is the longest the task holds the lock in any run, stated, kernel
 overheads included. The largest hold time seen in runs is evidence about
 the lock, not a bound on it, and is not a section.
 
+**Ticks and interrupts** (rlm #32, every format from 1, no new field): the
+scheduler tick and each interrupt source are stated as tasks of the case,
+one task each, above everything the executor runs. For the platform file's
+terms (host-facts.md section 3):
+
+| task field | the tick | one `interrupts[]` row |
+|---|---|---|
+| `level`, `threshold` | equal, and more urgent (smaller) than every other task's `threshold` and every lock's `ceiling` | the same |
+| `rank` | any | any |
+| `cost` | `overheads.tick_handler` plus `overheads.interrupt`, unless `tick_handler` is declared to include the entry and exit | `handler` plus `overheads.interrupt` |
+| `period` | `requires.tick_us` | `min_interarrival` |
+| `jitter` | 0 | 0 |
+
+The task takes no lock (it is no taker in `lock_facts`), and states
+`budgeted`, `suspends` and `bursts` `false` and no tail cost. A tickless
+target (`tick_us: none`) has no tick task. `releases` is `"proved"` only
+where the period is a bound the platform keeps (a timer's tick); otherwise
+`"unproved"`, which refuses every claim, since the task is above every level.
+
+This charge is sound for a handler that runs **at once and without a break**
+for at most its `cost`, its arrivals at least `period` apart: the executor's
+run, idle while the handler runs, is then a run of the core with that task
+that keeps every rule (`Rta.Supply.extend_obeys`, `extend_in_rank_order`), so
+the checks' answers hold of it. Nested handlers are one task each, the one
+that preempts the other more urgent. The task's demand is the handler's lost
+supply, `cost · ⌈Δ/period⌉` (`demand_eq_loss`).
+
+**The producer states each source once.** A tick or `interrupts[]` row stated
+as a task must not also be charged anywhere else in the case: in another
+task's `cost`, in a `blocking`, or as a second task for the same source. The
+checker cannot see where a measured number came from, so this is the
+producer's obligation, as for every stated number.
+
 `format` is required on every case. An executable refuses a case whose
 format it does not know, with an `error` line, so a later extension (for
 example a field for `answerAll`'s burst path) cannot be read wrongly by an
