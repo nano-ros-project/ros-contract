@@ -1,0 +1,8 @@
+# Register K26: an omitted `on:` claims `reported` only with a `when`. This
+# hazard states none, so its guard messages (a data stream) are not the
+# fault, and no reaction is due for them.
+hazards:
+  lidar:
+    monitors: [/scan]
+    ftti: 100ms
+    reaction: stop

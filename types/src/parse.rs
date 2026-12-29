@@ -6952,6 +6952,30 @@ nodes:
     }
 
     #[test]
+    fn an_omitted_on_claims_reported_only_with_a_when() {
+        let classes = |yaml: &str| super::parse_manifest_str(yaml).unwrap().hazards["h"].classes();
+        assert_eq!(
+            classes("hazards:\n  h:\n    ftti: 5ms\n"),
+            vec![
+                FaultKind::Omission,
+                FaultKind::Late,
+                FaultKind::Loss,
+                FaultKind::Overrun
+            ],
+            "no `when`: a data stream's messages are not the fault"
+        );
+        assert!(
+            classes("hazards:\n  h:\n    when: { field: level, ge: 2 }\n    ftti: 5ms\n")
+                .contains(&FaultKind::Reported)
+        );
+        assert_eq!(
+            classes("hazards:\n  h:\n    on: reported\n    ftti: 5ms\n"),
+            vec![FaultKind::Reported],
+            "a written `reported` keeps its meaning"
+        );
+    }
+
+    #[test]
     fn fault_reaction_closed_sets_refuse_unknown_members() {
         let cases: &[(&str, &str)] = &[
             ("hazards:\n  h:\n    on: crash\n", "not a fault class"),

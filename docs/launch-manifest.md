@@ -2661,7 +2661,9 @@ must cover every class the hazard claims, so it is the **max** over the
 claimed classes of the per-class interval, and a claimed class that no
 mechanism counts for is `hazard-unguarded` for that class. An omitted `on:`
 claims every class the guard's detectors can observe (omission, late,
-loss; never `reported`, which only the author can know) and takes the max
+loss; `reported` only when the hazard states a `when`, since only the author
+can know the topic is a detector's output; since v0.3.78 `FaultKind::defaults`
+says so too) and takes the max
 over those some detector covers -- so saying less about a fault never buys
 slack.
 

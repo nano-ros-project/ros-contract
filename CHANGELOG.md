@@ -6,6 +6,22 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.78 (unreleased)
+
+- **An omitted `on:` claims `reported` only with a `when`.** `reported`
+  with no `when` makes every message on the monitored topic the fault, which
+  is true only of a detector's output. An omitted `on:` therefore means
+  omission, late, loss and overrun, plus `reported` when the hazard states a
+  `when` (`FaultKind::defaults(has_when)`, read through `classes()`, the one
+  definition both realizers use). An explicit `on: reported` keeps its
+  meaning. The launch-manifest doc already said a default never claims
+  `reported`; `FaultKind::DEFAULT` did not, so a hazard on a sensor stream
+  owed a reaction for every message at run time (`TraceCheck::HazardWhen`)
+  and could be credited the stream's publish period as a detection interval.
+  A hazard with no `on:` and no `when` whose only detector was that row
+  loses it, and may now be reported unguarded or slower: it was never
+  detected. Cases `k26-hazard-when-default-on-*`.
+
 ## v0.3.77 - 2026-12-29
 
 GRAMMAR_VERSION moves to 0.3.77 and the workspace version to 0.48.0: the

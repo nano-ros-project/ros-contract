@@ -1707,7 +1707,7 @@ pub const FIELDS: &[Field] = &[
         "on",
         Context::Hazard,
         Kind::Fact,
-        "Fault classes the monitors report, one or a list: omission | late | loss | reported | repetition | resequencing | insertion. `repetition` is a stamp equal to the publisher's previous one, `resequencing` an earlier one, `insertion` a publisher the contract does not name on the topic. Omitted means omission, late, loss, reported and overrun (since v0.3.15, `FaultKind::DEFAULT`): the classes before v0.3.13, so a class added since counts only where it is named and never changes what an `on:`-less hazard means. `[]` is an error.",
+        "Fault classes the monitors report, one or a list: omission | late | loss | reported | repetition | resequencing | insertion. `repetition` is a stamp equal to the publisher's previous one, `resequencing` an earlier one, `insertion` a publisher the contract does not name on the topic. Omitted means omission, late, loss and overrun, plus reported when the hazard states a `when` (since v0.3.78, `FaultKind::defaults`; v0.3.15 to v0.3.77 added reported always): the classes before v0.3.13, so a class added since counts only where it is named and never changes what an `on:`-less hazard means. `reported` with no `when` makes every message on the topic the fault, which only a detector's output is, so only a written `on:` says it. `[]` is an error.",
     ),
     live(
         "ftti",

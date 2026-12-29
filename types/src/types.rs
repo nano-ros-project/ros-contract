@@ -922,7 +922,7 @@ pub struct HazardDecl {
     pub monitors: Vec<MonitorGroup>,
     /// Which fault classes the guards report, as a set: `on: omission` and
     /// `on: [omission, late]` both parse (phase 82). EMPTY means the key was
-    /// omitted, which means `FaultKind::DEFAULT` (read it through
+    /// omitted, which means `FaultKind::defaults` (read it through
     /// `HazardDecl::classes`). An explicit `on: []` is a parse error, so
     /// empty is never ambiguous. Order is as written,
     /// duplicates dropped. `reported` names an application detector's
@@ -987,11 +987,12 @@ pub struct RequirementRef {
 }
 
 impl HazardDecl {
-    /// The fault classes this hazard claims: its `on:`, or
-    /// `FaultKind::DEFAULT` when `on:` was omitted.
+    /// The fault classes this hazard claims: its `on:`, or, when `on:` was
+    /// omitted, `FaultKind::DEFAULT` without `reported` unless the hazard
+    /// states a `when` ([`FaultKind::defaults`]).
     pub fn classes(&self) -> Vec<FaultKind> {
         if self.on.is_empty() {
-            FaultKind::DEFAULT.to_vec()
+            FaultKind::defaults(self.when.is_some())
         } else {
             self.on.clone()
         }
@@ -1232,8 +1233,10 @@ impl FaultKind {
     /// The classes an omitted `on:` means (v0.3.15; play_launch phase 103 D5):
     /// the five the grammar had before v0.3.13. A class added since, or any
     /// later one, counts only where a hazard names it, so adding a class
-    /// never changes what an existing `on:`-less hazard means. This is the
-    /// one definition: the Linux and RTOS realizers both read it.
+    /// never changes what an existing `on:`-less hazard means. Read it
+    /// through [`Self::defaults`], which drops `reported` from a hazard with
+    /// no `when` (v0.3.78); that is the one definition the Linux and RTOS
+    /// realizers both read.
     pub const DEFAULT: [FaultKind; 5] = [
         FaultKind::Omission,
         FaultKind::Late,
@@ -1241,6 +1244,20 @@ impl FaultKind {
         FaultKind::Reported,
         FaultKind::Overrun,
     ];
+
+    /// What an omitted `on:` means for a hazard (v0.3.78): [`Self::DEFAULT`],
+    /// keeping `reported` only when the hazard states a `when`. `reported`
+    /// with no `when` makes every message on the monitored topic the fault,
+    /// which is true only of a detector's output, so only an author who
+    /// writes `reported` says it; a default never does, since the topic may
+    /// be a sensor's or any other data stream.
+    #[must_use]
+    pub fn defaults(has_when: bool) -> Vec<FaultKind> {
+        Self::DEFAULT
+            .into_iter()
+            .filter(|k| has_when || *k != FaultKind::Reported)
+            .collect()
+    }
 }
 
 /// Where the runtime observer reads a violation.

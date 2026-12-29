@@ -1,0 +1,8 @@
+# Register K26: an omitted `on:` with a `when` claims `reported`: the fault
+# at 20 ms has no reaction by its FTTI, so violated at 20 + 100 ms.
+hazards:
+  overspeed:
+    monitors: [/speed_alarm]
+    when: { field: level, ge: 2 }
+    ftti: 100ms
+    reaction: stop

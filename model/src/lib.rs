@@ -1803,11 +1803,12 @@ pub struct HazardContract {
 }
 
 impl HazardContract {
-    /// The fault classes this hazard claims: its `on`, or
-    /// `FaultKind::DEFAULT` when the contract omitted `on:`.
+    /// The fault classes this hazard claims: its `on`, or, when the
+    /// contract omitted `on:`, `FaultKind::defaults` (`reported` only with a
+    /// `when`).
     pub fn classes(&self) -> Vec<FaultKind> {
         if self.on.is_empty() {
-            FaultKind::DEFAULT.to_vec()
+            FaultKind::defaults(self.when.is_some())
         } else {
             self.on.clone()
         }
@@ -1975,8 +1976,10 @@ impl FaultKind {
     /// The classes an omitted `on:` means (v0.3.15; play_launch phase 103 D5):
     /// the five the grammar had before v0.3.13. A class added since, or any
     /// later one, counts only where a hazard names it, so adding a class
-    /// never changes what an existing `on:`-less hazard means. This is the
-    /// one definition: the Linux and RTOS realizers both read it.
+    /// never changes what an existing `on:`-less hazard means. Read it
+    /// through [`Self::defaults`], which drops `reported` from a hazard with
+    /// no `when` (v0.3.78); that is the one definition the Linux and RTOS
+    /// realizers both read.
     pub const DEFAULT: [FaultKind; 5] = [
         FaultKind::Omission,
         FaultKind::Late,
@@ -1984,6 +1987,17 @@ impl FaultKind {
         FaultKind::Reported,
         FaultKind::Overrun,
     ];
+
+    /// What an omitted `on:` means for a hazard (v0.3.78), as the contract
+    /// crate's `FaultKind::defaults`: [`Self::DEFAULT`], keeping `reported`
+    /// only when the hazard states a `when`.
+    #[must_use]
+    pub fn defaults(has_when: bool) -> Vec<FaultKind> {
+        Self::DEFAULT
+            .into_iter()
+            .filter(|k| has_when || *k != FaultKind::Reported)
+            .collect()
+    }
 }
 
 /// A supervised budget lowered to a route monitor (phase 93): the budget

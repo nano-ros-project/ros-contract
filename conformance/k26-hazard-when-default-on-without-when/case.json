@@ -1,0 +1,1 @@
+{"register": "K26", "trace": {"hazard": "lidar", "guard_ms": [0, 10, 20], "guard_values": [0, 0, 0], "reaction_outputs_ms": [], "end_ms": 300}, "verdict": "holds"}
