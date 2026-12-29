@@ -550,7 +550,15 @@ evidence = [
 id = "P9"
 title = "Monitor soundness: a monitor reports every violation it is meant to"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "No sampling monitor reports every violation: a breach that ends before its next look, or whose last sample was credited late, is never seen. Proved instead for the `max_outage` watchdog, modelled on nano-ros's (it checks at wake-ups, credits each on-time take some time after it, and reads a clock with drift and granularity): complete up to a stated detection delay, and sound up to clock error. With a wake within `P` of any instant, each on-time take credited within `κ` and every credit one, the subscription created once before its takes, and outage accruing in every mode, a run that violates `max_outage` with its bound raised to `κ + Dref + P` is reported before the end of the judged prefix, where `Dref` is a reference length over which the clock is sure to show the window and the allowance; and a report implies a gap of the predicate's own kind that the clock measured as at least the window, up to the last `κ`. A run in which a breach shorter than that delay is never reported meets every premise. The time to detect exceeds the detection the static FTTI budget charges (the subscriber's `max_outage`) by up to the credit lag, the clock error and the wake latency. Mode-dependent accrual, `max_latency`, `min_rate` and the supervised bounds are not covered."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.outage_reported" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.report_has_gap" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.stopped_watched" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.short_breach_missed" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.detection_exceeds_charge" },
+]
 [property.static]
 status = "partial"
 note = "rlm publishes reference trace cases with expected verdicts. play_launch's outage, availability, lossless, rate and miss monitors give rlm's verdict on every case; nano-ros's monitor is tested against the min_rate cases only. Monitors with no reference trace, and the time to detect, are not covered."
