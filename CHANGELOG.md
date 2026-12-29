@@ -6,6 +6,27 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.77 (unreleased)
+
+- **The executor's work after a callback, per node (#158).** The platform
+  file's `overrides.<node>.tail` (a duration) states the CPU time from the
+  end of a callback to the return of the first wait that is not for the
+  executor's guard alone. With it stated, `budget`/`budgets` run from the
+  wait's return to the end of the callback, and a producer writes
+  rta-check format 4 or 5 with `tail_cost` and `r_ends: "callback"`.
+  Absent, `budget` is the whole job as before. `0us` is refused.
+- **Per-node figures in the model (#158, #159).**
+  `execution.node_exec_ms: { "<node FQN>": <ms> }` is the node's own
+  `overrides.<node>.budget`, as stated: the cost charged to a callback that
+  runs no path. Absent means no `budget` is stated, never the longest
+  `budgets` entry. `execution.node_tail_ms` is the node's `tail`; a reader
+  that wants a task's `tail_cost` takes the largest over the task's bound
+  nodes. Both are optional: an older model reads, and an older reader
+  ignores them. The resolver (play_launch) fills them.
+- **API:** `PosixOverride::tail`, `Execution::node_exec_ms` and
+  `Execution::node_tail_ms` are new public fields, so a struct literal
+  without `..Default::default()` needs them.
+
 ## v0.3.76 - 2026-12-29
 
 GRAMMAR_VERSION moves to 0.3.76. The workspace version stays 0.47.0: no

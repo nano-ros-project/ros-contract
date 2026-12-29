@@ -226,6 +226,21 @@ pub struct PosixOverride {
     /// number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sleep_setup: Option<ros_launch_manifest_types::duration::Duration>,
+    /// The executor's work a callback of this node leaves behind (since
+    /// v0.3.77, rlm #158): the CPU time from the end of the callback to the
+    /// return of the first wait that does not return for the executor's
+    /// own guard alone. On Humble's single-threaded executor that covers
+    /// the guard's immediate wait and its empty pass. With it stated,
+    /// [`Self::budget`] and [`Self::budgets`] run from the wait's return to
+    /// the end of the callback, and a producer of `rta-check` writes format
+    /// 4 or 5 with this as the task's `tail_cost` (the largest over the
+    /// task's bound nodes) and `r_ends: "callback"`. Absent: not stated, and
+    /// `budget` keeps its meaning of the whole job, tail included. One value
+    /// per node: the executor's work does not depend on which callback ran.
+    /// A fact about the executor, not the code, so it is read
+    /// executor-neutrally. `0us` is refused, as for `budget`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<ros_launch_manifest_types::duration::Duration>,
 }
 
 impl PosixOverride {
@@ -478,6 +493,13 @@ pub fn validate_posix_override(node: &str, ov: &PosixOverride) -> Result<(), Pla
             "`budgets.{p}` 0 is not a cost — omit the entry to say the cost is unknown \
              (the path then takes the node's `budget`)"
         )));
+    }
+    if ov.tail.map(|d| d.as_micros()) == Some(0) {
+        return Err(bad(
+            "`tail` 0 is not a cost — omit the field to say the executor's work after a \
+             callback is not stated (`budget` then covers the whole job)"
+                .to_string(),
+        ));
     }
 
     Ok(())
@@ -1007,6 +1029,24 @@ overrides:
         assert_eq!(get("b"), Some(0));
         assert_eq!(PosixOverride::default().sleep_setup, None);
         let e = override_err("    sleep_setup: 40\n");
+        assert!(!e.is_empty());
+    }
+
+    /// rlm #158: the executor's work after a callback, per node; absent
+    /// keeps `budget` as the whole job, and zero is refused.
+    #[test]
+    fn tail_is_per_node_optional_and_zero_is_refused() {
+        let src = "target: posix\npriority_assignment: chain_aware\noverrides:\n  a: { budget: 2ms, tail: 50us }\n  b: { budget: 2ms }\n";
+        let file = parse_platform_file_yaml(src).unwrap();
+        let get = |n: &str| match file.overrides.get(n).unwrap() {
+            PlatformOverrideEntry::Posix(ov) => ov.tail.map(|d| d.as_micros()),
+            _ => panic!("posix override"),
+        };
+        assert_eq!(get("a"), Some(50));
+        assert_eq!(get("b"), None);
+        let e = override_err("    tail: 0us\n");
+        assert!(e.contains("`tail`"), "{e}");
+        let e = override_err("    tail: 50\n");
         assert!(!e.is_empty());
     }
 

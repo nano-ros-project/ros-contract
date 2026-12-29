@@ -308,6 +308,24 @@ a contract does not say which target's file it belongs in.
   stated. It is stated per node, because the setup grows with what the
   executor holds; nodes sharing one executor state the same number.
 
+  `tail` (since v0.3.77) is the executor's work a callback of the node
+  leaves behind: the CPU time from the end of the callback to the return of
+  the first wait that does not return for the executor's own guard alone.
+  On Humble's single-threaded executor that covers the guard's immediate
+  wait and its empty pass, which is sound only there: the tail must run on
+  the callback's worker, at its level, with no other job taken in between
+  (`TailSplit` in the proofs). With `tail` stated, `budget` and `budgets`
+  run from the wait's return to the end of the callback, and a producer of
+  `rta-check` writes format 4 or 5 with the task's `tail_cost` (the largest
+  `tail` over the nodes bound to the task) and `r_ends: "callback"`.
+  Absent, `budget` keeps its meaning of the whole job, tail included, so no
+  existing file changes meaning. `0us` is refused, as for `budget`. One
+  value per node: the executor's work does not depend on which callback
+  ran. The resolver writes it to the model as `execution.node_tail_ms`,
+  and the node's own `budget` as `execution.node_exec_ms`, the cost charged
+  to a callback that runs no path. Neither falls back to another figure:
+  absent in the platform file is absent in the model.
+
 - **`reservations`** (`ReservationMode`, top level beside `priority_assignment:`):
   `off` (default) or `required`. Deliberately not inside `resources:` —
   that holds facts about the machine, and whether to reserve is a policy

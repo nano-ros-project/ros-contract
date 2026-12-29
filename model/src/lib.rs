@@ -3045,6 +3045,27 @@ pub struct Execution {
     /// so an older model still reads, and an older reader ignores it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub path_exec_ms: BTreeMap<String, f64>,
+    /// `"<node FQN>"` → the node's own `overrides.<node>.budget`, in ms,
+    /// exactly as stated (since v0.3.77, rlm #159): the cost the analysis
+    /// charges a callback of the node that runs no path (a request, a
+    /// response, a message no path takes). Absent: no `budget` is stated,
+    /// which says nothing about the cost; the resolver never falls back to
+    /// the longest `budgets` entry. [`Self::path_exec_ms`] is unchanged and
+    /// still carries `budget` for a path with no entry of its own.
+    /// `SCHED_DEADLINE` keeps the task's `budget`. Optional, so an older
+    /// model still reads, and an older reader ignores it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub node_exec_ms: BTreeMap<String, f64>,
+    /// `"<node FQN>"` → the node's `overrides.<node>.tail`, in ms (since
+    /// v0.3.77, rlm #158): the executor's work a callback of the node leaves
+    /// behind, from the end of the callback to the return of the next wait
+    /// that is not for the executor's guard alone. Per node and not on the
+    /// task head, because `bindings` can put several nodes on one task: a
+    /// reader that wants a task's `tail_cost` (rta-check format 4 or 5)
+    /// takes the largest over the task's bound nodes. Absent: no `tail` is
+    /// stated, and the node's figures cover the whole job. Optional.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub node_tail_ms: BTreeMap<String, f64>,
     /// R1-M2 — transport/session declarations (network identity + the
     /// (rmw, locator, domain) session tuple). Folds multi-domain
     /// routing: a node binds a transport by `id`, each transport is one
@@ -3130,6 +3151,8 @@ impl Execution {
             && self.tasks.is_empty()
             && self.bindings.is_empty()
             && self.path_exec_ms.is_empty()
+            && self.node_exec_ms.is_empty()
+            && self.node_tail_ms.is_empty()
             && self.transports.is_empty()
             && self.bridges.is_empty()
     }
@@ -3284,6 +3307,28 @@ mod tests {
         );
         let old: SrvContract = serde_yaml_ng::from_str("max_response_ms: 5.0\n").unwrap();
         assert_eq!(old.arrival_ceiling, None);
+    }
+
+    #[test]
+    fn node_exec_and_tail_round_trip_and_are_optional() {
+        let src = "meta:\n  version: 7\nstructure: {}\nexecution:\n  node_exec_ms:\n    /safety/brake_controller: 1.0\n  node_tail_ms:\n    /safety/brake_controller: 0.05\n";
+        let m: SystemModel = serde_yaml_ng::from_str(src).unwrap();
+        assert_eq!(m.execution.node_exec_ms["/safety/brake_controller"], 1.0);
+        assert_eq!(m.execution.node_tail_ms["/safety/brake_controller"], 0.05);
+        assert!(!m.execution.is_empty());
+        let back: SystemModel =
+            serde_yaml_ng::from_str(&serde_yaml_ng::to_string(&m).unwrap()).unwrap();
+        assert_eq!(back.execution.node_exec_ms, m.execution.node_exec_ms);
+        assert_eq!(back.execution.node_tail_ms, m.execution.node_tail_ms);
+        let old: SystemModel =
+            serde_yaml_ng::from_str("meta:\n  version: 7\nstructure: {}\n").unwrap();
+        assert!(old.execution.node_exec_ms.is_empty());
+        assert!(old.execution.node_tail_ms.is_empty());
+        let out = serde_yaml_ng::to_string(&old).unwrap();
+        assert!(
+            !out.contains("node_exec_ms") && !out.contains("node_tail_ms"),
+            "{out}"
+        );
     }
 
     #[test]
