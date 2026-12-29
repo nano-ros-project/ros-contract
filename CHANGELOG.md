@@ -8,6 +8,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **A two-core run that meets every premise of the chain bound**
+  (`Link/SystemTraceExample.lean`, #30): a timer task on core 0 publishing,
+  a relay on core 1, one stream; `Keeps`, `Delivers`, `RouteOk` and the
+  system's answers are proved of it, and `system_route_certified` gives
+  `B = 3`, checked by `decide`.
+
 - **A chain across cores** (`Link/SystemTrace.lean`, #30). The system trace
   joins a format 6 system's cores on one time line: releases, each job's
   publishes (on a delivered stream at the stream's emission, elsewhere when
