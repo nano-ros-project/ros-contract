@@ -34,3 +34,7 @@ Prosa's, proofs written anew):
 * Supply/Abstract.lean: prosa/analysis/abstract/restricted_supply/abstract_rta.v
   and prosa/analysis/definitions/sbf/{sbf,pred}.v, as published on Prosa's
   master branch pages (Prosa 0.7, 2026-12-10).
+* Global.lean: prosa/classic/analysis/global/jitter/{workload_bound,
+  interference_bound,interference_bound_fp,bertogna_fp_theory}.v and
+  prosa/classic/analysis/global/basic/interference_bound.v, Prosa v0.4,
+  rt-proofs commit ee05f255 (2019-12-21), BSD-2-Clause.

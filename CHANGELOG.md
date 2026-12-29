@@ -8,6 +8,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.82 (unreleased)
 
+- **Global fixed priority on a cluster, in Lean** (`Rta/Global.lean`,
+  `Check/Global.lean`, #151, P15): Bertogna and Cirinei's response-time bound
+  with jitter for threads on `m` identical CPUs under work-conserving global
+  fixed priority, after Prosa v0.4's classic global analysis. Claims for a set
+  of tasks closed upwards in urgency hold jointly (`global_sound`);
+  `answerGlobal` checks them with one inequality each (`answer_global_sound`).
+  A two-CPU run meets every premise and reaches its claim exactly
+  (`Check/GlobalExample.lean`). The proof plan's multi-core gap now says so;
+  worker pools of run-to-completion callbacks stay unanalysable.
+
 - **`rta-check` answers deadline-miss claims (format 8, #32).** Format 8 is
   format 5 plus an optional `twca` block on a claim: the overload tasks,
   each one's `Ω` derived (for a periodic claim task) or stated, the claim's
