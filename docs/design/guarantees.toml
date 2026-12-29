@@ -153,7 +153,7 @@ id = "P1c"
 title = "Weakly-hard deadline misses: at most m in any K"
 [property.lean]
 status = "partial"
-note = "Typical worst-case analysis, generic: from four hypotheses (activations in the order of their busy windows, at most `N_b` activations in a window, a window holding a miss impacted by an unschedulable combination of overload activations, and at most `Ω j K` overload activations of task `j` impacting the windows of `K` consecutive activations), the misses among any `K` consecutive activations are at most `N_b · ⌊Σ_j y j · Ω j K / s⌋`, for any dual certificate (weights `y` under which every unschedulable combination weighs at least `s`), so a checker tests a certificate rather than solving the packing problem. The hypotheses follow Quinton et al. (2012) and Xu et al. (2015), to be renamed after the generic Coq proof (Fradet et al., 2018). Shown of a fixed-priority level in rank order: with busy windows ending within `Lmax`, overload tasks no less urgent than the task, and `Ω` stated over the overload releases of each window, the four hypotheses hold with `N_b = eta(T, J, Lmax)` and an unschedulable combination meaning the core's own check fails once each overload task's demand is its count in the window times its cost; the check is shown to bound the response from the release. A level that works in passes is not covered. Not yet tied to `miss`."
+note = "Typical worst-case analysis, generic: from four hypotheses (activations in the order of their busy windows, at most `N_b` activations in a window, a window holding a miss impacted by an unschedulable combination of overload activations, and at most `Ω j K` overload activations of task `j` impacting the windows of `K` consecutive activations), the misses among any `K` consecutive activations are at most `N_b · ⌊Σ_j y j · Ω j K / s⌋`, for any dual certificate (weights `y` under which every unschedulable combination weighs at least `s`), so a checker tests a certificate rather than solving the packing problem. The hypotheses follow Quinton et al. (2012) and Xu et al. (2015), to be renamed after the generic Coq proof (Fradet et al., 2018). Shown of a fixed-priority level in rank order: with busy windows ending within `Lmax`, overload tasks no less urgent than the task, and `Ω` stated over the overload releases of each window, the four hypotheses hold with `N_b = eta(T, J, Lmax)` and an unschedulable combination meaning the core's own check fails once each overload task's demand is its count in the window times its cost; the check is shown to bound the response from the release. A level that works in passes is not covered. Tied to `miss`: when the jobs are a path's activations and a job misses exactly when its activation does (a premise; the link from the core's run to the trace is not made), a miss model with `dmm K ≤ max` and `dmm (max_consecutive + 1) ≤ max_consecutive` gives `Keys.Miss`."
 evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.dmm_bound" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.Example.hyps" },
@@ -161,6 +161,8 @@ evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.dmm_fp" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.response_from_releaseO" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.Example.passes" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.miss_of_dmm" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Twca.miss_of_fp" },
 ]
 [property.static]
 status = "partial"

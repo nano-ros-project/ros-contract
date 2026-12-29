@@ -8,6 +8,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **TWCA gives `miss`** (`Twca/MissKey.lean`, #35 stage 3): with the jobs
+  as a path's activations and a job missing exactly when its activation
+  does, a deadline miss model with `dmm K ≤ max` and
+  `dmm (max_consecutive + 1) ≤ max_consecutive` gives `Keys.Miss`
+  (`Twca.miss_of_dmm`, and `Twca.miss_of_fp` from the fixed-priority bound).
 - **Typical worst-case analysis on a fixed-priority level** (`Twca/FixedPriority.lean`,
   #35 stage 2). The core's response check with each overload task's demand
   replaced by its count in the busy window times its cost bounds the
