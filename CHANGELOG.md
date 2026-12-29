@@ -6,6 +6,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.86 (unreleased)
+
+- **A pool's carry-in work, callback by callback (#208).** A pool callback of burst 1 whose jobs keep a `Releases T J` sequence (`CallbackReleases`) is charged on a CPU `within(C + h, T, R + J, L)` instead of the demand form (`pool_within_q`, through `within_of_jobs`). `carryWithin f R c L` is the loads on `c` plus, per callback, `within` where `withinOk` (burst 1, `C + h ≤ T`, `C + h ≤ R`) and the demand form otherwise; it is a curve (`carryWithin_mono`), bounded by `pool_carry_within_check` from a format 11 answer. `pool_below_curve` is the bridge for any curve that bounds the pool's hold of the CPU (`belowCoreBy`), `pool_below_within_check` its within instance, and `Check.pool_below_bounded_curve` / `pool_below_bounded_within` carry `answer`'s `bounded` over (`withTop_belowCoreBy` gives the facts' core). On the format 11 example the within charge is 4 instants of a window of 7 where the demand form charges 8 (`within_tighter`).
+
 ## v0.3.85 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.85; the workspace version stays 0.51.0, since
