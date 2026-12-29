@@ -6,6 +6,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.82 (unreleased)
+
+- **The deadline-miss check, in Lean** (`Twca/Check.lean`, #32, P1c):
+  `twcaCheck` answers a claim's `twca` block certified, exceeds or unknown,
+  and `twca_check_sound` proves a certified answer's `miss` bounds on every
+  run that keeps the core's rules. It derives `Ω` for a periodic claim task,
+  takes a stated one as assumed, and tests the dual certificate inside a
+  finite box. A run of a two-task core that misses every other job meets
+  every premise (`Twca/CheckExample.lean`).
+
 ## v0.3.81 (unreleased)
 
 - **Sustainability at the level of runs** (`Check/RunSustain.lean`, P18,
