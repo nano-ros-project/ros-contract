@@ -6,6 +6,7 @@ import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Link.RouteCheck
+import RlmProofs.Twca.Check
 
 /-!
 # `lake exe rta-check`
@@ -119,6 +120,70 @@ def answerJson : Answer → Json
   | .not_shown => "not_shown"
   | .unanalysable w => Json.mkObj [("unanalysable", Json.str (whyName w))]
 
+/-- How many iterations `twcaCheck` may search for a busy period or a
+response; it affects only completeness, never what `certified` means. -/
+def twcaFuel : Nat := 100000
+
+/-- A claim's `twca` block (format 8), and its stated `Ω`s as
+`(task, K, value)` for the `assumed` line. -/
+def twcaBlock (n : Nat) (j : Json) (p : String) : Decode (RlmProofs.Twca.TwcaBlock n × List (Nat × Nat × Nat)) := do
+  let over ← natList (← field j p "over") s!"{p}over"
+  for o in over do
+    unless o < n do throw s!"{p}over: task {o} is not < {n}"
+  let mut stated : List (Nat × Nat × Nat) := []
+  match j.getObjVal? "omega" with
+  | .error _ | .ok .null => pure ()
+  | .ok oj =>
+    let .ok os := oj.getArr? | throw s!"{p}omega: not a list"
+    for h : k in [0:os.size] do
+      let q := s!"{p}omega[{k}]."
+      let t ← nat os[k] q "task"
+      unless over.contains t do throw s!"{q}task: {t} is not an overload task"
+      if stated.any (·.1 == t) then throw s!"{q}task: {t} already has an omega"
+      let K ← nat os[k] q "K"
+      unless 0 < K do throw s!"{q}K: must be at least 1"
+      stated := stated ++ [(t, K, ← nat os[k] q "value")]
+  let periodic ← match (← optBool j p "periodic") with
+    | some b => pure b
+    | none => pure false
+  let mj ← field j p "miss"
+  let y ← natList (← field j p "y") s!"{p}y"
+  unless y.length == n do throw s!"{p}y: {y.length} entries, not one per task ({n})"
+  let st := stated
+  pure ({
+    over := fun m => over.contains m.val
+    omega := fun m => (st.find? (·.1 == m.val)).map fun (_, K, v) => (K, v)
+    periodic
+    deadline := ← nat j p "deadline"
+    max := ← nat mj s!"{p}miss." "max"
+    window := ← nat mj s!"{p}miss." "in"
+    consecutive := ← nat mj s!"{p}miss." "max_consecutive"
+    y := fun m => y.getD m.val 0
+    s := ← nat j p "s" }, stated)
+
+def twcaWhy : RlmProofs.Twca.TwcaUnknown → Json
+  | .sporadic_claim => "sporadic_claim"
+  | .over_below_level => "over_below_level"
+  | .no_lmax => "no_lmax"
+  | .box_too_large => "box_too_large"
+  | .combination_fails => "combination_fails"
+  | .passes => "passes"
+  | .unanalysable w => Json.mkObj [("unanalysable", Json.str (whyName w))]
+
+/-- One `twca` line: the answer, and for `certified` the stated `Ω`s taken
+on trust. -/
+def twcaLine (id : Json) (m : Nat) (stated : List (Nat × Nat × Nat)) : RlmProofs.Twca.TwcaAnswer → Json
+  | .certified k c =>
+    let base := [("id", id), ("task", Json.num m), ("twca", ("certified" : Json)),
+      ("dmm_in", Json.num k), ("dmm_consecutive", Json.num c)]
+    if stated.isEmpty then Json.mkObj base else
+    Json.mkObj (base ++ [("assumed", Json.mkObj [("omega", Json.arr (stated.map fun (t, K, v) =>
+      Json.mkObj [("task", Json.num t), ("K", Json.num K), ("value", Json.num v)]).toArray)])])
+  | .exceeds k c => Json.mkObj [("id", id), ("task", Json.num m), ("twca", ("exceeds" : Json)),
+      ("dmm_in", Json.num k), ("dmm_consecutive", Json.num c)]
+  | .unknown w => Json.mkObj [("id", id), ("task", Json.num m),
+      ("twca", Json.mkObj [("unknown", twcaWhy w)])]
+
 /-- A case decoded: what a system reads of it, and its answers with the
 releases `rel` (task by task). Formats 1 to 4 read no releases. -/
 structure Decoded where
@@ -135,16 +200,20 @@ structure Decoded where
   answers : (Nat → Bool) → Array (Nat × Answer)
   /-- Each claim's task and `R`. -/
   claimed : Array (Nat × Nat)
+  /-- Format 8: one line per `twca` block. -/
+  twca : Array Json := #[]
 
 /-- One case's line: its facts and claims, and the answer each claim gets
 with the releases a system gives. -/
 def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   let id ← field j "" "id"
   let fmt ← nat j "" "format"
-  unless fmt == 1 || fmt == 2 || fmt == 3 || fmt == 4 || fmt == 5 do
+  unless fmt == 1 || fmt == 2 || fmt == 3 || fmt == 4 || fmt == 5 || fmt == 8 do
     throw s!"format: {fmt} is not a format this checker knows"
   if inSystem && fmt != 5 then
     throw s!"format: a case of a system is format 5, not {fmt}"
+  -- Format 8 (rlm #32) is format 5 plus a `twca` block on any claim.
+  let fmt5 := fmt == 5 || fmt == 8
   let facts ← field j "" "facts"
   -- A serialised core of a multi-threaded executor (rlm #172) is judged as
   -- the core it is only once the reduction is proved; until then a case that
@@ -281,6 +350,7 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
     | _ => throw "check: not \"answer\" or \"answerAll\""
   let .ok cs := (← field j "" "claims").getArr? | throw "claims: not a list"
   let mut claims : Array (Fin n × Nat × Found) := #[]
+  let mut blocks : Array (Fin n × RlmProofs.Twca.TwcaBlock n × List (Nat × Nat × Nat)) := #[]
   for h : k in [0:cs.size] do
     let p := s!"claims[{k}]."
     let t ← nat cs[k] p "task"
@@ -288,6 +358,12 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
       if claims.any (·.1.val == t) then
         throw s!"claims[{k}].task: task {t} already has a claim"
       claims := claims.push (⟨t, ht⟩, ← nat cs[k] p "R", ← found cs[k] p)
+      match cs[k].getObjVal? "twca" with
+      | .error _ | .ok .null => pure ()
+      | .ok tj =>
+        unless fmt == 8 do throw s!"{p}twca: format {fmt} has no twca block; state format 8"
+        let (b, stated) ← twcaBlock n tj s!"{p}twca."
+        blocks := blocks.push (⟨t, ht⟩, b, stated)
     else throw s!"claims[{k}].task: {t} is not < {n}"
   -- The answers, with the releases `rel` a caller gives (format 5 only).
   let at? (m : Nat) : Option TaskIn := if h : m < n then some (get ⟨m, h⟩) else none
@@ -295,7 +371,7 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   let case5 : Case5 := {
     n, f, tc := tcTask, tl, all, toCallback, origin, claims, stated }
   let answers (rel' : Nat → Bool) : Array (Nat × Answer) :=
-    if fmt == 5 then case5.answers rel' else
+    if fmt5 then case5.answers rel' else
     if all then
       let byTask (i : Fin n) := claims.find? (·.1 == i)
       let w (i : Fin n) : Found := ((byTask i).map (·.2.2)).getD ⟨0, 0, [], []⟩
@@ -320,11 +396,20 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
       if (byTask ⟨m, h.upper⟩).isNone then
         throw s!"claims: answerAll needs a claim for every task, and task {m} has none"
   let claimed := claims.map fun (i, r, _) => (i.val, r)
+  -- Format 8: each `twca` block, by `twcaCheck` (`Twca/Check.lean`), sound
+  -- by `twca_check_sound`. A task whose releases are stated unproved leaves
+  -- the core's run premises unmet, so every block is then refused.
+  let anyUnproved := (List.range n).any fun m => !stated m
+  let twca : Array Json := blocks.map fun (i, b, so) =>
+    let a := if anyUnproved then RlmProofs.Twca.TwcaAnswer.unknown (.unanalysable .releases)
+      else RlmProofs.Twca.twcaCheck f i b twcaFuel
+    twcaLine id i.val so a
   pure {
     id
     size := n
     stated
-    case5 := if fmt == 5 then some case5 else none
+    case5 := if fmt5 then some case5 else none
+    twca
     stream := fun m => ((at? m).map (·.stream)).getD false
     answers
     claimed }
@@ -339,7 +424,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
     | .error e => throw s!"not JSON: {e}"
   if (j.getObjVal? "streams").isOk then return ← checkSystem j
   let d ← decode j false
-  pure (d.id, (d.answers d.stated).map fun (m, a) => line d.id m a)
+  pure (d.id, (d.answers d.stated).map (fun (m, a) => line d.id m a) ++ d.twca)
 where
   /-- Format 6 (rlm #165): a system of format-5 cases and its streams. Each
   case is answered with the releases stated proved and those of the streams

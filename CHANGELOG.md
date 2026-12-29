@@ -8,6 +8,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.82 (unreleased)
 
+- **`rta-check` answers deadline-miss claims (format 8, #32).** Format 8 is
+  format 5 plus an optional `twca` block on a claim: the overload tasks,
+  each one's `Ω` derived (for a periodic claim task) or stated, the claim's
+  `deadline`, the `miss {max, in, max_consecutive}` target, and the dual
+  certificate `y`, `s`. Each block prints one line, answered by `twcaCheck`
+  (`twca_check_sound`): `certified` or `exceeds` with the miss bounds at
+  `in` and at `max_consecutive + 1`, or `unknown` with a reason. A
+  certified line lists stated `Ω`s under `assumed.omega`. A case with any
+  task's releases stated unproved answers every block `unknown`. The
+  search behind `twcaCheck` now stops at a fixed point, which changes
+  nothing it can answer and makes it fast enough to run.
+
 - **The deadline-miss check, in Lean** (`Twca/Check.lean`, #32, P1c):
   `twcaCheck` answers a claim's `twca` block certified, exceeds or unknown,
   and `twca_check_sound` proves a certified answer's `miss` bounds on every

@@ -190,3 +190,21 @@
 {"assumed":{"dmax":1,"dmin":0},"id":"route-chain","stream":1}
 {"answer":"certified","assumed":{"lossless":[1,0]},"id":"route-chain","route":0,"total":8}
 {"error":"routes: format 6 has no routes; state format 7","id":"route-format-6"}
+{"answer":"bounded","id":"twca-certified","task":2}
+{"dmm_consecutive":1,"dmm_in":2,"id":"twca-certified","task":2,"twca":"certified"}
+{"answer":"bounded","id":"twca-exceeds","task":2}
+{"dmm_consecutive":1,"dmm_in":2,"id":"twca-exceeds","task":2,"twca":"exceeds"}
+{"answer":"bounded","id":"twca-sporadic","task":2}
+{"id":"twca-sporadic","task":2,"twca":{"unknown":"sporadic_claim"}}
+{"answer":"bounded","id":"twca-stated","task":2}
+{"dmm_consecutive":2,"dmm_in":2,"id":"twca-stated","task":2,"twca":"exceeds"}
+{"answer":"bounded","id":"twca-stated-certified","task":2}
+{"assumed":{"omega":[{"K":10,"task":1,"value":2}]},"dmm_consecutive":2,"dmm_in":2,"id":"twca-stated-certified","task":2,"twca":"certified"}
+{"answer":"bounded","id":"twca-over-below","task":2}
+{"id":"twca-over-below","task":2,"twca":{"unknown":"over_below_level"}}
+{"answer":"bounded","id":"twca-s-zero","task":2}
+{"id":"twca-s-zero","task":2,"twca":{"unknown":"combination_fails"}}
+{"answer":{"unanalysable":"releases"},"id":"twca-unproved","task":2}
+{"id":"twca-unproved","task":2,"twca":{"unknown":{"unanalysable":"releases"}}}
+{"error":"claims[0].twca: format 5 has no twca block; state format 8","id":"twca-format-5"}
+{"error":"claims[0].twca.y: 2 entries, not one per task (3)","id":"twca-bad-y"}

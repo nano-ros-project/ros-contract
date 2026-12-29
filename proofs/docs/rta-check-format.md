@@ -1,12 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) from v0.3.82.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
-(format 6), and routes across a system's streams (format 7). Certificates for
-hazard bounds are a different format, which does not exist yet.
+(format 6), routes across a system's streams (format 7), and deadline-miss
+claims on one core (format 8). Certificates for hazard bounds are a
+different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
 `rta-check-<tag>-x86_64-linux.tar.gz` and `rta-check-<tag>-aarch64-linux.tar.gz`,
@@ -270,6 +271,69 @@ by the system's streams, each checked against a stated bound.
 The `route-` cases show a certified route, one over its bound, a route
 stated against its stream, a stream that does not exist, a stream that does
 not hold, a three-core chain, and `routes` refused in format 6.
+
+**Format 8** (rlm #32) is format 5 plus an optional **`twca` block** on any
+claim: a typical worst-case analysis of how many of the claim's jobs can
+miss a deadline when rare overload is allowed in. One core only; a system
+(format 6 or 7) still holds format 5 cases.
+
+```json
+{"task": 2, "R": 6, "found": {...},
+ "twca": {"over": [1],
+          "omega": [{"task": 1, "K": 10, "value": 2}],
+          "periodic": true, "deadline": 5,
+          "miss": {"max": 2, "in": 10, "max_consecutive": 1},
+          "y": [1, 1, 1], "s": 1}}
+```
+
+- `over`: the overload tasks, by index. Ticks and interrupt handlers are
+  tasks of the core like any other; an interrupt with rare bursts beyond its
+  typical rate is two tasks, the typical handler and the burst excess, the
+  second listed in `over`.
+- `omega` (optional): a stated `Ω` per overload task, at most `value` of its
+  jobs impacting the busy windows of `K` consecutive jobs of the claim's
+  task. It serves for every `K` up to the stated one. An overload task with
+  none is derived, which needs `periodic: true`.
+- `periodic`: the claim's task is released by a timer, each nominal release
+  one `period` after the last. Absent is false.
+- `deadline`: the claim's relative deadline; a job misses when it has not
+  ended by its release plus `deadline`.
+- `miss`: the target, copied by the producer from the contract's `miss`
+  key (the checker never reads a contract).
+- `y` (one weight per task) and `s`: the dual certificate. Every overload
+  combination that one busy window can hold and that the core's check
+  cannot pass must weigh at least `s` under `y`.
+
+The claim is answered as format 5 first; then one line per block:
+- `{"id": ..., "task": m, "twca": "certified", "dmm_in": a, "dmm_consecutive": b}`
+  when the miss bound over `in` jobs is at most `max` and over
+  `max_consecutive + 1` jobs at most `max_consecutive`, with
+  `"assumed": {"omega": [...]}` added when any `Ω` was stated;
+- `"twca": "exceeds"` with the same two numbers otherwise;
+- `"twca": {"unknown": why}` when no bound is shown, `why` being
+  `sporadic_claim` (an `Ω` to derive and the task not periodic),
+  `over_below_level` (an overload task less urgent than the claim's),
+  `no_lmax` (no busy period found), `box_too_large` (more than 10⁶
+  combinations to test), `combination_fails` (a combination lighter than
+  `s` not shown to pass, or `s = 0`), `passes` (the level works in passes),
+  or `{"unanalysable": ...}` as the core's own answer. A case with any task's
+  releases stated unproved answers every block
+  `{"unknown": {"unanalysable": "releases"}}`.
+
+**What `certified` means** (`Twca/Check.lean`, `twca_check_sound` and
+`twca_check_miss`): on every run that keeps the core's rules, with the
+claim's task periodic where stated and each stated `Ω` true, at most
+`dmm_in` of any `in` consecutive jobs of the claim's task miss, and at most
+`dmm_consecutive` of any `max_consecutive + 1`; so the contract's `miss` key
+holds. A block whose `Ω` is derived takes nothing on trust beyond the case's
+facts. The checker searches for each busy period and response and then
+judges what it found with the proved check, so the search's limits affect
+only how often it answers, never what an answer means.
+
+The `twca-` cases show a certified claim, one that exceeds, a sporadic claim
+with nothing stated, a stated `Ω` (exceeds, then certified for a looser
+target), an overload task below the claim's level, `s = 0`, unproved
+releases, a `twca` block refused in format 5, and a `y` of the wrong length.
 
 **Equal ranks** (rlm #139, every format, no new field): tasks of one level
 with the same `rank` in different slots are served in any order, possibly a

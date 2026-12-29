@@ -400,10 +400,11 @@ theorem checkPasses_of {c : Core n} {over : Fin n → Bool} {cc : Fin n → Nat}
     fun q hq' => by rw [total_zero, Nat.add_zero]; exact (hq q hq').1.1,
     fun q hq' => (hq q hq').1.2⟩, fun q hq' => (hq q hq').2⟩
 
-/-- `k` rounds of `g` from `x`. -/
+/-- Up to `k` rounds of `g` from `x`, stopping early at a fixed point (where
+more rounds change nothing). -/
 def iter (g : Nat → Nat) (x : Nat) : Nat → Nat
   | 0 => x
-  | k + 1 => iter g (g x) k
+  | k + 1 => let y := g x; if y = x then x else iter g y k
 
 /-- **The search**, never trusted: the busy period, and each job's start and
 finish, by `fuel` rounds of iteration. `solvesOB` judges what it finds. -/
@@ -412,8 +413,8 @@ def passesO (c : Core n) (over : Fin n → Bool) (cc : Fin n → Nat) (i : Fin n
   let L := iter (fun L => B + sumOver n (competes c i) (fun m => demandO c over cc m L)) 1 fuel
   let s := fun q => iter (fun x => B + q * t.cost + sumOver n (before c i) (fun m => demandO c over cc m (x + 1)))
     0 fuel
-  let f := fun q => iter (fun x => s q + t.cost +
-    sumOver n (preempts c i) (fun m => demandO c over cc m x - demandO c over cc m (s q + 1))) (s q + t.cost) fuel
+  let f := fun q => let sq := s q; iter (fun x => sq + t.cost +
+    sumOver n (preempts c i) (fun m => demandO c over cc m x - demandO c over cc m (sq + 1))) (sq + t.cost) fuel
   solvesOB c over cc i B L s f D
 
 theorem checkPasses_of_passesO {c : Core n} {over : Fin n → Bool} {cc : Fin n → Nat} {i : Fin n}
