@@ -8,6 +8,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **A level's intra-supply interference bound** (`Rta/Supply/Intra.lean`,
+  #32, the bound stage 2 owed). In a busy interval of a job of `i`, the
+  delay suffered while no more urgent level runs is at most
+  `B + total X + (demand i (A + 1) − C_i) + Σ same-level demand Δ`
+  (`intra_bound`, `level_intra_bounded`). With it,
+  `level_response_time_bound` is aRSA on a level's supply with every premise
+  discharged from the run's rules but the fixed point, for a task whose
+  threshold is its level. Shown non-vacuous on `Rta.Response`'s one-task run.
+
 - **Ticks and interrupts as lost supply** (`Rta/Supply/Overhead.lean`, #32
   stage 3, P8). A loss source (the tick: `tick_us`, `tick_handler`; an
   `interrupts[]` row: `min_interarrival`, `handler`; each plus
