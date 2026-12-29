@@ -42,27 +42,8 @@ open RlmProofs.Rta
 
 /-! ## Releases kept up to a horizon -/
 
-/-- **A task's releases up to `H`**: its nominal releases at least `T` apart
-and no job released before its nominal release, everywhere; and no job late
-beyond its jitter, asked of each job whose lateness could show before `H`:
-released before `H`, or due by its jitter before `H`. -/
-structure ReleasesBy (T J : Nat) (nom rel : Nat → Nat) (H : Nat) : Prop where
-  apart : ∀ k, nom k + T ≤ nom (k + 1)
-  not_early : ∀ k, nom k ≤ rel k
-  late_by : ∀ k, (rel k < H ∨ nom k + J < H) → rel k ≤ nom k + J
-
-theorem ReleasesBy.mono {T J H H' : Nat} {nom rel : Nat → Nat} (h : ReleasesBy T J nom rel H)
-    (hle : H' ≤ H) : ReleasesBy T J nom rel H' :=
-  ⟨h.apart, h.not_early, fun k hk => h.late_by k (by omega)⟩
-
-theorem _root_.RlmProofs.Rta.Releases.toBy {T J : Nat} {nom rel : Nat → Nat} (h : Releases T J nom rel) (H : Nat) :
-    ReleasesBy T J nom rel H :=
-  ⟨h.apart, h.not_early, fun k _ => h.late_by k⟩
-
-/-- Kept up to every horizon is kept. -/
-theorem ReleasesBy.releases {T J : Nat} {nom rel : Nat → Nat} (h : ∀ H, ReleasesBy T J nom rel H) :
-    Releases T J nom rel :=
-  ⟨(h 0).apart, (h 0).not_early, fun k => (h (rel k + 1)).late_by k (Or.inl (Nat.lt_succ_self _))⟩
+/-! `ReleasesBy` and its lemmas live in `Rta/Arrivals.lean`, where the core's
+cut at a horizon reads them (#206). -/
 
 namespace Case5
 
@@ -80,6 +61,74 @@ def HorizonSound (k : Case5) (RulesH : CoreRun k.n → Prop) : Prop :=
     ∀ r : CoreRun k.n, RulesH r → ∀ H,
       (∀ i : Fin k.n, (k.f.task i).level ≤ (k.f.task ⟨m, hm⟩).level → k.KeptBy r i H) →
       ∀ j, k.origin.of r ⟨m, hm⟩ j + R ≤ H → k.Done r ⟨m, hm⟩ j (k.origin.of r ⟨m, hm⟩ j + R)
+
+/-- The executor's rules at cut `U` and horizon `H`, as the case's answers
+read them (#206, first step). -/
+def RunsAtBy (k : Case5) (c : Core k.n) (r : CoreRun k.n) (U H : Nat) : Prop :=
+  if k.all then RunsAllCutBy (effectiveTask k.f k.tc) c r U H
+  else RunsCutBy (effectiveTask k.f k.tc) c r U H
+
+/-- **The executor keeps its rules wherever the releases its cut reads are
+kept up to a horizon**: `Rules` with `Kept` cut at `H` (`KeptBy`). The rules
+of the executor are whole-run; only the releases are read up to `H`. -/
+def RulesBy (k : Case5) (r : CoreRun k.n) : Prop :=
+  ∀ U H, (∀ i, (k.f.task i).level ≤ U → k.KeptBy r i H) →
+    ∀ c : Core k.n, c.task = (effectiveTask k.f k.tc).task → k.RunsAtBy c r U H
+
+/-- **Each case is sound at every horizon** (#206, first step): the cut that
+`joint_sound` takes as a premise, for the rules `RulesBy`. -/
+theorem done_of_bound_by (k : Case5) : k.HorizonSound k.RulesBy := by
+  intro rel m R h
+  obtain ⟨⟨⟨i, hi⟩, R', fw⟩, hx, hR, ha⟩ := bound_some h
+  have him : i = m := by simpa using Array.find?_some hx
+  subst him hR
+  refine ⟨hi, ?_⟩
+  have hx' : k.claims.find? (fun y => y.1.val == i) = some (⟨i, hi⟩, R', fw) := hx
+  have hby := byTask_of (k := k) (x := (⟨i, hi⟩, R', fw)) hx'
+  have hr : k.r ⟨i, hi⟩ = R' := by simp [r, hby]
+  -- the rules at the claim's level, with the releases it reads kept up to `H`
+  have runs (r : CoreRun k.n) (hrules : k.RulesBy r) (H : Nat)
+      (hkept : ∀ i' : Fin k.n, (k.f.task i').level ≤ (k.f.task ⟨i, hi⟩).level → k.KeptBy r i' H)
+      (c : Core k.n) (hc : c.task = (effectiveTask k.f k.tc).task) :
+      k.RunsAtBy c r (c.task ⟨i, hi⟩).level H := by
+    rw [hc, effective_level]
+    exact hrules _ _ hkept c hc
+  unfold bare at ha
+  cases hall : k.all <;> cases hcb : k.toCallback <;> simp only [hall, hcb] at ha
+  · -- `answer`, to the end of the tail
+    obtain ⟨hrel, c, hc, hrun⟩ := answerTaskTailRel_sound_by (rel := fun i => rel i.val) ha
+    refine ⟨fun i' h' => hrel i' h', fun r hrules H hkept j hj => ?_⟩
+    have hra := runs r hrules H hkept c hc
+    simp only [RunsAtBy, hall] at hra
+    have := hrun r H hra j hj
+    simp only [Done, hcb]
+    exact this
+  · -- `answer`, to the end of the callback
+    obtain ⟨hrel, c, hc, hrun⟩ := answerOwnTailRel_sound_by (rel := fun i => rel i.val) ha
+    refine ⟨fun i' h' => hrel i' h', fun r hrules H hkept j hj => ?_⟩
+    have hra := runs r hrules H hkept c hc
+    simp only [RunsAtBy, hall] at hra
+    simp only [Done, hcb]
+    exact fun S => hrun r H hra S j hj
+  · -- `answerAll`, to the end of the tail
+    obtain ⟨hrel, c, hc, hrun⟩ := answerAllTaskTailRel_sound_by (rel := fun i => rel i.val) ha
+    refine ⟨fun i' h' => hrel i' h', fun r hrules H hkept j hj => ?_⟩
+    have hra := runs r hrules H hkept c hc
+    simp only [RunsAtBy, hall] at hra
+    have := hrun r H hra j (by rw [hr]; exact hj)
+    simp only [Done, hcb]
+    rw [hr] at this
+    exact this
+  · -- `answerAll`, to the end of the callback
+    obtain ⟨hrel, c, hc, hrun⟩ := answerAllOwnTailRel_sound_by (rel := fun i => rel i.val) ha
+    refine ⟨fun i' h' => hrel i' h', fun r hrules H hkept j hj => ?_⟩
+    have hra := runs r hrules H hkept c hc
+    simp only [RunsAtBy, hall] at hra
+    simp only [Done, hcb]
+    intro S
+    have := hrun r H hra S j (by rw [hr]; exact hj)
+    rw [hr] at this
+    exact this
 
 end Case5
 
@@ -422,5 +471,18 @@ theorem joint_sound {cs : Array Case5} {RulesH : ∀ ci (h : ci < cs.size), Core
   obtain ⟨hm, hrel, hdone⟩ := hsound ci h _ _ _ hb
   refine ⟨hm, fun j => hdone _ (hk.rules ci h) _ (fun i hi => ?_) j (Nat.le_refl _)⟩
   exact keptBy_of hk hw hok (late_all hk hw hok hsound _) h i (hrel i hi)
+
+/-- **`joint_sound` with each case's own cut** (#206): every case is sound at
+every horizon (`Case5.done_of_bound_by`), so for a run whose cores keep their
+executor rules `RulesBy`, the joint check's `bounded` claims hold with no
+premise left on the cases. -/
+theorem joint_sound_rules {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRun cs}
+    (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run)
+    (hw : StreamsWellFormed cs ss) (hok : jointOk (views cs) ss = true)
+    {ci : Nat} (h : ci < cs.size) {m R : Nat}
+    (hb : (cs[ci]'h).bound (jointRel (views cs) ss ci) m = some R) :
+    ∃ hm : m < (cs[ci]'h).n, ∀ j,
+      (cs[ci]'h).Done (run ci h) ⟨m, hm⟩ j ((cs[ci]'h).origin.of (run ci h) ⟨m, hm⟩ j + R) :=
+  joint_sound hk hw hok (fun ci h => (cs[ci]'h).done_of_bound_by) h hb
 
 end RlmProofs.Check

@@ -279,6 +279,53 @@ structure ObeysCut {n : Nat} (c : Core n) (r : CoreRun n) (U : Nat) : Prop where
   curve_work : ∀ m (I : Curve), (c.task m).curve = some I → (c.task m).level ≤ U →
     ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ
 
+/-- **`ObeysCut` at a horizon `H`** (#206): every rule of the executor over
+the whole run, and the releases of level `U` and the more urgent ones kept up
+to `H` (`ReleasesBy`): `late_by` asked only of the jobs whose lateness could
+show before `H`. The core's bounds hold for every job whose bound is by `H`.
+-/
+structure ObeysCutBy {n : Nat} (c : Core n) (r : CoreRun n) (U H : Nat) : Prop where
+  releases : ∀ i, (c.task i).level ≤ U →
+    ReleasesBy (c.task i).period (c.task i).jitter (r.nominal i) (r.release i) H
+  in_order : ∀ i k, r.release i k ≤ r.release i (k + 1)
+  cost_le : ∀ j, r.cost j ≤ (c.task j.task).cost
+  only_pending : ∀ j t, r.runs t = some j → r.pending j t
+  never_idle : ∀ j t, r.pending j t → r.runs t ≠ none
+  start : ∀ j j' t, r.runs t = some j → ¬ r.started j t → r.pending j' t →
+    ¬ (c.task j'.task).level < (c.task j.task).level
+  preempt : ∀ j j' t, r.runs t = some j → r.started j t → r.pending j' t →
+    ¬ (c.task j'.task).level < held c r j t
+  hold : ∀ j j' t, r.runs t = some j' → j ≠ j' → r.started j t → r.pending j t →
+    (c.task j'.task).level < held c r j t
+  frozen : c.inherit = false → ∀ j t, r.runs t ≠ some j → r.elevated j (t + 1) = r.elevated j t
+  sections : ∀ (x : Job n) (l u v : Nat), l < (c.task x.task).threshold →
+    (∀ t, u ≤ t → t < v → r.runs t = some x → held c r x t ≤ l) →
+    (∀ t, u ≤ t → t < v → ∃ p : Job n, r.pending p t ∧ (c.task p.task).level ≤ l) →
+    r.schedule.service x v ≤ r.schedule.service x u + c.critical x.task l
+  /-- As `ObeysCut.curve_work`. -/
+  curve_work : ∀ m (I : Curve), (c.task m).curve = some I → (c.task m).level ≤ U →
+    ∀ a Δ N, r.windowWork m a Δ N ≤ I.bound Δ
+
+/-- `ObeysCut` keeps every horizon. -/
+theorem ObeysCut.by {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat} (h : ObeysCut c r U) (H : Nat) :
+    ObeysCutBy c r U H :=
+  ⟨fun i hi => (h.releases i hi).toBy H, h.in_order, h.cost_le, h.only_pending, h.never_idle, h.start,
+    h.preempt, h.hold, h.frozen, h.sections, h.curve_work⟩
+
+/-- A horizon keeps every less urgent cut and every earlier horizon. -/
+theorem ObeysCutBy.mono {n : Nat} {c : Core n} {r : CoreRun n} {U U' H H' : Nat}
+    (h : ObeysCutBy c r U H) (hU : U' ≤ U) (hH : H' ≤ H) : ObeysCutBy c r U' H' :=
+  ⟨fun i hi => (h.releases i (Nat.le_trans hi hU)).mono hH, h.in_order, h.cost_le, h.only_pending,
+    h.never_idle, h.start, h.preempt, h.hold, h.frozen, h.sections,
+    fun m I hI hm => h.curve_work m I hI (Nat.le_trans hm hU)⟩
+
+/-- Kept up to every horizon is `ObeysCut`. -/
+theorem ObeysCutBy.cut {n : Nat} {c : Core n} {r : CoreRun n} {U : Nat}
+    (h : ∀ H, ObeysCutBy c r U H) : ObeysCut c r U :=
+  ⟨fun i hi => ReleasesBy.releases fun H => (h H).releases i hi, (h 0).in_order, (h 0).cost_le,
+    (h 0).only_pending, (h 0).never_idle, (h 0).start, (h 0).preempt, (h 0).hold, (h 0).frozen,
+    (h 0).sections, (h 0).curve_work⟩
+
 /-- **A core with no curve meets `Obeys.curve_work`** as it is: every core a
 released format builds. -/
 theorem curve_work_none {n : Nat} {c : Core n} {r : CoreRun n} (hc : ∀ m, (c.task m).curve = none) :
