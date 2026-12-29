@@ -73,3 +73,5 @@ import RlmProofs.Monitor.RateExample
 import RlmProofs.Monitor.Supervised
 import RlmProofs.Monitor.SupervisedExample
 import RlmProofs.Monitor.MissWindow
+import RlmProofs.Monitor.SilenceFtti
+import RlmProofs.Monitor.SilenceFttiExample

@@ -8,6 +8,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **A silence's FTTI is proved from the static check's detection charge**
+  (`Monitor/SilenceFtti.lean`). When each fault of a hazard is the start of
+  a gap the outage watchdog sees, and its first report starts the reaction
+  within `R`, `detection_charge` (`max_outage + κ + λ + ε`, register K59,
+  with `clock_error_ms` as `Monitor.clockError`) plus `R` plus the settle
+  within the FTTI gives the hazard's FTTI on the run
+  (`Monitor.silence_within_ftti_charged`).
 - **The weakly-hard miss-window monitor is proved sound for any start no
   earlier than the release, and complete only over exact starts**
   (`Monitor/MissWindow.lean`). A window the monitor's flags break the real

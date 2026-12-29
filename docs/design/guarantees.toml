@@ -474,10 +474,13 @@ id = "P6"
 title = "Safety outside the fault hypothesis: detection plus reaction within the fault-tolerant time interval"
 [property.lean]
 status = "partial"
-note = "Proved for the overrun case of a supervised node path `max_latency`: when each fault of a hazard is the release of an activation that misses the supervised bound, the reaction is the fallback, and the bound plus the mechanism's detection delay plus the settle fit the FTTI, the hazard's FTTI holds on the run. The mechanism's delay comes from the deadline monitor's proof (P9). Silence, loss and late faults detected by the outage watchdog are not yet carried to the FTTI."
+note = "Proved for the overrun case of a supervised node path `max_latency`: when each fault of a hazard is the release of an activation that misses the supervised bound, the reaction is the fallback, and the bound plus the mechanism's detection delay plus the settle fit the FTTI, the hazard's FTTI holds on the run. The mechanism's delay comes from the deadline monitor's proof (P9). Proved too for a silence (and the loss and late faults the outage watchdog detects, since a late take counts as lost): when each fault is the start of a gap that lasts until the watchdog has seen it, the watchdog meets its premises and its first report after the gap starts the reaction within `R`, the hazard's FTTI holds when the static check's detection charge (`max_outage + κ + λ + ε`, register K59) plus `R` and the settle fit it. A run carries it to the FTTI. Faults that are not the start of a gap (a fault declared later than the silence began) are not covered."
 evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.overrun_within_ftti" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.hung_ftti" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.silence_within_ftti" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.silence_within_ftti_charged" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.stoppedH_ftti" },
 ]
 [property.static]
 status = "partial"
