@@ -6,6 +6,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.81 (unreleased)
+
+- **The restricted-supply abstract RTA** (`Rta/Supply/Abstract.lean`, #32
+  stage 1), ported from Prosa's aRSA. With a supply-bound function valid in
+  the task's busy intervals (`ValidBusySBF`, unit), a bound on the
+  intra-supply interference, and no intra-supply interference once a job has
+  its run-to-completion threshold, every job meets the fixed point
+  `rtct + intra_IBF A F ≤ SBF F`, `SBF F + (cost − rtct) ≤ SBF (A + R)`
+  (`Rta.Supply.response_time_bound_restricted_supply`). Blackouts are charged
+  as `Δ − SBF Δ`; no fully-consuming processor model is needed.
+
 ## v0.3.80 - 2026-12-29
 
 GRAMMAR_VERSION moves to 0.3.80 and the workspace version to 0.51.0: the

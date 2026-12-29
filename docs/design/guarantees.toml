@@ -112,6 +112,7 @@ id = "P1a"
 title = "An executor level as limited-preemptive fixed-priority scheduling on the supply the higher levels leave"
 [property.lean]
 status = "planned"
+note = "The restricted-supply abstract RTA is ported (Prosa's aRSA): with a supply-bound function valid in the task's busy intervals and a bound on the delay suffered while the processor supplies, every job meets the fixed point `rtct + intra_IBF A F ≤ SBF F` and `SBF F + (cost − rtct) ≤ SBF (A + R)`. Not yet instantiated for an executor level on the supply the more urgent levels leave."
 [property.static]
 status = "partial"
 note = "The analysis models levels as fixed priority with preemption thresholds and run-to-completion inside a level, with kernel and cooperative servers and the RMW backend's tasks as interference. There is no general restricted-supply model beyond these server shapes. A timer that comes due while its level is already running callbacks waits for the rest of the round, which the analysis counts. It does not count several messages of one subscription waiting together."
