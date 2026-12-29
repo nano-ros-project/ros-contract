@@ -76,6 +76,7 @@ import RlmProofs.Check.EqualRanks
 import RlmProofs.Check.EqualRankExample
 import RlmProofs.Check.Monotone
 import RlmProofs.Check.ChainMonotone
+import RlmProofs.Check.RunSustain
 import RlmProofs.Monitor.Clock
 import RlmProofs.Monitor.Outage
 import RlmProofs.Monitor.OutageExample
