@@ -171,3 +171,22 @@
 {"error":"facts.tasks[0].releases: \"stream\" is read only in a system (format 6)","id":"stream-outside"}
 {"error":"reduction: a pool's serialised core is not proved yet (rlm #172)","id":"reduction-refused"}
 {"error":"facts.lock_facts: listed while \"locks\" is false; a core that shares no lock has no lock facts","id":"lock-facts-without-locks"}
+{"answer":"bounded","id":"ff-a","task":0}
+{"answer":"bounded","id":"ff-b","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"route-ff","stream":0}
+{"answer":"certified","assumed":{"lossless":[0]},"id":"route-ff","route":0,"total":6}
+{"answer":"exceeds","id":"route-ff","route":1,"total":6}
+{"answer":{"unknown":{"not_from":{"stream":0,"task":{"case":1,"task":0}}}},"id":"route-ff","route":2}
+{"answer":{"unknown":{"no_stream":3}},"id":"route-ff","route":3}
+{"answer":"certified","assumed":{"lossless":[]},"id":"route-ff","route":4,"total":2}
+{"answer":"bounded","id":"js-a","task":0}
+{"answer":{"unanalysable":"releases"},"id":"js-b","task":0}
+{"answer":{"unknown":{"not_held":0}},"id":"route-not-held","route":0}
+{"answer":{"unknown":{"not_bounded":{"case":1,"task":0}}},"id":"route-not-held","route":1}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"route-chain","stream":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"route-chain","stream":1}
+{"answer":"certified","assumed":{"lossless":[1,0]},"id":"route-chain","route":0,"total":8}
+{"error":"routes: format 6 has no routes; state format 7","id":"route-format-6"}

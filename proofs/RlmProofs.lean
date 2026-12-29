@@ -42,6 +42,8 @@ import RlmProofs.Check.CoreSound
 import RlmProofs.Check.HandlerRun
 import RlmProofs.Link.SystemTrace
 import RlmProofs.Link.SystemTraceExample
+import RlmProofs.Link.RouteCheck
+import RlmProofs.Link.RouteCheckExample
 import RlmProofs.Rta.Levels
 import RlmProofs.Rta.Counting
 import RlmProofs.Rta.Busy

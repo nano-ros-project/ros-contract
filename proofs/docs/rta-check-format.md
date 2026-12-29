@@ -1,11 +1,12 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
-reads it. It covers response-time claims on one core. Certificates for chain
-or hazard bounds are a different format, which does not exist yet (rlm #30).
+reads it. It covers response-time claims on one core, a system of cores
+(format 6), and routes across a system's streams (format 7). Certificates for
+hazard bounds are a different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
 `rta-check-<tag>-x86_64-linux.tar.gz` and `rta-check-<tag>-aarch64-linux.tar.gz`,
@@ -228,6 +229,47 @@ A decode error anywhere in the system is one `error` line under the system's
 - a crossed pair and an upward stream on one core, refused as cycles;
 - a period that differs, a best case above the bound, and a `"stream"` task
   with no stream, all refused.
+
+**Format 7** (rlm #30) is format 6 plus **routes**: chains of tasks joined
+by the system's streams, each checked against a stated bound.
+
+```json
+{"format": 7, "id": "...", "producer": {...},
+ "cases": [ ... ], "streams": [ ... ],
+ "routes": [ {"start": {"case": 0, "task": 0}, "streams": [0], "bound": 6} ]}
+```
+
+- A route names its first task, the streams it crosses in order (each one's
+  consumer is the next task), and a `bound` in the cases' time unit. An
+  empty `streams` is a route of its first task alone.
+- The cases and streams are answered exactly as in format 6. Then one line
+  per route under the system's `id`, after the streams' lines:
+  - `{"id": ..., "route": k, "answer": "certified", "total": n,
+    "assumed": {"lossless": [s, ...]}}` when every task on the route is
+    answered `bounded`, every stream exists, holds, and has the task before
+    it as its producer, and `n`, the sum of the tasks' `R` and the streams'
+    `dmax`, is at most `bound`;
+  - `{"id": ..., "route": k, "answer": "exceeds", "total": n}` when the walk
+    succeeds and `n` is over `bound`;
+  - `{"id": ..., "route": k, "answer": {"unknown": why}}` otherwise, `why`
+    being the first fault met: `{"not_bounded": {"case": c, "task": t}}`,
+    `{"no_stream": s}`, `{"not_from": {"stream": s, "task": {...}}}` (the
+    stream's producer is not that task) or `{"not_held": s}`.
+- **What `certified` means** (`Link/RouteCheck.lean`, `route_check_sound`):
+  on every run that keeps the system (as `system_sound` reads it) and
+  delivers each stream of the route as stated, losing no message and with
+  one emission per publish (`Delivers`), a change the first task takes from
+  outside the system at `t` shows in an output of the last task by
+  `t + bound`. The route's first task must read from outside the system and
+  the output must be one of the last task's; those are names the realizer
+  states, not facts the checker sees. No loss is stated, never checked,
+  hence `assumed.lossless`.
+- Not answered: routes that meet (`sync`), caches and timer legs across
+  cores, earliest bounds. `routes` in a format 6 line is a decode error.
+
+The `route-` cases show a certified route, one over its bound, a route
+stated against its stream, a stream that does not exist, a stream that does
+not hold, a three-core chain, and `routes` refused in format 6.
 
 **Equal ranks** (rlm #139, every format, no new field): tasks of one level
 with the same `rank` in different slots are served in any order, possibly a

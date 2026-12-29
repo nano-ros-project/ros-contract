@@ -8,6 +8,20 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **`rta-check` answers routes across cores (format 7, #30).** A format 7
+  system is format 6 plus `routes`: each names its first task (`case`,
+  `task`), the streams it crosses in order, and a `bound`. A route is
+  `certified` with its total (the tasks' `R` plus the streams' `dmax`) when
+  each task is answered `bounded`, each stream exists, holds and runs from
+  the task before it, and the total is within the bound; `exceeds` when the
+  total is over it; otherwise `unknown`, naming the task or stream at fault.
+  A certified line lists the route's streams under `assumed.lossless`.
+  `route_check_sound` (`Link/RouteCheck.lean`): on a run that keeps the
+  system and delivers its streams as stated, a change the first task takes
+  from outside at `t` shows in the last task's output by `t + bound`.
+  Format 6 lines are answered as before; `routes` in a format 6 line is a
+  decode error.
+
 - **A periodic server's demand on the levels below it**
   (`Rta/Supply/ServerDemand.lean`, P7, #35): a server that runs at most `Q`
   of each period `P` runs at most `min Δ (⌈(Δ + P − Q)/P⌉·Q)` in any window,

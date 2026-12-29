@@ -5,11 +5,12 @@ import RlmProofs.Check.OwnTail
 import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
+import RlmProofs.Link.RouteCheck
 
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 5), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 7), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -17,6 +18,9 @@ and where `R` ends: at the end of the tail, `answerTaskTail` (or
 `answerAllTaskTail`), or at the end of the callback, `answerOwnTail` (or
 `answerAllOwnTail`). Format 5 states per task whether its releases are proved,
 and answers with the `Rel` forms of the format 4 checks (`Check/Releases.lean`).
+Format 6 is a system of format 5 cases and the streams between them
+(`Check/System.lean`); format 7 adds routes across those streams, answered by
+`RlmProofs.Link.routeCheck` (`Link/RouteCheck.lean`).
 It adds no logic of its own: it
 decodes, calls the checker, and prints. A case that does not decode prints one
 `error` line and its claims are not checked. The exit status is 0 when every
@@ -339,11 +343,12 @@ def check (line' : String) : Decode (Json × Array Json) := do
 where
   /-- Format 6 (rlm #165): a system of format-5 cases and its streams. Each
   case is answered with the releases stated proved and those of the streams
-  that hold (`Check/System.lean`). -/
+  that hold (`Check/System.lean`). Format 7 (rlm #30) adds its routes, each
+  answered by `routeCheck` (`Link/RouteCheck.lean`). -/
   checkSystem (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
     let fmt ← nat j "" "format"
-    unless fmt == 6 do throw s!"format: a system is format 6, not {fmt}"
+    unless fmt == 6 || fmt == 7 do throw s!"format: a system is format 6 or 7, not {fmt}"
     let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
     let mut cases : Array Decoded := #[]
     for h : c in [0:cs.size] do
@@ -376,6 +381,21 @@ where
       streams := streams.push {
         consumer, producer
         best := ← nat ss[k] p "best", dmin := ← nat ss[k] p "dmin", dmax := ← nat ss[k] p "dmax" }
+    -- Format 7 (rlm #30): routes across the system's streams.
+    let mut routes : Array (Nat × Nat × List Nat × Nat) := #[]
+    match j.getObjVal? "routes" with
+    | .error _ | .ok .null => pure ()
+    | .ok rj =>
+      unless fmt == 7 do throw "routes: format 6 has no routes; state format 7"
+      let .ok rs := rj.getArr? | throw "routes: not a list"
+      for h : k in [0:rs.size] do
+        let p := s!"routes[{k}]."
+        let st ← field rs[k] p "start"
+        let ci ← nat st s!"{p}start." "case"
+        let t ← nat st s!"{p}start." "task"
+        let ls ← natList (← field rs[k] p "streams") s!"{p}streams"
+        let B ← nat rs[k] p "bound"
+        routes := routes.push (ci, t, ls, B)
     let mut cs5 : Array Case5 := #[]
     for d in cases do
       match d.case5 with
@@ -401,7 +421,27 @@ where
             [("dmin", Json.num st.dmin), ("dmax", Json.num st.dmax)]
         out := out.push (Json.mkObj [("id", id), ("stream", Json.num k),
           ("assumed", Json.mkObj assumed)])
+    -- Each route: `routeCheck` (`Link/RouteCheck.lean`), sound by
+    -- `route_check_sound`. A certified route also takes on trust that each
+    -- of its streams loses no message.
+    for h : k in [0:routes.size] do
+      let (ci, t, ls, B) := routes[k]
+      out := out.push (routeLine id k ls (RlmProofs.Link.routeCheck cs5 streams (ci, t) ls B))
     pure (id, out)
+  taskJson (g : Nat × Nat) : Json := Json.mkObj [("case", Json.num g.1), ("task", Json.num g.2)]
+  whyJson : RlmProofs.Link.RouteWhy → Json
+    | .notBounded g => Json.mkObj [("not_bounded", taskJson g)]
+    | .noStream s => Json.mkObj [("no_stream", Json.num s)]
+    | .notFrom s g => Json.mkObj [("not_from", Json.mkObj [("stream", Json.num s), ("task", taskJson g)])]
+    | .notHeld s => Json.mkObj [("not_held", Json.num s)]
+  routeLine (id : Json) (k : Nat) (ls : List Nat) : RlmProofs.Link.RouteAnswer → Json
+    | .certified tot => Json.mkObj [("id", id), ("route", Json.num k), ("answer", "certified"),
+        ("total", Json.num tot),
+        ("assumed", Json.mkObj [("lossless", Json.arr (ls.map (fun (s : Nat) => (Json.num s : Json))).toArray)])]
+    | .exceeds tot => Json.mkObj [("id", id), ("route", Json.num k), ("answer", "exceeds"),
+        ("total", Json.num tot)]
+    | .unknown w => Json.mkObj [("id", id), ("route", Json.num k),
+        ("answer", Json.mkObj [("unknown", whyJson w)])]
 
 end RtaCheck
 
