@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **An arrival curve counts deliveries.** `arrival_curve`'s arrivals are
+  `recv` events at the endpoint, after transport and before the queue:
+  neither the publish (which misses the transport's jitter) nor the take
+  (which adds the subscriber's own scheduling). The startup allowance's
+  "drained" still reads takes. A monitor uses the take's received
+  timestamp, or bounds the curve from publishes and the link's delivery
+  range, giving holds, violated or unverified. Documentation only.
+
 - **A two-core run that meets every premise of the chain bound**
   (`Link/SystemTraceExample.lean`, #30): a timer task on core 0 publishing,
   a relay on core 1, one stream; `Keeps`, `Delivers`, `RouteOk` and the
