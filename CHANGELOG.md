@@ -16,6 +16,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   (`Keys.missB_iff`). The miss-window monitor's soundness and its
   completeness over exact starts are restated against it
   (`Monitor.miss_report_sound`, `Monitor.miss_silence_proves`).
+- **A token bucket is a period and a jitter** (`Rta/Bucket.lean`, nano-ros
+  #8080). A release stream admitted by a bucket of burst `b` and rate `1/T`
+  keeps `Releases T ((b − 1)·T)`, with nominal times
+  `max over i ≤ k of (a i + (k − i)·T) − J` (`Rta.bucket_releases`), so an
+  unpoliced curve enters the proved response-time analysis with no least
+  distance between releases; `Rta.releases_of_buckets` discharges the run's
+  release premise from per-task buckets.
 - **A silence's FTTI is proved from the static check's detection charge**
   (`Monitor/SilenceFtti.lean`). When each fault of a hazard is the start of
   a gap the outage watchdog sees, and its first report starts the reaction
