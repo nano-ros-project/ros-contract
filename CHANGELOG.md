@@ -8,6 +8,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.79 (unreleased)
 
+- **The `min_rate` monitor is proved complete up to its detection delay and
+  sound up to its stamp lag and clock error** (`Monitor/Gap.lean`,
+  `Monitor/Rate.lean`), for a publisher and for each instance of a
+  subscriber, over a gap monitor that stamps each event some time after it
+  and reports at a check or at the stamp that closes a gap. A run shows a
+  stamp that lags by 2 reporting a gap that meets the window.
 - **A silence's detection is charged what its monitor adds (#177,
   register K59).** Found by the monitor-soundness proof
   (`Monitor.Example.detection_exceeds_charge`): a hazard's fdti for a
