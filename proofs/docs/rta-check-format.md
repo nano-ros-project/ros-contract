@@ -268,7 +268,7 @@ unit-free. A negative or fractional number is a decode error.
 | `facts.tail_cost` | `tc : Nat → Nat` of `answerTail` / `answerAllTail` (`Check/Tail.lean`) | formats 2 and 3; a list of `{ "level", "cost" }`, one entry per level at most; a level it does not list costs 0; absent means no cost is stated |
 | `facts.tail_cost` | `tc : Fin n → Nat` of `answerTaskTail` / `answerOwnTail` and their `answerAll` forms (`Check/OwnTail.lean`) | formats 4 and 5; a list of `{ "task", "cost" }`, one entry per task at most, `task < n`; a task it does not list costs 0; absent means no cost is stated |
 | `facts.slot` | `CoreFacts.slot` | list of `n` naturals, or absent |
-| `facts.lock_facts[k].protocol`, `ceiling`, `takers` | `CoreFacts.lockFacts : List LockFacts` | formats 3 to 5; `protocol` is `"ceiling"`, `"inherit"` or `"plain"`; `takers` a list of `{ "task", "section" }`, `section` a natural or absent / `null` (not stated); absent means no lock facts |
+| `facts.lock_facts[k].protocol`, `ceiling`, `takers` | `CoreFacts.lockFacts : List LockFacts` | formats 3 to 5; `protocol` is `"ceiling"`, `"inherit"` or `"plain"`; `takers` a list of `{ "task", "section" }`, `section` a natural or absent / `null` (not stated); absent means no lock facts; since v0.3.78 a non-empty list beside `"locks": false` is a decode error |
 | `facts.nested` | `CoreFacts.nested` | formats 3 to 5; `bool` or absent |
 | `format` | none | `1` to `5`; required |
 | `facts.tail_lock.lock`, `hold`, `handoff` | `TailLock` of `answerTaskTail` / `answerOwnTail` (`Check/OwnTail.lean`) | formats 4 and 5; `lock` a place in `lock_facts`; `hold` `"per_piece"` or `"whole_tail"`, `handoff` a `bool`, each absent / `null` when not stated; absent means the tails hold their own level |

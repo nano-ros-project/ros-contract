@@ -211,6 +211,12 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   let nested ← optBool facts "facts." "nested"
   if nested.isSome && fmt < 3 then
     throw "facts.nested: formats 1 and 2 have no lock facts; state format 3"
+  -- A core stated to share no lock has no sections. `criticalOf` would still
+  -- read listed ones, counting an unstated section as 0, so stating one
+  -- could refuse a claim (`Check.stating_a_section_is_not_easier`, rlm #173):
+  -- the inconsistency is refused rather than judged.
+  if (← optBool facts "facts." "locks") == some false && !lockFacts.isEmpty then
+    throw "facts.lock_facts: listed while \"locks\" is false; a core that shares no lock has no lock facts"
   let f : CoreFacts n := {
     task := fun i => (get i).task
     budgeted := fun i => (get i).budgeted, suspends := fun i => (get i).suspends

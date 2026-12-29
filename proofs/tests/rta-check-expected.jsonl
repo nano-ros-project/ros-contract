@@ -170,3 +170,4 @@
 {"error":"streams[0].consumer: task 0 of case 1 is not stated \"stream\"","id":"sys-not-stream"}
 {"error":"facts.tasks[0].releases: \"stream\" is read only in a system (format 6)","id":"stream-outside"}
 {"error":"reduction: a pool's serialised core is not proved yet (rlm #172)","id":"reduction-refused"}
+{"error":"facts.lock_facts: listed while \"locks\" is false; a core that shares no lock has no lock facts","id":"lock-facts-without-locks"}

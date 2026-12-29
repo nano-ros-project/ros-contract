@@ -38,6 +38,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   reduction is proved, a case carrying it is refused with a reason naming
   #172; before, the unknown key was ignored and the case judged as an
   ordinary core. Case `reduction-refused`.
+- **`rta-check` refuses lock facts on a core stated to share no lock.**
+  A case with `"locks": false` and a non-empty `lock_facts` is now a decode
+  error. The checker read the listed sections anyway, counting an unstated
+  one as 0, so stating a section could turn a bounded claim into a refusal
+  (`Check.stating_a_section_is_not_easier`, found by the monotonicity proof,
+  #173). Case `lock-facts-without-locks`.
 - **Prebuilt `rta-check` on each release.** A tag now gets a GitHub release
   with `rta-check` built for x86_64 and aarch64 Linux, each archive with a
   SHA-256 checksum (`.github/workflows/rta-check-release.yml`). It is built
