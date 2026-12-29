@@ -8,6 +8,11 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **Typical worst-case analysis, generic** (`Twca/Generic.lean`, #35 stage
+  1). From four hypotheses, gathered in `Twca.Hyps`, the misses among any
+  `K` consecutive activations are at most `N_b · ⌊Σ_j y j · Ω j K / s⌋` for
+  any dual certificate (`Twca.dmm_bound`), so a checker tests a certificate
+  instead of solving TWCA's packing problem.
 - **`miss { max, in, max_consecutive }` is defined over a run** (`Keys/Miss.lean`):
   activation `a` of a path misses when some output has no emit of it within
   the path's `max_latency` of its release, and every judged window of `in`
