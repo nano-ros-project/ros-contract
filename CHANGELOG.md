@@ -6,7 +6,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.79 (unreleased)
+## v0.3.79 - 2026-12-29
+
+GRAMMAR_VERSION moves to 0.3.79 and the workspace version to 0.50.0: the
+API break is additive (new public fields `HostTerms::monitor` and
+`HostTerms::clock`, new types `MonitorLags`, `ClockError`, `SilenceFacts`
+and `DetectionCharge`, new functions `detection_charge` and
+`clock_error_ms`). One charge changes: a silence's detection is charged
+what its monitor adds, and is unverified where the target states none of
+it. Prebuilt `rta-check` for x86_64 and aarch64 Linux is attached.
 
 - **A silence's detection is charged what its monitor adds (#177,
   register K59).** Found by the monitor-soundness proof
