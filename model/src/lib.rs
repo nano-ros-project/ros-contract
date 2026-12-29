@@ -1277,6 +1277,33 @@ pub struct TopicWiring {
     /// [`Self::visibility`]'s scope. Absent on a public topic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closure>,
+    /// Where this topic's wiring comes from (since v0.3.80, nano-ros
+    /// #8081). Absent: `contract`, which every older model is.
+    #[serde(default, skip_serializing_if = "Provenance::is_contract")]
+    pub provenance: Provenance,
+}
+
+/// [`TopicWiring::provenance`] and [`ServiceWiring::provenance`] (since
+/// v0.3.80): whether a contract states the wiring or a recorded run
+/// observed it. A graph fact never comes from a name (a remap's naming
+/// convention), so there is no third value. Where a contract and a run
+/// both give the wiring, it is `contract`: the run confirms a stated fact
+/// and adds none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provenance {
+    /// A contract states it.
+    #[default]
+    Contract,
+    /// Only a recorded run shows it (`play_launch --observed <run-dir>`).
+    Observed,
+}
+
+impl Provenance {
+    /// The default, omitted when written.
+    pub fn is_contract(&self) -> bool {
+        *self == Provenance::Contract
+    }
 }
 
 /// [`TopicWiring::closed`] (since v0.3.68): `true`, `false`, or unknown with
@@ -1324,6 +1351,9 @@ pub struct ServiceWiring {
     /// As [`TopicWiring::closed`] (since v0.3.68).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closure>,
+    /// As [`TopicWiring::provenance`] (since v0.3.80).
+    #[serde(default, skip_serializing_if = "Provenance::is_contract")]
+    pub provenance: Provenance,
 }
 
 // ---------------------------------------------------------------------------
@@ -3244,6 +3274,27 @@ mod order_tests {
 
 #[cfg(test)]
 mod tests {
+    /// nano-ros #8081: wiring states its provenance; absent is `contract`
+    /// (every older model), `observed` round-trips, and `contract` is not
+    /// written.
+    #[test]
+    fn wiring_provenance_defaults_to_contract_and_round_trips() {
+        let old: TopicWiring = serde_yaml_ng::from_str("type: std_msgs/msg/Header\n").unwrap();
+        assert_eq!(old.provenance, Provenance::Contract);
+        let seen: ServiceWiring =
+            serde_yaml_ng::from_str("type: std_srvs/srv/Trigger\nprovenance: observed\n").unwrap();
+        assert_eq!(seen.provenance, Provenance::Observed);
+        let y = serde_yaml_ng::to_string(&seen).unwrap();
+        assert!(y.contains("provenance: observed"), "{y}");
+        assert!(
+            !serde_yaml_ng::to_string(&old)
+                .unwrap()
+                .contains("provenance")
+        );
+        assert!(
+            serde_yaml_ng::from_str::<TopicWiring>("type: a/msg/B\nprovenance: remap\n").is_err()
+        );
+    }
 
     /// rlm #154: a partial model is written as version 8 and refused by
     /// `ensure_complete`; a complete one is written as 7; a partial model

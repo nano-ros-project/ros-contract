@@ -8,6 +8,14 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **A model topic, service or action states its provenance** (nano-ros
+  #8081). `TopicWiring::provenance` and `ServiceWiring::provenance`,
+  `model::Provenance`: `contract` (the default, so every older model reads
+  as before, and not written) or `observed`, wiring only a recorded run
+  shows (`play_launch --observed`). There is no value for a name: a graph
+  fact is never guessed from remap naming. Wiring a contract states and a
+  run also shows is `contract`. A consumer that told contract topics apart
+  by an empty `msg_type` keys on this instead.
 - **No graph fact is guessed from a name.** The docs no longer describe
   play_launch's `graph-from-remaps`, which took topics and directions from
   remap naming conventions; play_launch removes it, and graph facts come

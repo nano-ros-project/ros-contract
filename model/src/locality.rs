@@ -122,6 +122,7 @@ mod tests {
             subscribers: eps.iter().skip(1).map(|e| e.to_string()).collect(),
             visibility: visibility.map(str::to_string),
             closed,
+            provenance: crate::Provenance::Contract,
         }
     }
 
