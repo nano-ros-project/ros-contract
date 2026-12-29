@@ -8,6 +8,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.80 (unreleased)
 
+- **Typical worst-case analysis on a fixed-priority level** (`Twca/FixedPriority.lean`,
+  #35 stage 2). The core's response check with each overload task's demand
+  replaced by its count in the busy window times its cost bounds the
+  response from the release (`Twca.response_from_releaseO`), so a miss means
+  an unschedulable combination; a level in rank order meets TWCA's
+  hypotheses with `N_b = eta(T, J, Lmax)` (`Twca.hyps_fp`), and the miss
+  bound follows (`Twca.dmm_fp`). A level that works in passes is not covered.
 - **Typical worst-case analysis, generic** (`Twca/Generic.lean`, #35 stage
   1). From four hypotheses, gathered in `Twca.Hyps`, the misses among any
   `K` consecutive activations are at most `N_b · ⌊Σ_j y j · Ω j K / s⌋` for
