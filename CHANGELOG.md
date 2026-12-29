@@ -17,6 +17,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   (`Rta.Supply.response_time_bound_restricted_supply`). Blackouts are charged
   as `Δ − SBF Δ`; no fully-consuming processor model is needed.
 
+- **The supply an executor level gets** (`Rta/Supply/Levels.lean`, #32
+  stage 2). `levelSBF c i Δ = Δ − Σ_{more urgent} demand Δ` is a valid unit
+  SBF in every busy interval of a job of `i` under `ObeysCut`
+  (`level_sbf_valid`); a started job whose threshold is its level is delayed
+  only by blackout (`no_intra_after_start`); and `SolvesShared` gives aRSA's
+  fixed point with `rtct = 1`, `F = s q + 1` (`solves_gives_fixed_point`).
+  Blocking stays in the intra-supply bound. `NoIntraAfterRtct` now asks only
+  of a job that is not done, which weakens a premise of
+  `response_time_bound_restricted_supply`. P1a lean: partial.
+
 ## v0.3.80 - 2026-12-29
 
 GRAMMAR_VERSION moves to 0.3.80 and the workspace version to 0.51.0: the

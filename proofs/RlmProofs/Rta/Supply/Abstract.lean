@@ -135,11 +135,11 @@ def intra_interference_is_bounded_by (ofTask : Job → Prop) (intraIBF : Nat →
     countIn (intra d supplied j) t₁ (t₁ + Δ) ≤ intraIBF (s.arrival j - t₁) Δ
 
 /-- **No intra-supply interference after the run-to-completion threshold**:
-in its busy interval, a job that has had `rtct` units of service is delayed
-only by blackouts. -/
+in its busy interval, a job that has had `rtct` units of service and is not
+done is delayed only by blackouts. -/
 def NoIntraAfterRtct (ofTask : Job → Prop) (rtct : Nat) : Prop :=
   ∀ j t₁ t₂ t, ofTask j → busy_interval_prefix s d j t₁ t₂ → t₁ ≤ t → t < t₂ →
-    rtct ≤ s.service j t → intra d supplied j t = false
+    rtct ≤ s.service j t → ¬ s.completed_by j t → intra d supplied j t = false
 
 end Definitions
 
@@ -241,6 +241,7 @@ theorem response_time_bound_restricted_supply {s : Schedule Job} {d : Delays Job
         rw [show t₁ + Δ = (t₁ + F) + (Δ - F) by omega]
         refine countIn_none _ fun t ht₁ ht₂ => H_no_intra_after_rtct j t₁ t₂ t hj hbusy.1
           (by omega) (by omega) (Nat.le_trans hserv (countTo_mono _ (by omega)))
+          (fun hct => hc (s.completed_mono (by omega) hct))
       have hnF : ¬ s.completed_by j (t₁ + F) := fun hc' => hc (s.completed_mono (by omega) hc')
       have hin := H_intra_supply_interference_is_bounded t₁ t₂ F j hj hbusy (by omega) hnF
       rw [hA] at hin
@@ -293,7 +294,7 @@ example : alone.completed_by () (alone.arrival () + 5) := by
     (fun _ _ => trivial) (fun _ _ => Nat.le_refl _) (fun j t₁ t₂ t _ _ _ _ _ => ?_)
     (fun _ _ _ => ⟨0, 5, busy.1.1, Nat.le_refl _, busy⟩) ⟨rfl, fun j t₁ t₂ _ hb t h₁ h₂ => ?_⟩
     (fun Δ => by simp only [sbf]; omega) (fun t₁ t₂ Δ j _ hb h _ => ?_)
-    (fun j t₁ t₂ t _ hb h₁ h₂ _ => ?_) (fun A _ => ⟨4, by omega, by simp [sbf], by simp [sbf]⟩)
+    (fun j t₁ t₂ t _ hb h₁ h₂ _ _ => ?_) (fun A _ => ⟨4, by omega, by simp [sbf], by simp [sbf]⟩)
     () trivial
   · simp [alone, delays]
   · obtain ⟨rfl, ht₂⟩ := prefix_bounds hb
