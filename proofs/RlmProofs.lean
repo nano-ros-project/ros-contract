@@ -133,3 +133,6 @@ import RlmProofs.Check.GlobalIrqMovesExample
 import RlmProofs.Rta.GlobalNp
 import RlmProofs.Check.GlobalNp
 import RlmProofs.Check.GlobalNpExample
+import RlmProofs.Rta.GlobalLock
+import RlmProofs.Check.GlobalLock
+import RlmProofs.Check.GlobalLockExample
