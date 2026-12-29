@@ -846,7 +846,8 @@ pub enum PredicateValue {
 }
 
 impl PredicateValue {
-    /// Classify a YAML string: upper snake case is a constant name.
+    /// Classify a PLAIN YAML scalar: upper snake case is a constant name.
+    /// A quoted scalar never reaches this: it is always a string (rlm #170).
     pub fn from_text(s: &str) -> Self {
         let mut chars = s.chars();
         let is_constant = chars.next().is_some_and(|c| c.is_ascii_uppercase())

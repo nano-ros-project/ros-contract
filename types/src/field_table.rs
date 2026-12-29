@@ -1949,7 +1949,7 @@ pub const FIELDS: &[Field] = &[
         "equals",
         Context::Predicate,
         Kind::Fact,
-        "The field equals the constant: a bool, a number, a message constant name (upper snake case) or a string. Since v0.3.18 a number may be read: `$(let <name>)`, `$(param ...)` or `$(var ...)`, or an expression of them (see Values read from the launch tree), the same for every operator. It is evaluated per launch to a number in SI units (a `$(let)` of `60 km/h` is 16.67); a `$(param)` or `$(var)` may be written without a unit, as a plain number in the field's own unit. Unknown without a launch tree, and then not judged.",
+        "The field equals the constant: a bool, a number, a message constant name (upper snake case, written plain) or a string. A quoted scalar is always a string (since v0.3.77): `equals: LAND` is the constant, `equals: \"LAND\"` the string. Since v0.3.18 a number may be read: `$(let <name>)`, `$(param ...)` or `$(var ...)`, or an expression of them (see Values read from the launch tree), the same for every operator. It is evaluated per launch to a number in SI units (a `$(let)` of `60 km/h` is 16.67); a `$(param)` or `$(var)` may be written without a unit, as a plain number in the field's own unit. Unknown without a launch tree, and then not judged.",
     ),
     live(
         "not_equals",

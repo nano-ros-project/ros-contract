@@ -188,7 +188,7 @@ operator     = "equals" | "not_equals" | "lt" | "le" | "gt" | "ge" ;
 constant-name = ? A-Z ? , { ? A-Z ? | digit | "_" } ;
 ```
 
-The constant is typed by YAML first: a boolean, an integer, a real, or a string. A string that is a `constant-name` names a message constant (`MANUAL`); any other string is compared as text. A string containing `$(` is a value expression of any dimension (section 4, where a reference needs no unit). Constraint: `lt`, `le`, `gt` and `ge` take a number (an integer, a real, or a value expression).
+The constant is typed by YAML first: a boolean, an integer, a real, or a string. A PLAIN scalar that is a `constant-name` names a message constant (`MANUAL`); any other string, and every quoted scalar whatever its text, is compared as text (`"MANUAL"` is the text; since v0.3.77, rlm #170). This is the one place the grammar reads YAML's scalar style, as YAML's own typing already does for a bool and a number (`"true"` and `"1"` are strings). A string containing `$(` is a value expression of any dimension (section 4, where a reference needs no unit). Constraint: `lt`, `le`, `gt` and `ge` take a number (an integer, a real, or a value expression).
 
 ### 3.8 Names
 

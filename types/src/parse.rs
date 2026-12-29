@@ -314,8 +314,9 @@ pub fn parse_manifest_str_with_values(
     source: &str,
     values: Option<&BTreeMap<String, Resolved>>,
 ) -> Result<Manifest, ParseError> {
-    let docs =
-        YamlLoader::load_from_str(source).map_err(|e| ParseError::YamlSyntax(e.to_string()))?;
+    // rlm #170: a loader that keeps a predicate value's quoting.
+    let docs = crate::yaml_load::load_from_str(source)
+        .map_err(|e| ParseError::YamlSyntax(e.to_string()))?;
     if docs.is_empty() {
         return Ok(Manifest {
             version: 1,
@@ -2166,6 +2167,15 @@ fn parse_predicate_map(section: &Yaml, pctx: &str) -> Result<ValuePredicate, Par
             None => PredicateValue::Read(text.to_string()),
         };
         return Ok(ValuePredicate { field, op, value });
+    }
+    // v0.3.77 (rlm #170): a quoted scalar is a string literal, always. Only a
+    // plain upper snake case name is a message constant.
+    if let Some(text) = crate::yaml_load::quoted_text(raw) {
+        return Ok(ValuePredicate {
+            field,
+            op,
+            value: PredicateValue::Str(text.to_string()),
+        });
     }
     let value = match raw {
         Yaml::Boolean(b) => PredicateValue::Bool(*b),
@@ -7972,6 +7982,25 @@ nodes:
     }
 
     /// A literal settle is unchanged by the new map form.
+    /// rlm #170: a quoted scalar is a string literal, always; only a plain
+    /// upper snake case name is a message constant.
+    #[test]
+    fn a_quoted_predicate_value_is_a_string_and_a_plain_name_a_constant() {
+        let yaml = r#"
+capabilities:
+  plain: { of: /mode, when: { field: data, equals: LAND } }
+  dquoted: { of: /mode, when: { field: data, equals: "LAND" } }
+  squoted: { of: /mode, when: { field: data, not_equals: 'AUTO_LAND' } }
+  lower: { of: /mode, when: { field: data, equals: "land" } }
+"#;
+        let m = parse_manifest_str(yaml).unwrap();
+        let v = |n: &str| m.functions[n].when.as_ref().unwrap().value.clone();
+        assert_eq!(v("plain"), PredicateValue::Constant("LAND".into()));
+        assert_eq!(v("dquoted"), PredicateValue::Str("LAND".into()));
+        assert_eq!(v("squoted"), PredicateValue::Str("AUTO_LAND".into()));
+        assert_eq!(v("lower"), PredicateValue::Str("land".into()));
+    }
+
     #[test]
     fn a_literal_settle_still_parses_as_before() {
         let m = parse_manifest_str(

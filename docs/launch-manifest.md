@@ -3173,6 +3173,7 @@ The consumer's rules for these keys:
 | Rule | Severity | When |
 |------|----------|------|
 | `when-requires-reported` | Error | A hazard's `when:` without `reported` among its `on:` classes |
+| `predicate-quoted-constant-name` | Warning | A quoted `equals:`/`not_equals:` value that is the name of a constant the field's message type declares. Since v0.3.77 a quoted scalar is a string, so this compares with the name's text, not the constant; write it unquoted to mean the constant (rlm #170) |
 | `when-field-unknown` | Error / Warning | The field is not in the topic's `.msg`, is not a scalar, or the constant is not declared there (error); the `.msg` is not on the ament index, so nothing was checked (warning) |
 | `dwell-at-mrc` | Error | The last degradation level of a fallback sequence has a `dwell` |
 | `dwell-param` | Error | The named parameter's resolved launch value, in seconds, is not the dwell (outside `[min, max]` for a range), or it has none |

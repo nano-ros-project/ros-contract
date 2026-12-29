@@ -23,6 +23,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   that wants a task's `tail_cost` takes the largest over the task's bound
   nodes. Both are optional: an older model reads, and an older reader
   ignores them. The resolver (play_launch) fills them.
+- **A quoted predicate value is a string (#170).** `equals: "LAND"` now
+  compares with the text `LAND`; only a plain `equals: LAND` names a
+  message constant. Quoting already decided this for a bool and a number.
+  **Release note:** a contract that quoted a constant name to mean the
+  constant now compares with its text. None is known (the grammar survey
+  found no quoted constant in the corpus), and a resolver that reads the
+  message type warns on one (`predicate-quoted-constant-name`): unquote it.
+  ros-contract's own `migrate` cannot see message types, so it does not
+  rewrite these.
 - **API:** `PosixOverride::tail`, `Execution::node_exec_ms` and
   `Execution::node_tail_ms` are new public fields, so a struct literal
   without `..Default::default()` needs them.

@@ -1010,12 +1010,18 @@ fn predicate_leaves() {
                 } else {
                     base.to_string()
                 };
-                let leaf = if constant_ref(&text) {
-                    Leaf::Constant(text.clone())
+                // v0.3.77 (rlm #170): quoting decides. A plain
+                // `constant-name` is a message constant; a quoted scalar is
+                // always a string, whatever its text.
+                if constant_ref(&text) && rng.chance(1, 2) {
+                    (text.clone(), Leaf::Constant(text), false)
                 } else {
-                    Leaf::Str(text.clone())
-                };
-                (format!("'{}'", text.replace('\'', "''")), leaf, false)
+                    (
+                        format!("'{}'", text.replace('\'', "''")),
+                        Leaf::Str(text),
+                        false,
+                    )
+                }
             }
         };
         let want = |f: &str| {
