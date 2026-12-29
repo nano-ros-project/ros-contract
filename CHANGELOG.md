@@ -8,6 +8,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.81 (unreleased)
 
+- **A chain across cores** (`Link/SystemTrace.lean`, #30). The system trace
+  joins a format 6 system's cores on one time line: releases, each job's
+  publishes (on a delivered stream at the stream's emission, elsewhere when
+  the job is done), and each stream consumer's take and read at its release.
+  `system_route_bound`: on a run that keeps the system and delivers its
+  streams as stated (`Delivers`: the stream's `Link`, no loss, one emission
+  per publish, names one to one), a change the route's first task takes from
+  outside shows in its last task's output within the sum of the claims' `R`
+  and the streams' `dmax`; `system_route_certified` gives it from a passing
+  `seriesCheck`. v1 refuses joins, caches, timer legs, earliest and cycles.
+
 - **The checks' soundness, naming the core** (`Check/CoreSound.lean`):
   `answer_sound_core`, `answerAll_sound_core`, `answerUpTo_sound_core`,
   `answerAllUpTo_sound_core`, `answerAllOwnTail_sound_core` and
