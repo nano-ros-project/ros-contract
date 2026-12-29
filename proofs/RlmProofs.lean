@@ -58,3 +58,5 @@ import RlmProofs.Check.SystemRuns
 import RlmProofs.Check.ReleasesExample
 import RlmProofs.Check.EqualRanks
 import RlmProofs.Check.EqualRankExample
+import RlmProofs.Check.Monotone
+import RlmProofs.Check.ChainMonotone

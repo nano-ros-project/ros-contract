@@ -722,7 +722,20 @@ status = "n/a"
 id = "P18"
 title = "Fact monotonicity: a weaker fact never yields a stronger verdict"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "Proved for the per-core response-time check, in the sense of weak sustainability (Cerqueira, Nelissen and Brandenburg, ECRTS 2018), over an order on what a core states: each task's cost no longer, period no shorter and jitter no larger, its level, rank and threshold kept; each flag that makes a core harder to judge kept or stated false; tasks that share a queue under the easier facts share one under the harder; each critical section no longer. A claim the check accepts under some facts it accepts under easier ones, for the same bound, both for one callback and for every claim of a core at once, so removing a fact, or making one harder, never turns a refusal into a bound. The numbers that passed are reused with each job's start re-solved under the easier facts: with the same start, a longer period can release a preempting job inside the window and fail the same numbers (`Check.same_start_not_sustainable`). An unstated critical section is not ordered against a stated one, because a core that states it has no lock but lists one counts an unstated section as 0 (`Check.stating_a_section_is_not_easier`). The chain checks are monotone in their stated step bounds. A run whose every step is at least as fast can still bring a change out later when a hop does not keep order (`Check.Example.faster_hop_keeps_old`), so the run-level statement needs the order premises of the chain proofs; it is not proved."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.answer_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.answerAll_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.solves_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.periodFacts_bounded" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.same_start_not_sustainable" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.stating_a_section_is_not_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.latestCheck_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.graphCheck_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.earliestCheck_easier" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.Example.faster_hop_keeps_old" },
+]
 [property.static]
 status = "planned"
 [property.runtime]

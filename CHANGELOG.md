@@ -8,6 +8,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.78 (unreleased)
 
+- **The response-time check is proved monotone in the facts.** A claim it
+  accepts under some facts it accepts under easier ones (a shorter cost, a
+  longer period, a smaller jitter, a shorter critical section, a flag stated
+  false, queues no more shared), for the same bound, for one callback and for
+  every claim of a core at once (`Check.answer_easier`,
+  `Check.answerAll_easier`). The numbers that passed are reused with each
+  start re-solved; with the same start a longer period can fail them. The
+  chain checks are monotone in their stated step bounds, and a run shows a
+  faster hop that does not keep order bringing a change out later. A core
+  that states it has no lock but lists one counts an unstated section as 0,
+  so stating one can refuse a claim: such facts are left unordered.
 - **An omitted `on:` claims `reported` only with a `when`.** `reported`
   with no `when` makes every message on the monitored topic the fault, which
   is true only of a detector's output. An omitted `on:` therefore means
