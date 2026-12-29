@@ -466,9 +466,10 @@ at a horizon (`Case5.done_of_bound_by`) carries it.
 The `joint-` cases show a timer and its subscription on one level (format 6
 refuses it, format 13 holds), a hop that fails, and a message loop refused.
 `nros-bounded-chain-joint` is nano-ros's bounded-chain image as a one-core
-system. Its subscription (task 2) is fed by its 20 Hz timer (task 1) on the
-same level. Its other subscriptions are stated `"proved"`, because their
-senders are outside the case. All 26 tasks answer `bounded`.
+system. Its subscription (task 2) is fed by its 50 Hz timer (task 1, period
+20 ms) on the same level. Its other message-released tasks, the built-in
+parameter and lifecycle service request streams, are stated `"proved"` here
+(nano-ros enforces their rate). All 26 tasks answer `bounded`.
 
 **Format 12** (rlm #151) is format 9 plus the cluster's **interrupt
 sources**, `facts.cluster.irq` (required, a list, possibly empty):
