@@ -24,6 +24,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   analysis. `detection_ms` keeps its meaning, the detectors' bound, which
   is the instant judged at run time; an FDTI sum that reads it
   under-charges and should move to `detection_charge`.
+- **The late-take monitor of `max_latency` is proved complete and sound up to
+  clock error, across two clocks** (`Monitor/Latency.lean`). It judges its
+  clock at the take less the message's stamp. A take late against the bound
+  plus the clock error (drift, granularity and the offset between the two
+  nodes' clocks) is flagged when the stamp is no later than the publish, and a
+  flagged take was late less the error when the stamp is no earlier; a run
+  shows a copied stamp making a false alarm. The error term
+  `ε = ⌈(B + g)·ρ/(den − ρ)⌉ + g` is proved to cover a drifting, truncated
+  clock, and a form that scales only `B` is shown short.
 
 ## v0.3.78 - 2026-12-29
 

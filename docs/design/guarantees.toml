@@ -528,7 +528,14 @@ evidence = [
 id = "P8"
 title = "Clock drift, timer jitter and tick granularity"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "A local clock is modelled with drift ρ/den and granularity g, granularity applied after drift, as a truncated reading of a drifting clock is; the ideal clock and a clock read in whole units meet it. Over a reference span of X + ⌈X·ρ/(den − ρ)⌉ such a clock is sure to advance X, so a monitor's window B is sure to have elapsed after B + ε with ε = ⌈(B + g)·ρ/(den − ρ)⌉ + g; scaling B alone and adding g is short. Two clocks are related by a bound on their offset at one instant. Timer jitter and tick granularity in the scheduling results are not covered by this model."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Clock.truncated_drift" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.slack_sound" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.outage_epsilon" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.epsilon_without_granularity_short" },
+]
 [property.static]
 status = "partial"
 note = "nano-ros charges one tick of release jitter and reports unstated timer jitter as a gap; jitter ranges are checked: a floor above the ceiling is refused, and a range wider than max_jitter is a warning, since a run can still meet all three; play_launch warns when a chain's max_jitter is below the sampling jitter its route carries, a necessary condition only. Clock drift has no rate model."
@@ -551,8 +558,12 @@ id = "P9"
 title = "Monitor soundness: a monitor reports every violation it is meant to"
 [property.lean]
 status = "partial"
-note = "No sampling monitor reports every violation: a breach that ends before its next look, or whose last sample was credited late, is never seen. Proved instead for the `max_outage` watchdog, modelled on nano-ros's (it checks at wake-ups, credits each on-time take some time after it, and reads a clock with drift and granularity): complete up to a stated detection delay, and sound up to clock error. With a wake within `P` of any instant, each on-time take credited within `κ` and every credit one, the subscription created once before its takes, and outage accruing in every mode, a run that violates `max_outage` with its bound raised to `κ + Dref + P` is reported before the end of the judged prefix, where `Dref` is a reference length over which the clock is sure to show the window and the allowance; and a report implies a gap of the predicate's own kind that the clock measured as at least the window, up to the last `κ`. A run in which a breach shorter than that delay is never reported meets every premise. The time to detect exceeds the detection the static FTTI budget charges (the subscriber's `max_outage`) by up to the credit lag, the clock error and the wake latency. Mode-dependent accrual, `max_latency`, `min_rate` and the supervised bounds are not covered."
+note = "No sampling monitor reports every violation: a breach that ends before its next look, or whose last sample was credited late, is never seen. Proved instead for the `max_outage` watchdog, modelled on nano-ros's (it checks at wake-ups, credits each on-time take some time after it, and reads a clock with drift and granularity): complete up to a stated detection delay, and sound up to clock error. With a wake within `P` of any instant, each on-time take credited within `κ` and every credit one, the subscription created once before its takes, and outage accruing in every mode, a run that violates `max_outage` with its bound raised to `κ + Dref + P` is reported before the end of the judged prefix, where `Dref` is a reference length over which the clock is sure to show the window and the allowance; and a report implies a gap of the predicate's own kind that the clock measured as at least the window, up to the last `κ`. A run in which a breach shorter than that delay is never reported meets every premise. The time to detect exceeds the detection the static FTTI budget charges (the subscriber's `max_outage`) by up to the credit lag, the clock error and the wake latency. Proved too for the late-take monitor of `max_latency` (arrival-only), which judges its clock at the take less the message's stamp: across two clocks within an offset θ, a take late against L' with den·(L + g + θ) ≤ (den − ρ)·L' is flagged when the stamp is no later than the publisher's clock at the publish, and a flagged take was late against L less the clock error when the stamp is no earlier. A stamp copied from an input, as ROS nodes commonly propagate it, breaks the second: a run shows a false alarm. Mode-dependent accrual, `min_rate` and the supervised bounds are not covered."
 evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.late_take_flagged" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.flagged_take_late" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.lateRun_flagged" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.copied_stamp_false_alarm" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.outage_reported" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.report_has_gap" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.stopped_watched" },
