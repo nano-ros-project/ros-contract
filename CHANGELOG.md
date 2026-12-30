@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.94 - (unreleased)
+## v0.3.94 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.94; the workspace version stays 0.51.0.
 
 - **Platform files state the middleware transport and the envelope its
   cost was measured in.** Both keys are new and optional; without them,
