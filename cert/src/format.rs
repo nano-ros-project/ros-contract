@@ -339,6 +339,10 @@ pub struct Route {
     pub start: TaskRef,
     pub streams: Vec<u64>,
     pub bound: u64,
+    /// Format 18: a stream into the first task, whose `dmax` the check adds;
+    /// the route is then bounded from that stream's producer's emit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<u64>,
 }
 
 /// A chain of routes joined by external legs (format 10).
@@ -348,6 +352,9 @@ pub struct Chain {
     /// route.
     pub legs: Vec<Leg>,
     pub bound: u64,
+    /// Format 18: a stream into the first route's first task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -380,7 +387,7 @@ impl SystemCase {
         self.routes.get_or_insert_with(Vec::new).push(route);
     }
 
-    /// Appends a chain. The format must be 10, or
+    /// Appends a chain. The format must be 10 or 18, or
     /// [`crate::Line::to_line`] refuses the line.
     pub fn add_chain(&mut self, chain: Chain) {
         self.chains.get_or_insert_with(Vec::new).push(chain);
@@ -413,11 +420,34 @@ impl SystemCase {
         Some(total)
     }
 
+    /// A format 18 route's total: its entry stream's `dmax` plus
+    /// [`Self::route_total`]. `None` also when the entry stream does not
+    /// exist or is not into `start`. Whether the entry holds only the
+    /// checker answers.
+    pub fn route_entry_total(&self, entry: u64, start: TaskRef, streams: &[u64]) -> Option<u64> {
+        let st = self.streams.get(usize::try_from(entry).ok()?)?;
+        if st.consumer != start {
+            return None;
+        }
+        st.dmax.checked_add(self.route_total(start, streams)?)
+    }
+
     /// The total the document defines for a chain: its routes' totals plus
-    /// its external legs' bounds; `None` when a route's total is, or the
-    /// legs do not alternate.
+    /// its external legs' bounds, plus its entry stream's `dmax` in format
+    /// 18; `None` when a route's total is, the legs do not alternate, or the
+    /// entry is not a stream into the first route's first task.
     pub fn chain_total(&self, chain: &Chain) -> Option<u64> {
-        let mut total: u64 = 0;
+        let mut total: u64 = match (chain.entry, chain.legs.first()) {
+            (None, _) => 0,
+            (Some(e), Some(Leg::Route(r))) => {
+                let st = self.streams.get(usize::try_from(e).ok()?)?;
+                if st.consumer != r.start {
+                    return None;
+                }
+                st.dmax
+            }
+            (Some(_), _) => return None,
+        };
         for (k, leg) in chain.legs.iter().enumerate() {
             let add = match (k % 2, leg) {
                 (0, Leg::Route(r)) => self.route_total(r.start, &r.streams)?,

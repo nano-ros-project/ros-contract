@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), and one with priority-inheritance mutexes (format 17). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), and routes that start at a publication inside the system (format 18). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -321,6 +321,37 @@ own (not real-time, or on a CPU outside the system).
 The `chain-` cases show a certified chain, one over its bound, a route
 stated against its stream inside a chain, a chain of one route, an even
 number of legs refused, and `chains` refused in format 7.
+
+**Format 18** is format 10 plus an optional **entry** on a route or a
+chain: a stream of the system into its first task, from a producer inside the
+system. A format 7 or 10 route is bounded from its first task's take of an
+outside input; a producer's chain usually starts earlier, at the publication
+that task takes, and the entry puts that link inside the checked total.
+
+```json
+"routes": [{"start": {"case": 1, "task": 0}, "streams": [0], "bound": 8,
+            "entry": 1}]
+```
+
+- `entry` is a stream index. The check adds its `dmax` to the route's (or
+  chain's) total, and requires the stream to exist, to be into the first
+  task and to hold (`routeEntryCheck`, `chainEntryCheck`).
+- A certified line lists the entry stream first under `assumed.lossless`.
+  A fault in the entry is `{"unknown": {"entry": {"no_stream": e}}}`,
+  `{"entry": {"not_into": {"stream": e, "task": ...}}}` or
+  `{"entry": {"not_held": e}}`; a fault in the route behind it has format
+  7's reasons (a chain's, format 10's `segment` form).
+- **What `certified` means** (`Link/RouteEntry.lean`, `route_entry_sound`,
+  `chain_entry_sound`): on every run that keeps the system and delivers the
+  entry stream and the route's streams as stated, a message the entry
+  stream's producer emits on that stream at `t`, reflecting the change,
+  shows in the route's last output by `t + bound`.
+- A route or chain without `entry` answers as in format 10. `entry` in any
+  earlier format is a decode error: an older binary that ignored it would
+  certify the shorter total against the same bound.
+
+The `entry-` cases show a certified route and chain with an entry, each over
+its bound, each fault of the entry, and `entry` refused in format 7.
 
 **Format 8** (rlm #32) is format 5 plus an optional **`twca` block** on any
 claim: a typical worst-case analysis of how many of the claim's jobs can
@@ -915,7 +946,7 @@ unit-free. A negative or fractional number is a decode error.
 | `facts.slot` | `CoreFacts.slot` | list of `n` naturals, or absent |
 | `facts.lock_facts[k].protocol`, `ceiling`, `takers` | `CoreFacts.lockFacts : List LockFacts` | formats 3 to 5; `protocol` is `"ceiling"`, `"inherit"` or `"plain"`; `takers` a list of `{ "task", "section" }`, `section` a natural or absent / `null` (not stated); absent means no lock facts; since v0.3.78 a non-empty list beside `"locks": false` is a decode error |
 | `facts.nested` | `CoreFacts.nested` | formats 3 to 5; `bool` or absent |
-| `format` | none | `1` to `17`; required |
+| `format` | none | `1` to `18`; required |
 | `facts.tail_lock.lock`, `hold`, `handoff` | `TailLock` of `answerTaskTail` / `answerOwnTail` (`Check/OwnTail.lean`) | formats 4 and 5; `lock` a place in `lock_facts`; `hold` `"per_piece"` or `"whole_tail"`, `handoff` a `bool`, each absent / `null` when not stated; absent means the tails hold their own level |
 | `r_ends` | which checker | formats 4 and 5, and required there: `"tail"` or `"callback"` |
 | `reduction` (or `facts.reduction`) | none | reserved for a multi-threaded executor's serialised core, `{ "pooled", "set", "wake" }` (rlm #172); any case that names it is refused until that reduction is proved, so a serialised core is never read as an ordinary one |

@@ -436,8 +436,29 @@ pub enum RouteVerdict {
 pub enum RouteWhy {
     NotBounded(TaskRef),
     NoStream(u64),
-    NotFrom { stream: u64, task: TaskRef },
+    NotFrom {
+        stream: u64,
+        task: TaskRef,
+    },
     NotHeld(u64),
+    /// Format 18: the route's entry stream is at fault.
+    Entry(EntryWhy),
+}
+
+/// Why a format 18 entry stream does not serve its route or chain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryWhy {
+    NoStream(u64),
+    NotInto { stream: u64, task: TaskRef },
+    NotHeld(u64),
+}
+
+/// A chain whose entry stream is at fault (format 18).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntryUnknown {
+    pub entry: EntryWhy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -463,6 +484,7 @@ pub struct ChainLine {
 pub enum ChainVerdict {
     Word(CertWord),
     Unknown { unknown: ChainUnknown },
+    UnknownEntry { unknown: EntryUnknown },
 }
 
 /// The first route of a chain at fault, counted from 0, and why.

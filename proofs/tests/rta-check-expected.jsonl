@@ -519,3 +519,27 @@
 {"answer":{"unanalysable":"lock"},"id":"lock1-plain-two-levels-nested-refused","task":0}
 {"answer":{"unanalysable":"lock"},"id":"lock1-plain-two-levels-nested-refused","task":1}
 {"answer":{"unanalysable":"lock"},"id":"lock1-plain-two-levels-nested-refused","task":2}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"entry-routes","stream":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"entry-routes","stream":1}
+{"answer":"certified","assumed":{"lossless":[1,0]},"id":"entry-routes","route":0,"total":6}
+{"answer":"exceeds","id":"entry-routes","route":1,"total":6}
+{"answer":{"unknown":{"entry":{"not_into":{"stream":0,"task":{"case":1,"task":0}}}}},"id":"entry-routes","route":2}
+{"answer":{"unknown":{"entry":{"no_stream":5}}},"id":"entry-routes","route":3}
+{"answer":"certified","assumed":{"lossless":[1,0]},"id":"entry-routes","route":4,"total":8}
+{"error":"routes[0].entry: read only in format 18","id":"entry-err-format7"}
+{"error":"routes[0].entry: not a natural number","id":"entry-err-not-nat"}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"entry-chains","stream":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"entry-chains","stream":1}
+{"answer":"certified","assumed":{"legs":[{"bound":5,"from_out":"/relay/out"}],"lossless":[1]},"chain":0,"id":"entry-chains","total":10}
+{"answer":"exceeds","chain":1,"id":"entry-chains","total":10}
+{"answer":{"unknown":{"entry":{"not_into":{"stream":0,"task":{"case":1,"task":0}}}}},"chain":2,"id":"entry-chains"}
+{"answer":"certified","assumed":{"legs":[{"bound":5,"from_out":"/relay/out"}],"lossless":[1]},"chain":3,"id":"entry-chains","total":12}
+{"answer":"bounded","id":"js-a","task":0}
+{"answer":{"unanalysable":"releases"},"id":"js-b","task":0}
+{"answer":{"unknown":{"entry":{"not_held":0}}},"id":"entry-not-held","route":0}

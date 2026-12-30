@@ -17,7 +17,7 @@ pub enum Line {
     Core(CoreCase),
     /// Format 8: one core with deadline-miss claims.
     Twca(TwcaCase),
-    /// Formats 6, 7, 10 and 13: a system of cores and streams.
+    /// Formats 6, 7, 10, 13 and 18: a system of cores and streams.
     System(SystemCase),
     /// Formats 9, 12 and 15 to 17: a cluster under global fixed priority.
     Cluster(ClusterCase),

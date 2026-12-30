@@ -270,3 +270,39 @@ fn system_helpers_read_the_case() {
     assert!(j.routes.is_none() && j.chains.is_none());
     Line::System(j).to_line().unwrap();
 }
+
+#[test]
+fn entry_totals_match_the_checker() {
+    use ros_launch_manifest_cert::Line;
+    let cases = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../proofs/tests/rta-check-cases.jsonl"
+    ))
+    .unwrap();
+    for line in cases.lines() {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        if v["id"] == "entry-routes" {
+            let Line::System(s) = Line::parse(line).unwrap() else {
+                panic!()
+            };
+            let r = &s.routes.as_ref().unwrap()[0];
+            assert_eq!(
+                s.route_entry_total(r.entry.unwrap(), r.start, &r.streams),
+                Some(6)
+            );
+            let r2 = &s.routes.as_ref().unwrap()[2];
+            assert_eq!(
+                s.route_entry_total(r2.entry.unwrap(), r2.start, &r2.streams),
+                None
+            );
+        }
+        if v["id"] == "entry-chains" {
+            let Line::System(s) = Line::parse(line).unwrap() else {
+                panic!()
+            };
+            let chs = s.chains.as_ref().unwrap();
+            assert_eq!(s.chain_total(&chs[0]), Some(10));
+            assert_eq!(s.chain_total(&chs[3]), Some(12));
+        }
+    }
+}

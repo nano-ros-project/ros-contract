@@ -6,7 +6,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.95 (unreleased)
+## v0.3.95 - (unreleased)
 
 - **A route can start at a publication inside the system (#223, the Lean
   half of format 18).** A route or chain may name an entry: a stream of the
@@ -14,7 +14,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   entry's `dmax` to the total, and require that the entry exists, holds and
   is into the first task. The bound runs from the producer's publication on
   the stream to the last output (`route_entry_sound`, `chain_entry_sound`).
-  The decoder and goldens follow separately.
+- **`rta-check` reads format 18**: format 10 with an optional `entry` (a
+  stream index) on a route or a chain. A route or chain with an entry is
+  answered by `routeEntryCheck` or `chainEntryCheck`; its `certified` line
+  lists the entry stream first under `assumed.lossless`, and a fault in the
+  entry is `{"unknown": {"entry": {"no_stream" | "not_into" | "not_held":
+  ...}}}`. Without `entry` a format 18 route or chain answers as in format
+  10. `entry` before format 18 is a decode error, since an older binary
+  that ignored it would certify the shorter total. The certificate crate
+  reads and writes it, with `route_entry_total` and an entry-aware
+  `chain_total`. Eight goldens.
 
 ## v0.3.94 - 2026-12-30
 

@@ -335,14 +335,14 @@ fn twca(b: &TwcaBlock, n: u64, p: &str) -> R {
 }
 
 // ---------------------------------------------------------------------------
-// A system: formats 6, 7, 10 and 13.
+// A system: formats 6, 7, 10, 13 and 18.
 
 pub(crate) fn system(s: &SystemCase) -> R {
     let fmt = s.format;
-    if ![6, 7, 10, 13].contains(&fmt) {
+    if ![6, 7, 10, 13, 18].contains(&fmt) {
         return refuse(
             "format",
-            format!("a system is format 6, 7, 10 or 13, not {fmt}"),
+            format!("a system is format 6, 7, 10, 13 or 18, not {fmt}"),
         );
     }
     for (c, case) in s.cases.iter().enumerate() {
@@ -386,14 +386,19 @@ pub(crate) fn system(s: &SystemCase) -> R {
             );
         }
     }
-    if s.routes.is_some() && !(fmt == 7 || fmt == 10) {
+    if s.routes.is_some() && !(fmt == 7 || fmt == 10 || fmt == 18) {
         return refuse(
             "routes",
             format!("format {fmt} has no routes; state format 7"),
         );
     }
+    for (k, r) in s.routes.iter().flatten().enumerate() {
+        if r.entry.is_some() && fmt != 18 {
+            return refuse(format!("routes[{k}].entry"), "read only in format 18");
+        }
+    }
     if let Some(chains) = &s.chains {
-        if fmt != 10 {
+        if fmt != 10 && fmt != 18 {
             return refuse(
                 "chains",
                 format!("format {fmt} has no chains; state format 10"),
@@ -401,6 +406,9 @@ pub(crate) fn system(s: &SystemCase) -> R {
         }
         for (k, ch) in chains.iter().enumerate() {
             let p = format!("chains[{k}].");
+            if ch.entry.is_some() && fmt != 18 {
+                return refuse(format!("{p}entry"), "read only in format 18");
+            }
             if ch.legs.len() % 2 != 1 {
                 return refuse(
                     format!("{p}legs"),

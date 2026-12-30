@@ -7,6 +7,7 @@ import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Check.SystemJoint
 import RlmProofs.Link.RouteChain
+import RlmProofs.Link.RouteEntry
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
@@ -24,7 +25,7 @@ import RlmProofs.Check.PoolBelowAll
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 17), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 18), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -489,8 +490,8 @@ where
   checkSystem (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
     let fmt ← nat j "" "format"
-    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 do
-      throw s!"format: a system is format 6, 7, 10 or 13, not {fmt}"
+    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 || fmt == 18 do
+      throw s!"format: a system is format 6, 7, 10, 13 or 18, not {fmt}"
     let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
     let mut cases : Array Decoded := #[]
     for h : c in [0:cs.size] do
@@ -524,11 +525,21 @@ where
         consumer, producer
         best := ← nat ss[k] p "best", dmin := ← nat ss[k] p "dmin", dmax := ← nat ss[k] p "dmax" }
     -- Format 7 (rlm #30): routes across the system's streams.
-    let mut routes : Array (Nat × Nat × List Nat × Nat) := #[]
+    -- Format 18 (rlm #223): a route or chain may name its `entry`, a stream
+    -- into its first task, whose `dmax` the check adds.
+    let entryOf (o : Json) (p : String) : Decode (Option Nat) := do
+      match o.getObjVal? "entry" with
+      | .error _ | .ok .null => pure none
+      | .ok v =>
+        unless fmt == 18 do throw s!"{p}entry: read only in format 18"
+        match v.getNat? with
+        | .ok e => pure (some e)
+        | .error _ => throw s!"{p}entry: not a natural number"
+    let mut routes : Array (Nat × Nat × List Nat × Nat × Option Nat) := #[]
     match j.getObjVal? "routes" with
     | .error _ | .ok .null => pure ()
     | .ok rj =>
-      unless fmt == 7 || fmt == 10 do throw "routes: format 6 has no routes; state format 7"
+      unless fmt == 7 || fmt == 10 || fmt == 18 do throw s!"routes: format {fmt} has no routes; state format 7"
       let .ok rs := rj.getArr? | throw "routes: not a list"
       for h : k in [0:rs.size] do
         let p := s!"routes[{k}]."
@@ -537,13 +548,13 @@ where
         let t ← nat st s!"{p}start." "task"
         let ls ← natList (← field rs[k] p "streams") s!"{p}streams"
         let B ← nat rs[k] p "bound"
-        routes := routes.push (ci, t, ls, B)
+        routes := routes.push (ci, t, ls, B, ← entryOf rs[k] p)
     -- Format 10 (rlm #30): chains of routes joined by stated external legs.
-    let mut chains : Array (RlmProofs.Link.Seg × List (Nat × RlmProofs.Link.Seg) × List (String × Nat) × Nat) := #[]
+    let mut chains : Array (RlmProofs.Link.Seg × List (Nat × RlmProofs.Link.Seg) × List (String × Nat) × Nat × Option Nat) := #[]
     match j.getObjVal? "chains" with
     | .error _ | .ok .null => pure ()
     | .ok cj =>
-      unless fmt == 10 do throw s!"chains: format {fmt} has no chains; state format 10"
+      unless fmt == 10 || fmt == 18 do throw s!"chains: format {fmt} has no chains; state format 10"
       let .ok chs := cj.getArr? | throw "chains: not a list"
       for h : k in [0:chs.size] do
         let p := s!"chains[{k}]."
@@ -572,7 +583,7 @@ where
           rest := rest ++ [(D, s')]
           ext := ext ++ [(from', D)]
           x := x + 2
-        chains := chains.push (first, rest, ext, ← nat chs[k] p "bound")
+        chains := chains.push (first, rest, ext, ← nat chs[k] p "bound", ← entryOf chs[k] p)
     let mut cs5 : Array Case5 := #[]
     for d in cases do
       match d.case5 with
@@ -612,16 +623,28 @@ where
     -- Each route: `routeCheck` (`Link/RouteCheck.lean`), sound by
     -- `route_check_sound`. A certified route also takes on trust that each
     -- of its streams loses no message.
+    -- With an entry (format 18): `routeEntryCheck`, sound by
+    -- `route_entry_sound`, from the entry producer's emit; the entry stream's
+    -- no loss is taken on trust as well.
     for h : k in [0:routes.size] do
-      let (ci, t, ls, B) := routes[k]
-      out := out.push (routeLine id k ls (RlmProofs.Link.routeCheck cs5 streams (ci, t) ls B))
+      let (ci, t, ls, B, en) := routes[k]
+      match en with
+      | none => out := out.push (routeLine id k ls (RlmProofs.Link.routeCheck cs5 streams (ci, t) ls B))
+      | some e =>
+        out := out.push (routeEntryLine id k (e :: ls)
+          (RlmProofs.Link.routeEntryCheck cs5 streams e (ci, t) ls B))
     -- Each chain: `chainCheck` (`Link/RouteChain.lean`), sound by
     -- `chain_check_sound`. A certified chain takes its streams' no loss and
     -- its external legs on trust.
+    -- With an entry (format 18): `chainEntryCheck`, sound by `chain_entry_sound`.
     for h : k in [0:chains.size] do
-      let (s0, rest, ext, B) := chains[k]
+      let (s0, rest, ext, B, en) := chains[k]
       let ls := s0.ls ++ rest.flatMap (·.2.ls)
-      out := out.push (chainLine id k ls ext (RlmProofs.Link.chainCheck cs5 streams s0 rest B))
+      match en with
+      | none => out := out.push (chainLine id k ls ext (RlmProofs.Link.chainCheck cs5 streams s0 rest B))
+      | some e =>
+        out := out.push (chainEntryLine id k (e :: ls) ext
+          (RlmProofs.Link.chainEntryCheck cs5 streams e s0 rest B))
     pure (id, out)
   chainLine (id : Json) (k : Nat) (ls : List Nat) (ext : List (String × Nat)) :
       RlmProofs.Link.ChainAnswer → Json
@@ -1088,6 +1111,24 @@ where
     | .noStream s => Json.mkObj [("no_stream", Json.num s)]
     | .notFrom s g => Json.mkObj [("not_from", Json.mkObj [("stream", Json.num s), ("task", taskJson g)])]
     | .notHeld s => Json.mkObj [("not_held", Json.num s)]
+  entryWhyJson : RlmProofs.Link.EntryWhy → Json
+    | .noStream e => Json.mkObj [("entry", Json.mkObj [("no_stream", Json.num e)])]
+    | .notInto e g => Json.mkObj [("entry", Json.mkObj [("not_into",
+        Json.mkObj [("stream", Json.num e), ("task", taskJson g)])])]
+    | .notHeld e => Json.mkObj [("entry", Json.mkObj [("not_held", Json.num e)])]
+    | .route w => whyJson w
+  routeEntryLine (id : Json) (k : Nat) (ls : List Nat) : RlmProofs.Link.EntryAnswer → Json
+    | .certified tot => routeLine id k ls (.certified tot)
+    | .exceeds tot => routeLine id k ls (.exceeds tot)
+    | .unknown w => Json.mkObj [("id", id), ("route", Json.num k),
+        ("answer", Json.mkObj [("unknown", entryWhyJson w)])]
+  chainEntryLine (id : Json) (k : Nat) (ls : List Nat) (ext : List (String × Nat)) :
+      RlmProofs.Link.ChainEntryAnswer → Json
+    | .certified tot => chainLine id k ls ext (.certified tot)
+    | .exceeds tot => chainLine id k ls ext (.exceeds tot)
+    | .unknownEntry w => Json.mkObj [("id", id), ("chain", Json.num k),
+        ("answer", Json.mkObj [("unknown", entryWhyJson w)])]
+    | .unknown seg w => chainLine id k ls ext (.unknown seg w)
   routeLine (id : Json) (k : Nat) (ls : List Nat) : RlmProofs.Link.RouteAnswer → Json
     | .certified tot => Json.mkObj [("id", id), ("route", Json.num k), ("answer", "certified"),
         ("total", Json.num tot),
