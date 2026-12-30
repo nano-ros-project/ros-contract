@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.95 - (unreleased)
+## v0.3.95 - 2026-12-31
+
+GRAMMAR_VERSION moves to 0.3.95; the workspace version stays 0.51.0.
 
 - **A route can start at a publication inside the system (#223, the Lean
   half of format 18).** A route or chain may name an entry: a stream of the
