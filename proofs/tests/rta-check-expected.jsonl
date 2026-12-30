@@ -529,7 +529,7 @@
 {"answer":{"unknown":{"entry":{"not_into":{"stream":0,"task":{"case":1,"task":0}}}}},"id":"entry-routes","route":2}
 {"answer":{"unknown":{"entry":{"no_stream":5}}},"id":"entry-routes","route":3}
 {"answer":"certified","assumed":{"lossless":[1,0]},"id":"entry-routes","route":4,"total":8}
-{"error":"routes[0].entry: read only in format 18","id":"entry-err-format7"}
+{"error":"routes[0].entry: read only in formats 18 and 19","id":"entry-err-format7"}
 {"error":"routes[0].entry: not a natural number","id":"entry-err-not-nat"}
 {"answer":"bounded","id":"ch-a","task":0}
 {"answer":"bounded","id":"ch-b","task":0}
@@ -543,3 +543,25 @@
 {"answer":"bounded","id":"js-a","task":0}
 {"answer":{"unanalysable":"releases"},"id":"js-b","task":0}
 {"answer":{"unknown":{"entry":{"not_held":0}}},"id":"entry-not-held","route":0}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sampled-routes","stream":0}
+{"answer":"certified","assumed":{"lossless":[0],"lossless_cache":[0],"tie":"arrival_before_read","timers":[{"case":2,"max_gap":10,"task":0}]},"id":"sampled-routes","route":0,"total":27}
+{"answer":"exceeds","id":"sampled-routes","route":1,"total":27}
+{"answer":{"unknown":{"no_cache":3}},"id":"sampled-routes","route":2}
+{"answer":"certified","assumed":{"lossless":[0],"lossless_cache":[0],"tie":"arrival_before_read","timers":[{"case":2,"max_gap":10,"task":0}]},"id":"sampled-routes","route":3,"total":25}
+{"answer":{"unknown":{"cache_not_from":{"cache":0,"task":{"case":0,"task":0}}}},"id":"sampled-routes","route":4}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sampled-not-timer","stream":0}
+{"answer":{"unknown":{"not_timer":{"case":2,"task":0}}},"id":"sampled-not-timer","route":0}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"sampled-out-of-order","stream":0}
+{"answer":{"unknown":{"out_of_order":0}},"id":"sampled-out-of-order","route":0}
+{"error":"cache_streams[1].endpoint: case 2 task 0 already reads /b/out from a cache stream; a cache has one writer","id":"sampled-err-two-writers"}
+{"error":"routes[0].hops: state hops or streams, not both","id":"sampled-err-hops-and-streams"}
+{"error":"cache_streams: read only in format 19","id":"sampled-err-format18"}

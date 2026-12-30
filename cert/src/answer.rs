@@ -443,6 +443,27 @@ pub enum RouteWhy {
     NotHeld(u64),
     /// Format 18: the route's entry stream is at fault.
     Entry(EntryWhy),
+    /// Format 19: no cache stream has the index.
+    NoCache(u64),
+    /// Format 19: the cache stream's producer is not the task before it.
+    CacheNotFrom {
+        cache: u64,
+        task: TaskRef,
+    },
+    /// Format 19: the cache's reader states no proved releases, tick gap
+    /// and positive period.
+    NotTimer(TaskRef),
+    /// Format 19: the cache's arrivals are not shown in emission order.
+    OutOfOrder(u64),
+}
+
+/// A format 19 cache reader's stated tick gap, echoed under `assumed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimerEcho {
+    pub case: u64,
+    pub task: u64,
+    pub max_gap: u64,
 }
 
 /// Why a format 18 entry stream does not serve its route or chain.
@@ -465,6 +486,15 @@ pub struct EntryUnknown {
 #[serde(deny_unknown_fields)]
 pub struct RouteAssumed {
     pub lossless: Vec<u64>,
+    /// Format 19: the route's cache streams.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lossless_cache: Option<Vec<u64>>,
+    /// Format 19: each cache reader's tick gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timers: Option<Vec<TimerEcho>>,
+    /// Format 19: `"arrival_before_read"`, the tie premise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tie: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

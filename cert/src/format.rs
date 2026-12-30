@@ -111,6 +111,17 @@ pub struct CoreTask {
     /// Formats 5 and up: a timer its executor may arm late.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set_late: Option<SetLate>,
+    /// Format 19, on a cache stream's reader: its tick gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timer: Option<Timer>,
+}
+
+/// A cache reader's ticks (format 19): consecutive nominal releases at most
+/// `max_gap` apart, the first within `max_gap` of the start, in reference
+/// time (a drifting clock included).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Timer {
+    pub max_gap: u64,
 }
 
 /// Whether a task's (or a pool entry's) releases are proved to keep its
@@ -313,6 +324,31 @@ pub struct SystemCase {
     /// Format 10.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chains: Option<Vec<Chain>>,
+    /// Format 19: streams into a cache, each read by a timer task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_streams: Option<Vec<CacheStream>>,
+}
+
+/// A stream into a cache that a timer task reads (format 19). It releases
+/// nothing; `endpoint` names the reader's cache, one writer each.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CacheStream {
+    pub consumer: TaskRef,
+    pub producer: TaskRef,
+    pub best: u64,
+    pub dmin: u64,
+    pub dmax: u64,
+    pub endpoint: String,
+}
+
+/// One hop of a format 19 route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hop {
+    /// A releasing stream, by index in `streams`.
+    Stream(u64),
+    /// A cache stream, by index in `cache_streams`.
+    Cache(u64),
 }
 
 /// A task of a system: its case and its place in that case.
@@ -334,15 +370,38 @@ pub struct Stream {
 }
 
 /// A route: its first task, the streams it crosses in order, its bound.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// In format 19 a route may list `hops` instead of `streams`; it is then
+/// written with `hops` and no `streams`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Route {
     pub start: TaskRef,
+    #[serde(default)]
     pub streams: Vec<u64>,
     pub bound: u64,
     /// Format 18: a stream into the first task, whose `dmax` the check adds;
     /// the route is then bounded from that stream's producer's emit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<u64>,
+    /// Format 19: the hops, each a releasing stream or a cache stream.
+    #[serde(default)]
+    pub hops: Option<Vec<Hop>>,
+}
+
+impl Serialize for Route {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("start", &self.start)?;
+        match &self.hops {
+            Some(h) => m.serialize_entry("hops", h)?,
+            None => m.serialize_entry("streams", &self.streams)?,
+        }
+        m.serialize_entry("bound", &self.bound)?;
+        if let Some(e) = self.entry {
+            m.serialize_entry("entry", &e)?;
+        }
+        m.end()
+    }
 }
 
 /// A chain of routes joined by external legs (format 10).

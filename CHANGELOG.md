@@ -6,7 +6,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.96 (unreleased)
+## v0.3.96 - (unreleased)
 
 - **A route can cross a sampled hop (#225 (A), the Lean half of format 19).**
   A sampled hop is a stream into a cache, read by a timer task. Cache
@@ -20,7 +20,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   - The proofs run on the system trace with its caches, which equals
     today's trace when no cache stream is used.
 
-  The decoder and goldens follow separately.
+- **`rta-check` reads format 19**: format 18 plus `cache_streams` (each
+  with `consumer`, `producer`, `best`, `dmin`, `dmax` and the reader's
+  `endpoint`), a reader task's `timer: {max_gap}`, and a route's `hops`
+  (each `{"stream": i}` or `{"cache": c}`) in place of `streams`. A
+  certified line echoes `assumed.lossless`, `lossless_cache`, `timers` and
+  `tie: "arrival_before_read"`. New faults: `no_cache`, `cache_not_from`,
+  `not_timer`, `out_of_order`. Decode errors: two cache streams into one
+  reader endpoint (a cache has one writer), `hops` beside `streams`, and any
+  of the new keys before format 19. The bound runs from the release of the
+  input's job at the first task, or from the entry producer's emit; unlike
+  format 7's it is not bounded below. The certificate crate reads and
+  writes it. Nine goldens.
 
 ## v0.3.95 - 2026-12-31
 

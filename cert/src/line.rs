@@ -125,6 +125,7 @@ impl Line {
                     }
                 }
             }
+            system_raw(o)?;
             Line::System(from_value(v)?)
         } else {
             let fmt = o.get("format").and_then(Value::as_u64);
@@ -204,6 +205,23 @@ fn core_raw(o: &Map<String, Value>, fmt: u64, p: &str) -> Result<(), ParseError>
                 return Err(Refusal::new(
                     format!("{p}claims[{k}].twca"),
                     format!("format {fmt} has no twca block; state format 8"),
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A format 19 route states `hops` or `streams`, not both; the typed route
+/// cannot tell an absent `streams` from an empty one.
+fn system_raw(o: &Map<String, Value>) -> Result<(), ParseError> {
+    if let Some(Value::Array(rs)) = o.get("routes") {
+        for (k, r) in rs.iter().enumerate() {
+            if r.get("hops").is_some_and(|h| !h.is_null()) && r.get("streams").is_some() {
+                return Err(Refusal::new(
+                    format!("routes[{k}].hops"),
+                    "state hops or streams, not both",
                 )
                 .into());
             }
