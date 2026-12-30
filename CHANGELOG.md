@@ -6,7 +6,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.89 (unreleased)
+## v0.3.89 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.89; the workspace version stays 0.51.0, since
+no crate's API changed. `rta-check` checks a timer armed late through the
+optional task key `set_late`, read from format 5 on. Without the key,
+every format is answered as before.
 
 - **`rta-check` checks a timer armed late (#220).** In formats 5 and up, a
   task may state `set_late: {section, base_jitter}`, and its stated jitter
