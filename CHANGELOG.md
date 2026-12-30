@@ -6,6 +6,21 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.97 (unreleased)
+
+- **A route can start at a silence (#225 (B), the Lean half of format 20).**
+  A stream falls silent, and a watchdog timer task detects it with the
+  outage watchdog of the monitor proofs. The watchdog wakes at its releases,
+  credits arrivals within the recording callback's `R`, and reports once
+  its drifting clock shows the timeout. The charge is
+  `dmax + R_rec + B + A + ε + Tm + J`, and the route then walks on from the
+  watchdog.
+  - `silenceCheck` checks the route, sound by `silence_route_sound`.
+  - The silent stream is not delivered, so its facts are a run premise of
+    their own (`SilenceRun`).
+
+  The decoder and goldens follow separately.
+
 ## v0.3.96 (unreleased)
 
 - **A route can cross a sampled hop (#225 (A), the Lean half of format 19).**
