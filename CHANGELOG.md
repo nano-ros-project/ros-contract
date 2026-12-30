@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.92 - (unreleased)
+## v0.3.92 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.92; the workspace version stays 0.51.0.
 
 - **Priority-inheritance mutexes on a global-FP cluster are proved (#151,
   P2).** A pthread `PTHREAD_PRIO_INHERIT` mutex or Linux `rt_mutex` holder
