@@ -457,7 +457,7 @@
 {"error":"facts.cluster.locks[0].protocol: pi_mutex is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) and, in format 16, \"fifo_suspend\" (a FIFO suspension lock whose holder is boosted) are analysed. A priority-inheritance mutex is not analysed yet, and a mutex with no protocol has unbounded priority inversion","id":"np-err-pi"}
 {"error":"facts.tasks[1].nests: a task with lock requests must state nests: false (a nested request is refused)","id":"np-err-nests"}
 {"error":"facts.tasks[1].requests[0].lock: x is not in facts.cluster.locks","id":"np-err-lock"}
-{"error":"facts.tasks[1].np: np and requests are read only in formats 15 and 16","id":"np-err-format12"}
+{"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 and 16","id":"np-err-format12"}
 {"error":"facts.cluster.hold_resumes_on_event: needs no_midrun_migration: true","id":"np-err-resumes"}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"lock-none","task":0}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"lock-none","task":1}
@@ -479,3 +479,4 @@
 {"error":"facts.tasks[1].set_late.section: not shown that the timer is armed within its jitter; with section 3 and base_jitter 1, either the lateness reaches the period 5 or base_jitter plus the lateness exceeds the stated jitter 10","id":"set-late-period"}
 {"error":"facts.tasks[1].set_late.section: more urgent task 0 bursts, so its arrivals in a window are not stated","id":"set-late-burst"}
 {"error":"facts.tasks[1].set_late: read from format 5","id":"set-late-format4"}
+{"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 and 16","id":"nests-err-format12"}

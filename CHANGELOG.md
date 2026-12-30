@@ -6,6 +6,24 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.90 - (unreleased)
+
+- **A crate for the certificate format, `ros-launch-manifest-cert`.**
+  Typed `rta-check` cases for formats 1 to 16 (`CoreCase`, `TwcaCase`,
+  `SystemCase`, `ClusterCase`, `PoolCase`, `BelowCase`, under one `Line`),
+  a writer (`Line::to_line`) that refuses a key the case's format does not
+  define and a missing required key, a reader (`Line::parse`) that refuses
+  what the checker's decoder refuses for a line's shape, and `Answers::parse`
+  for the checker's output lines. Integers are unit-free `u64`; an unstated
+  fact is `None`, never a default. Mapping an executor to a case stays with
+  each producer. Every golden case the checker accepts reads and writes back
+  to the same JSON value; every golden it refuses is refused, except the two
+  `set-late-` cases refused by computing the lateness, which stays with the
+  checker.
+- **`rta-check` refuses `nests` in a format 9 or 12 case**, as the format
+  document already said; the decoder used to ignore it. The document's field
+  table now gives formats 1 to 16.
+
 ## v0.3.89 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.89; the workspace version stays 0.51.0, since

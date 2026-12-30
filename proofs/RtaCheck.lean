@@ -23,7 +23,7 @@ import RlmProofs.Check.PoolBelowAll
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 14), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 16), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -723,8 +723,9 @@ where
             -- holds; the spin and the hold run non-preemptively.
             cost := cost + count * ((cpus - 1) * hold)
             blk := max blk ((cpus - 1) * hold + hold)
-      else if (ts[m].getObjVal? "np").isOk || (ts[m].getObjVal? "requests").isOk then
-        throw s!"{p}np: np and requests are read only in formats 15 and 16"
+      else if (ts[m].getObjVal? "np").isOk || (ts[m].getObjVal? "requests").isOk
+          || (ts[m].getObjVal? "nests").isOk then
+        throw s!"{p}np: np, requests and nests are read only in formats 15 and 16"
       blocks := blocks.push blk
       tasks := tasks.push {
         prio := ← nat ts[m] p "level", cost

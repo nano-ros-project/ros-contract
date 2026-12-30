@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["types", "check", "sched", "model", "derive", "route", "rlx", "oracle"]
+members = ["types", "check", "sched", "model", "derive", "route", "rlx", "oracle", "cert"]
 
 [workspace.package]
 edition = "2024"

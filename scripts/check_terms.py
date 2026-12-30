@@ -108,7 +108,7 @@ COMPILED = [(re.compile(p, re.IGNORECASE), new) for p, new in RETIRED]
 MD_COMPILED = COMPILED + [(re.compile(p), new) for p, new in MD_ONLY]
 
 MARKDOWN_GLOBS = ["README.md", "docs/*.md"]
-RUST_DIRS = ["types/src", "model/src", "sched/src", "derive/src", "check/src", "rlx/src"]
+RUST_DIRS = ["types/src", "model/src", "sched/src", "derive/src", "check/src", "rlx/src", "cert/src"]
 HELP_DIRS: list[str] = []
 JS_DIRS: list[str] = []
 JS_SKIP = ("vendor",)
