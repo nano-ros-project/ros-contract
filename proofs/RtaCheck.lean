@@ -14,6 +14,7 @@ import RlmProofs.Check.GlobalIrqHeld
 import RlmProofs.Check.GlobalIrqMoves
 import RlmProofs.Check.GlobalNp
 import RlmProofs.Check.GlobalLock
+import RlmProofs.Check.GlobalPi
 import RlmProofs.Check.SetLate
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
@@ -23,7 +24,7 @@ import RlmProofs.Check.PoolBelowAll
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 16), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 17), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -475,6 +476,7 @@ def check (line' : String) : Decode (Json × Array Json) := do
   if (j.getObjValAs? Nat "format").toOption == some 12 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 15 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 16 then return ← checkCluster j
+  if (j.getObjValAs? Nat "format").toOption == some 17 then return ← checkCluster j
   if (j.getObjValAs? Nat "format").toOption == some 11 then return ← checkPool j
   if (j.getObjValAs? Nat "format").toOption == some 14 then return ← checkBelow j
   let d ← decode j false
@@ -642,10 +644,12 @@ where
     let fmt ← nat j "" "format"
     -- Format 15 (rlm #151, scope note v1.5) is format 12 plus non-preemptible
     -- sections and FIFO spin locks; both read the interrupt sources.
-    let irqFmt := fmt == 12 || fmt == 15 || fmt == 16
+    let irqFmt := fmt == 12 || fmt == 15 || fmt == 16 || fmt == 17
     -- Format 16 (rlm #151, scope note v1.6) is format 15 plus FIFO
     -- suspension locks with a boosted holder (`Check/GlobalLock.lean`).
-    let npFmt := fmt == 15 || fmt == 16
+    let npFmt := fmt == 15 || fmt == 16 || fmt == 17
+    -- Format 17 (rlm #151, scope note v1.7) is format 16 plus
+    -- priority-inheritance mutexes (`Check/GlobalPi.lean`).
     let facts ← field j "" "facts"
     let cl ← field facts "facts." "cluster"
     let cpus ← nat cl "facts.cluster." "cpus"
@@ -661,6 +665,9 @@ where
     -- Format 16: the suspension locks, in order, with their implementation.
     let mut suspNames : Array String := #[]
     let mut suspImpl : Array Json := #[]
+    -- Format 17: the priority-inheritance locks, in order, with their implementation.
+    let mut piNames : Array String := #[]
+    let mut piImpl : Array Json := #[]
     if npFmt then
       match cl.getObjVal? "locks" with
       | .error _ | .ok .null => pure ()
@@ -675,15 +682,26 @@ where
           match (← field ls[k] p "protocol").getStr? with
           | .ok "fifo_spin" => pure ()
           | .ok "fifo_suspend" =>
-            unless fmt == 16 do
-              throw s!"{p}protocol: fifo_suspend is read only in format 16"
+            unless fmt == 16 || fmt == 17 do
+              throw s!"{p}protocol: fifo_suspend is read only in formats 16 and 17"
             let impl ← match (← field ls[k] p "implementation").getStr? with
               | .ok v => if v.isEmpty then throw s!"{p}implementation: empty" else pure v
               | .error _ => throw s!"{p}implementation: not a string"
             suspNames := suspNames.push name
             suspImpl := suspImpl.push (Json.mkObj [("name", Json.str name), ("protocol", "fifo_suspend"),
               ("implementation", Json.str impl)])
-          | .ok other => throw s!"{p}protocol: {other} is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) and, in format 16, \"fifo_suspend\" (a FIFO suspension lock whose holder is boosted) are analysed. A priority-inheritance mutex is not analysed yet, and a mutex with no protocol has unbounded priority inversion"
+          | .ok "pi" =>
+            unless fmt == 17 do
+              throw s!"{p}protocol: pi is read only in format 17"
+            let impl ← match (← field ls[k] p "implementation").getStr? with
+              | .ok v => if v.isEmpty then throw s!"{p}implementation: empty" else pure v
+              | .error _ => throw s!"{p}implementation: not a string"
+            if (impl.toLower.splitOn "k_mutex").length > 1 then
+              throw s!"{p}implementation: {impl} is refused; Zephyr's k_mutex is not analysed until its wait-queue order is confirmed from source at the pinned version"
+            piNames := piNames.push name
+            piImpl := piImpl.push (Json.mkObj [("name", Json.str name), ("protocol", "pi"),
+              ("implementation", Json.str impl)])
+          | .ok other => throw s!"{p}protocol: {other} is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock), in formats 16 and 17 \"fifo_suspend\" (a FIFO suspension lock whose holder is boosted), and in format 17 \"pi\" (a priority-inheritance mutex) are analysed. A mutex with no protocol has unbounded priority inversion"
           | .error _ => throw s!"{p}protocol: not a string"
           lockNames := lockNames.push name
     -- Per task, its longest non-preemptive section and its spin-lock
@@ -691,6 +709,10 @@ where
     let mut blocks : Array Nat := #[]
     -- Format 16: each task's suspension requests `(lock, count, hold)`.
     let mut suspReqs : Array (Nat × Nat × Nat × Nat) := #[]
+    -- Format 17: each task's priority-inheritance requests `(lock, count, hold)`.
+    let mut piReqs : Array (Nat × Nat × Nat × Nat) := #[]
+    if !piNames.isEmpty && !suspNames.isEmpty then
+      throw "facts.cluster.locks: a pi lock and a fifo_suspend lock in one cluster are not analysed together"
     if suspNames.size > cpus then
       throw s!"facts.cluster.locks: {suspNames.size} fifo_suspend locks on {cpus} CPUs; more locks than CPUs is not analysed yet"
     for h : m in [0:n] do
@@ -724,13 +746,19 @@ where
               -- is in the task's cost.
               suspReqs := suspReqs.push (m, li, count, hold)
               continue
+            if let some li := piNames.findIdx? (· == lk) then
+              -- A priority-inheritance request: `hold` is the holder's service
+              -- in one hold, which stays in the task's cost; the waits are
+              -- charged by `answerPi`.
+              piReqs := piReqs.push (m, li, count, hold)
+              continue
             -- Each request spins behind at most `cpus - 1` holders, then
             -- holds; the spin and the hold run non-preemptively.
             cost := cost + count * ((cpus - 1) * hold)
             blk := max blk ((cpus - 1) * hold + hold)
       else if (ts[m].getObjVal? "np").isOk || (ts[m].getObjVal? "requests").isOk
           || (ts[m].getObjVal? "nests").isOk then
-        throw s!"{p}np: np, requests and nests are read only in formats 15 and 16"
+        throw s!"{p}np: np, requests and nests are read only in formats 15 to 17"
       blocks := blocks.push blk
       tasks := tasks.push {
         prio := ← nat ts[m] p "level", cost
@@ -815,9 +843,11 @@ where
     -- held job resumes on its CPU unless an event moves it.
     let resumes ← optBool cl "facts.cluster." "hold_resumes_on_event"
     if resumes.isSome && !npFmt then
-      throw "facts.cluster.hold_resumes_on_event: read only in formats 15 and 16"
+      throw "facts.cluster.hold_resumes_on_event: read only in formats 15 to 17"
     if resumes == some true && !suspNames.isEmpty then
       throw "facts.cluster.hold_resumes_on_event: refused with a fifo_suspend lock; a job resuming from a lock wait or a boost block resumes at no event"
+    if resumes == some true && !piNames.isEmpty then
+      throw "facts.cluster.hold_resumes_on_event: refused with a pi lock; a job granted a lock resumes at no event"
     if resumes == some true && noMid != some true then
       throw "facts.cluster.hold_resumes_on_event: needs no_midrun_migration: true"
     let holds : Bool := resumes != some true
@@ -835,8 +865,17 @@ where
       suspReqs.foldl (fun acc (_, li, _, hold) => if li == l then max acc hold else acc) 0 + maxBlk
     let nreq : Fin n → Nat → Nat := fun k l =>
       suspReqs.foldl (fun acc (t, li, c, _) => if t == k.val && li == l then acc + c else acc) 0
+    -- Format 17: per task and pi lock, its request count and its longest
+    -- stated service in one hold.
+    let nlPi := piNames.size
+    let nreqPi : Fin n → Nat → Nat := fun k l =>
+      piReqs.foldl (fun acc (t, li, c, _) => if t == k.val && li == l then acc + c else acc) 0
+    let csPi : Fin n → Nat → Nat := fun k l =>
+      piReqs.foldl (fun acc (t, li, _, hold) => if t == k.val && li == l then max acc hold else acc) 0
     let ans0 :=
-      if fmt == 16 then RlmProofs.Check.Global.answerLock f srcL aff mig der B nl nreq Lw cf
+      if fmt == 17 && nlPi > 0 then
+        RlmProofs.Check.Global.answerPi f srcL aff mig der B nlPi nreqPi csPi cf
+      else if fmt == 16 || fmt == 17 then RlmProofs.Check.Global.answerLock f srcL aff mig der B nl nreq Lw cf
       else if fmt == 15 then RlmProofs.Check.Global.answerNp f srcL aff mig der holds B cf
       else RlmProofs.Check.Global.answerIrqMoves f srcL aff mig der cf
     let (a, irqAt) : RlmProofs.Check.Global.GlobalAnswer n × Option Nat :=
@@ -867,8 +906,8 @@ where
             (if der then [("no_midrun_migration", Json.bool true), ("moves_on_events", Json.bool true)]
              else []) ++
             (if npFmt then
-              [("locks", Json.arr (((lockNames.filter (!suspNames.contains ·)).map fun l =>
-                  Json.mkObj [("name", Json.str l), ("protocol", "fifo_spin")]) ++ suspImpl)),
+              [("locks", Json.arr (((lockNames.filter fun l => !suspNames.contains l && !piNames.contains l).map fun l =>
+                  Json.mkObj [("name", Json.str l), ("protocol", "fifo_spin")]) ++ suspImpl ++ piImpl)),
                ("np_block", Json.num (Bn k))] ++
               (if resumes == some true then [("hold_resumes_on_event", Json.bool true)] else [])
              else [])))]

@@ -420,18 +420,18 @@ pub(crate) fn system(s: &SystemCase) -> R {
 }
 
 // ---------------------------------------------------------------------------
-// A cluster: formats 9, 12, 15 and 16.
+// A cluster: formats 9, 12, 15, 16 and 17.
 
 pub(crate) fn cluster(c: &ClusterCase, mode: Mode) -> R {
     let fmt = c.format;
-    if ![9, 12, 15, 16].contains(&fmt) {
+    if ![9, 12, 15, 16, 17].contains(&fmt) {
         return refuse(
             "format",
-            format!("a cluster is format 9, 12, 15 or 16, not {fmt}"),
+            format!("a cluster is format 9, 12, 15, 16 or 17, not {fmt}"),
         );
     }
     let irq_fmt = fmt != 9;
-    let np_fmt = fmt == 15 || fmt == 16;
+    let np_fmt = fmt == 15 || fmt == 16 || fmt == 17;
     let strict = mode == Mode::Write;
     let cl = &c.facts.cluster;
     let p = "facts.cluster.";
@@ -439,15 +439,16 @@ pub(crate) fn cluster(c: &ClusterCase, mode: Mode) -> R {
         return refuse(format!("{p}cpus"), "must be at least 1");
     }
 
-    // Locks, formats 15 and 16. The decoder ignores `locks` in formats 9
+    // Locks, formats 15 to 17. The decoder ignores `locks` in formats 9
     // and 12; the document does not define it there.
     let mut names: Vec<&str> = Vec::new();
     let mut susp: Vec<&str> = Vec::new();
+    let mut pi: Vec<&str> = Vec::new();
     if let Some(locks) = &cl.locks {
         if !np_fmt && strict {
             return refuse(
                 format!("{p}locks"),
-                "locks are read only in formats 15 and 16",
+                "locks are read only in formats 15 to 17",
             );
         }
         if np_fmt {
@@ -462,15 +463,15 @@ pub(crate) fn cluster(c: &ClusterCase, mode: Mode) -> R {
                         if strict && l.implementation.is_some() {
                             return refuse(
                                 format!("{q}implementation"),
-                                "stated only for a fifo_suspend lock",
+                                "stated only for a fifo_suspend or pi lock",
                             );
                         }
                     }
                     ClusterLockProtocol::FifoSuspend => {
-                        if fmt != 16 {
+                        if fmt != 16 && fmt != 17 {
                             return refuse(
                                 format!("{q}protocol"),
-                                "fifo_suspend is read only in format 16",
+                                "fifo_suspend is read only in formats 16 and 17",
                             );
                         }
                         match &l.implementation {
@@ -479,10 +480,36 @@ pub(crate) fn cluster(c: &ClusterCase, mode: Mode) -> R {
                         }
                         susp.push(&l.name);
                     }
+                    ClusterLockProtocol::Pi => {
+                        if fmt != 17 {
+                            return refuse(format!("{q}protocol"), "pi is read only in format 17");
+                        }
+                        match &l.implementation {
+                            None => return refuse(format!("{q}implementation"), "missing"),
+                            Some(i) => {
+                                non_empty(&format!("{q}implementation"), i)?;
+                                if i.to_lowercase().contains("k_mutex") {
+                                    return refuse(
+                                        format!("{q}implementation"),
+                                        format!(
+                                            "{i} is refused; Zephyr's k_mutex is not analysed until its wait-queue order is confirmed from source at the pinned version"
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                        pi.push(&l.name);
+                    }
                 }
                 names.push(&l.name);
             }
         }
+    }
+    if !pi.is_empty() && !susp.is_empty() {
+        return refuse(
+            format!("{p}locks"),
+            "a pi lock and a fifo_suspend lock in one cluster are not analysed together",
+        );
     }
     if idx(susp.len()) > cl.cpus {
         return refuse(
@@ -502,7 +529,7 @@ pub(crate) fn cluster(c: &ClusterCase, mode: Mode) -> R {
             if t.np.is_some() || t.requests.is_some() || t.nests.is_some() {
                 return refuse(
                     format!("{q}np"),
-                    "np, requests and nests are read only in formats 15 and 16",
+                    "np, requests and nests are read only in formats 15 to 17",
                 );
             }
             continue;
@@ -600,13 +627,19 @@ pub(crate) fn cluster(c: &ClusterCase, mode: Mode) -> R {
         if !np_fmt {
             return refuse(
                 format!("{p}hold_resumes_on_event"),
-                "read only in formats 15 and 16",
+                "read only in formats 15 to 17",
             );
         }
         if r && !susp.is_empty() {
             return refuse(
                 format!("{p}hold_resumes_on_event"),
                 "refused with a fifo_suspend lock; a job resuming from a lock wait or a boost block resumes at no event",
+            );
+        }
+        if r && !pi.is_empty() {
+            return refuse(
+                format!("{p}hold_resumes_on_event"),
+                "refused with a pi lock; a job granted a lock resumes at no event",
             );
         }
         if r && no_mid != Some(true) {

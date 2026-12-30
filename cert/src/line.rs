@@ -19,7 +19,7 @@ pub enum Line {
     Twca(TwcaCase),
     /// Formats 6, 7, 10 and 13: a system of cores and streams.
     System(SystemCase),
-    /// Formats 9, 12, 15 and 16: a cluster under global fixed priority.
+    /// Formats 9, 12 and 15 to 17: a cluster under global fixed priority.
     Cluster(ClusterCase),
     /// Format 11: a pool of workers.
     Pool(PoolCase),
@@ -129,8 +129,8 @@ impl Line {
         } else {
             let fmt = o.get("format").and_then(Value::as_u64);
             match fmt {
-                Some(9 | 12 | 15 | 16) => {
-                    if fmt != Some(15) && fmt != Some(16) {
+                Some(9 | 12 | 15 | 16 | 17) => {
+                    if !matches!(fmt, Some(15..=17)) {
                         cluster_raw(o)?;
                     }
                     Line::Cluster(from_value(v)?)
@@ -223,7 +223,7 @@ fn cluster_raw(o: &Map<String, Value>) -> Result<(), ParseError> {
         if t.get("np").is_some() || t.get("requests").is_some() || t.get("nests").is_some() {
             return Err(Refusal::new(
                 format!("facts.tasks[{m}].np"),
-                "np, requests and nests are read only in formats 15 and 16",
+                "np, requests and nests are read only in formats 15 to 17",
             )
             .into());
         }

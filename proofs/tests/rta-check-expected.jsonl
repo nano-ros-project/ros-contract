@@ -454,10 +454,10 @@
 {"answer":{"joint":0},"id":"spin-lower","task":1}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"name":"map","protocol":"fifo_spin"}],"np_block":0},"id":"spin-own","task":0}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"name":"map","protocol":"fifo_spin"}],"np_block":0},"id":"spin-own","task":1}
-{"error":"facts.cluster.locks[0].protocol: pi_mutex is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock) and, in format 16, \"fifo_suspend\" (a FIFO suspension lock whose holder is boosted) are analysed. A priority-inheritance mutex is not analysed yet, and a mutex with no protocol has unbounded priority inversion","id":"np-err-pi"}
+{"error":"facts.cluster.locks[0].protocol: pi_mutex is refused; only \"fifo_spin\" (a FIFO non-preemptive spin lock), in formats 16 and 17 \"fifo_suspend\" (a FIFO suspension lock whose holder is boosted), and in format 17 \"pi\" (a priority-inheritance mutex) are analysed. A mutex with no protocol has unbounded priority inversion","id":"np-err-pi"}
 {"error":"facts.tasks[1].nests: a task with lock requests must state nests: false (a nested request is refused)","id":"np-err-nests"}
 {"error":"facts.tasks[1].requests[0].lock: x is not in facts.cluster.locks","id":"np-err-lock"}
-{"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 and 16","id":"np-err-format12"}
+{"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 to 17","id":"np-err-format12"}
 {"error":"facts.cluster.hold_resumes_on_event: needs no_midrun_migration: true","id":"np-err-resumes"}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"lock-none","task":0}
 {"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"lock-none","task":1}
@@ -473,13 +473,13 @@
 {"error":"facts.cluster.hold_resumes_on_event: refused with a fifo_suspend lock; a job resuming from a lock wait or a boost block resumes at no event","id":"lock-err-resumes"}
 {"error":"facts.cluster.locks[0].implementation: missing","id":"lock-err-implementation"}
 {"error":"facts.cluster.locks: 3 fifo_suspend locks on 2 CPUs; more locks than CPUs is not analysed yet","id":"lock-err-more-than-cpus"}
-{"error":"facts.cluster.locks[0].protocol: fifo_suspend is read only in format 16","id":"lock-err-format15"}
+{"error":"facts.cluster.locks[0].protocol: fifo_suspend is read only in formats 16 and 17","id":"lock-err-format15"}
 {"answer":"bounded","id":"set-late-certified","task":0}
 {"error":"facts.tasks[1].set_late.section: not shown that the timer is armed within its jitter; with section 4 and base_jitter 1, either the lateness reaches the period 20 or base_jitter plus the lateness exceeds the stated jitter 6","id":"set-late-one-more"}
 {"error":"facts.tasks[1].set_late.section: not shown that the timer is armed within its jitter; with section 3 and base_jitter 1, either the lateness reaches the period 5 or base_jitter plus the lateness exceeds the stated jitter 10","id":"set-late-period"}
 {"error":"facts.tasks[1].set_late.section: more urgent task 0 bursts, so its arrivals in a window are not stated","id":"set-late-burst"}
 {"error":"facts.tasks[1].set_late: read from format 5","id":"set-late-format4"}
-{"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 and 16","id":"nests-err-format12"}
+{"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 to 17","id":"nests-err-format12"}
 {"answer":"bounded","id":"system-line-12-c","task":0}
 {"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":1}
 {"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":2}
@@ -492,3 +492,21 @@
 {"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":9}
 {"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":10}
 {"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":11}
+{"answer":"held_exceeds","id":"pi-overruns","task":0}
+{"answer":{"joint":0},"id":"pi-overruns","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"linux pthread PTHREAD_PRIO_INHERIT glibc 2.39","name":"m","protocol":"pi"}],"np_block":0},"id":"pi-bounded","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"linux pthread PTHREAD_PRIO_INHERIT glibc 2.39","name":"m","protocol":"pi"}],"np_block":0},"id":"pi-bounded","task":1}
+{"answer":"held_exceeds","id":"pi-hold2-overruns","task":0}
+{"answer":{"joint":0},"id":"pi-hold2-overruns","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"linux pthread PTHREAD_PRIO_INHERIT glibc 2.39","name":"m","protocol":"pi"}],"np_block":0},"id":"pi-hold2-bounded","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"linux pthread PTHREAD_PRIO_INHERIT glibc 2.39","name":"m","protocol":"pi"}],"np_block":0},"id":"pi-hold2-bounded","task":1}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[{"implementation":"linux pthread PTHREAD_PRIO_INHERIT glibc 2.39","name":"m","protocol":"pi"}],"np_block":0},"id":"pi-lower-unclaimed","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"pi-none","task":0}
+{"answer":"bounded","assumed":{"irq":[{"R":1,"name":"tick0"}],"locks":[],"np_block":0},"id":"pi-none","task":1}
+{"answer":"held_exceeds","id":"pi-format16-suspend","task":0}
+{"answer":{"joint":0},"id":"pi-format16-suspend","task":1}
+{"error":"facts.cluster.hold_resumes_on_event: refused with a pi lock; a job granted a lock resumes at no event","id":"pi-err-resumes"}
+{"error":"facts.cluster.locks[0].implementation: zephyr k_mutex 4.4 is refused; Zephyr's k_mutex is not analysed until its wait-queue order is confirmed from source at the pinned version","id":"pi-err-k-mutex"}
+{"error":"facts.cluster.locks[0].protocol: pi is read only in format 17","id":"pi-err-format16"}
+{"error":"facts.cluster.locks: a pi lock and a fifo_suspend lock in one cluster are not analysed together","id":"pi-err-with-suspend"}
+{"error":"facts.cluster.locks[0].implementation: missing","id":"pi-err-implementation"}

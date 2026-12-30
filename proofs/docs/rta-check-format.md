@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), and one with FIFO suspension locks (format 16). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), and one with priority-inheritance mutexes (format 17). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -512,10 +512,8 @@ boosted above every real-time priority of the cluster until it lets go:
   `hold_resumes_on_event` with any suspension lock, since a job resuming
   from a lock wait or a boost block resumes at no event, and so is
   `fifo_suspend` in format 15.
-- Refused, and named in the decode error: a priority-inheritance mutex
-  (rt_mutex, `PTHREAD_PRIO_INHERIT`, Zephyr's `k_mutex`), which is not
-  analysed yet, and a mutex with no protocol, whose priority inversion is
-  unbounded.
+- Refused, and named in the decode error: a mutex with no protocol, whose
+  priority inversion is unbounded. A priority-inheritance mutex is format 17.
 
 Realizer recipe: a ticket FIFO over a futex, and the holder raised with
 `PTHREAD_PRIO_PROTECT` to a ceiling above every real-time priority of the
@@ -524,6 +522,50 @@ never nested.
 
 The `lock-` cases show a lock that overruns a claim and one that fits, two
 hold lengths, a less urgent lock user with no claim, and the decode errors.
+
+**Format 17** is format 16 plus **priority-inheritance mutexes**: a job
+that waits suspends, and while the lock has a waiter its holder runs at
+least as urgently as that waiter. This is a pthread `PTHREAD_PRIO_INHERIT`
+mutex or Linux `rt_mutex`:
+
+```
+"locks": [{"name": "map", "protocol": "pi",
+           "implementation": "linux pthread PTHREAD_PRIO_INHERIT glibc 2.39"}]
+```
+
+- `implementation` is required and echoed, as in format 16.
+- Requests are stated as in format 15. A `pi` request's `hold` is the
+  holder's **service** in one hold, not its wall-clock length: a holder can
+  be preempted by work above the priority it inherits. The hold stays in
+  its task's cost. A claim is charged its format 15 held charge plus four
+  terms, each bounded by stated service (`answerPi`, sound by
+  `answer_pi_sound`):
+  - the dispatch-lag instants after each issue and grant of its requests;
+  - one less urgent hold per request;
+  - the holds of tasks at least as urgent on the locks it uses;
+  - the holds of less urgent tasks on locks with a user above it,
+    undivided.
+- A claim with a less urgent task whose holds can inherit above it and that
+  has no claim is answered `{"unclaimed": i}`. A less urgent user that only
+  blocks a claim once per request needs no claim.
+- Decode errors:
+  - `hold_resumes_on_event` in a cluster with a `pi` lock, since a grant is
+    not an event;
+  - a `pi` lock and a `fifo_suspend` lock in one cluster, which are not
+    analysed together;
+  - an `implementation` naming Zephyr's `k_mutex`, until its wait-queue
+    order is confirmed from source at the pinned version;
+  - `pi` before format 17.
+- A format 17 case with no `pi` lock answers as format 16.
+
+Realizer premises: waiters ordered by priority, FIFO among equals; the
+holder inherits the top waiter's priority and is requeued when it changes;
+SCHED_FIFO; requests never nested; no sleeping under the lock. Nested
+requests would make chains of inheritance, which are not proved.
+
+The `pi-` cases show a claim that overruns and one that fits, two service
+lengths, a less urgent user with no claim, a format 17 cluster with only a
+suspension lock, and the decode errors.
 
 **A timer armed late** (since v0.3.89, rlm #220). In formats 5 and up, a
 task may state `"set_late": {"section": s, "base_jitter": J0}`. Its executor
@@ -867,7 +909,7 @@ unit-free. A negative or fractional number is a decode error.
 | `facts.slot` | `CoreFacts.slot` | list of `n` naturals, or absent |
 | `facts.lock_facts[k].protocol`, `ceiling`, `takers` | `CoreFacts.lockFacts : List LockFacts` | formats 3 to 5; `protocol` is `"ceiling"`, `"inherit"` or `"plain"`; `takers` a list of `{ "task", "section" }`, `section` a natural or absent / `null` (not stated); absent means no lock facts; since v0.3.78 a non-empty list beside `"locks": false` is a decode error |
 | `facts.nested` | `CoreFacts.nested` | formats 3 to 5; `bool` or absent |
-| `format` | none | `1` to `16`; required |
+| `format` | none | `1` to `17`; required |
 | `facts.tail_lock.lock`, `hold`, `handoff` | `TailLock` of `answerTaskTail` / `answerOwnTail` (`Check/OwnTail.lean`) | formats 4 and 5; `lock` a place in `lock_facts`; `hold` `"per_piece"` or `"whole_tail"`, `handoff` a `bool`, each absent / `null` when not stated; absent means the tails hold their own level |
 | `r_ends` | which checker | formats 4 and 5, and required there: `"tail"` or `"callback"` |
 | `reduction` (or `facts.reduction`) | none | reserved for a multi-threaded executor's serialised core, `{ "pooled", "set", "wake" }` (rlm #172); any case that names it is refused until that reduction is proved, so a serialised core is never read as an ordinary one |

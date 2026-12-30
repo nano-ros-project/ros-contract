@@ -6,7 +6,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.92 (unreleased)
+## v0.3.92 - (unreleased)
 
 - **Priority-inheritance mutexes on a global-FP cluster are proved (#151,
   P2).** A pthread `PTHREAD_PRIO_INHERIT` mutex or Linux `rt_mutex` holder
@@ -20,8 +20,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
   Each is bounded by stated per-hold service (`global_pi_sound`). The check
   is `answerPi`, sound by `answer_pi_sound`; with no locks it answers as
-  format 16 does. The `rta-check` decoder for format 17 (locks of protocol
-  `pi`) follows separately.
+  format 16 does.
+- **`rta-check` reads format 17**: format 16 plus locks of protocol `pi`,
+  each with a required `implementation`, echoed under `assumed`. A task's
+  request on a `pi` lock states its `hold` as service, which stays in the
+  task's cost. Answered by `answerPi`. Refused at decode:
+  - `hold_resumes_on_event` in a cluster with a `pi` lock (a grant is not an
+    event);
+  - a `pi` and a `fifo_suspend` lock in one cluster (not analysed together);
+  - an implementation naming Zephyr's `k_mutex`, until its wait-queue order
+    is confirmed from source at the pinned version.
+
+  A format 17 case with no `pi` lock answers as format 16.
 
 ## v0.3.91 - 2026-12-30
 

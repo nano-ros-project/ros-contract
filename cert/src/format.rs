@@ -5,7 +5,7 @@
 //! The structs read and write the JSON only. Which keys a format admits,
 //! and which it requires, is checked by [`crate::Line::to_line`] and
 //! [`crate::Line::parse`]: one struct serves the formats that share a
-//! shape (formats 1 to 5 share [`CoreFacts`], formats 9, 12, 15 and 16
+//! shape (formats 1 to 5 share [`CoreFacts`], formats 9, 12, 15, 16 and 17
 //! share [`Cluster`]), so a key that only a later format defines is an
 //! `Option` here and refused there.
 //!
@@ -497,19 +497,19 @@ pub struct Cluster {
     /// The dispatch lag; absent is 0 to the checker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lag: Option<u64>,
-    /// Formats 12, 15 and 16, and required there (possibly empty).
+    /// Formats 12 and 15 to 17, and required there (possibly empty).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub irq: Option<Vec<IrqSource>>,
-    /// Formats 12, 15 and 16.
+    /// Formats 12 and 15 to 17.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_midrun_migration: Option<bool>,
-    /// Formats 12, 15 and 16; `true` needs `no_midrun_migration: true`.
+    /// Formats 12 and 15 to 17; `true` needs `no_midrun_migration: true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moves_on_events: Option<bool>,
-    /// Formats 15 and 16.
+    /// Formats 15 to 17.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locks: Option<Vec<ClusterLock>>,
-    /// Formats 15 and 16.
+    /// Formats 15 to 17.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold_resumes_on_event: Option<bool>,
 }
@@ -541,14 +541,14 @@ pub struct LevelTask {
     pub cost: u64,
     pub period: u64,
     pub jitter: u64,
-    /// Formats 15 and 16: the longest non-preemptive section; absent is 0
+    /// Formats 15 to 17: the longest non-preemptive section; absent is 0
     /// to the checker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub np: Option<u64>,
-    /// Formats 15 and 16; must be `false` when `requests` is not empty.
+    /// Formats 15 to 17; must be `false` when `requests` is not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nests: Option<bool>,
-    /// Formats 15 and 16.
+    /// Formats 15 to 17.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requests: Option<Vec<LockRequest>>,
 }
@@ -577,12 +577,12 @@ pub struct LockRequest {
     pub hold: u64,
 }
 
-/// A lock of a cluster (formats 15 and 16).
+/// A lock of a cluster (formats 15 to 17).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClusterLock {
     pub name: String,
     pub protocol: ClusterLockProtocol,
-    /// Required for a `fifo_suspend` lock.
+    /// Required for a `fifo_suspend` or `pi` lock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementation: Option<String>,
 }
@@ -592,8 +592,11 @@ pub struct ClusterLock {
 pub enum ClusterLockProtocol {
     /// A FIFO spin lock, spun on and held non-preemptively.
     FifoSpin,
-    /// A FIFO suspension lock whose holder is boosted (format 16).
+    /// A FIFO suspension lock whose holder is boosted (formats 16 and 17).
     FifoSuspend,
+    /// A priority-inheritance mutex (format 17); a request's `hold` is the
+    /// holder's service in one hold.
+    Pi,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -601,7 +604,7 @@ pub struct ClusterClaim {
     pub task: u64,
     #[serde(rename = "R")]
     pub r: u64,
-    /// Formats 12, 15 and 16, with `no_midrun_migration: true`.
+    /// Formats 12 and 15 to 17, with `no_midrun_migration: true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub migrations: Option<u64>,
 }

@@ -224,10 +224,10 @@ pub struct ClusterAssumed {
     pub migrations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moves_on_events: Option<bool>,
-    /// Formats 15 and 16: the cluster's locks.
+    /// Formats 15 to 17: the cluster's locks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locks: Option<Vec<LockEcho>>,
-    /// Formats 15 and 16: the claim's `B_k`.
+    /// Formats 15 to 17: the claim's `B_k`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub np_block: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
