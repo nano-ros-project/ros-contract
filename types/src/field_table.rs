@@ -200,6 +200,11 @@ pub enum Context {
     HostPartition,
     /// `measured.<target>.supply.<level>`.
     HostSupply,
+    /// `measured.<target>.middleware_transport` (since v0.3.94).
+    HostTransport,
+    /// `realization.middleware` (since v0.3.94): read by
+    /// [`crate::parse::parse_realization_str`], whose keys are these rows.
+    RealizationMiddleware,
 }
 
 impl Context {
@@ -279,12 +284,15 @@ impl Context {
             Context::HostOverheads => "measured.<target>.overheads",
             Context::HostPartition => "measured.<target>.reservation_partition",
             Context::HostSupply => "measured.<target>.supply.<level>",
+            Context::HostTransport => "measured.<target>.middleware_transport",
+            Context::RealizationMiddleware => "realization.middleware",
         }
     }
 
     /// A context of the platform file, not of a contract: read by serde in
-    /// [`crate::host_facts`], never by [`crate::parse`], and rendered in its
-    /// own part of the Format Reference.
+    /// [`crate::host_facts`] (`realization.middleware` by
+    /// [`crate::parse::parse_realization_str`]), never by the contract's
+    /// parser, and rendered in its own part of the Format Reference.
     pub const fn is_platform(self) -> bool {
         matches!(
             self,
@@ -300,6 +308,8 @@ impl Context {
                 | Context::HostOverheads
                 | Context::HostPartition
                 | Context::HostSupply
+                | Context::HostTransport
+                | Context::RealizationMiddleware
         )
     }
 }
@@ -2604,6 +2614,12 @@ pub const FIELDS: &[Field] = &[
         "M.middleware_locks, a cost: blocking once per job only under a protocol that bounds it (a backend fact); without one the term is unverified.",
     ),
     live(
+        "middleware_transport",
+        Context::HostMeasured,
+        Kind::Fact,
+        "M.middleware_transport (since v0.3.94): `{ max_message, max_rate, source, n, run }`, the bounds within which the middleware transport's cost was measured. The cost and latency the plan assumes for the transport hold only up to them: a real-time topic whose message is larger, or whose rate is higher, is outside what was measured, and the realizer flags it. Both bounds are required.",
+    ),
+    live(
         "interrupts",
         Context::HostMeasured,
         Kind::Fact,
@@ -2874,6 +2890,44 @@ pub const FIELDS: &[Field] = &[
         Kind::Fact,
         "M.supply.period, a spacing; at least `budget`.",
     ),
+    // ── platform file: measured.<target>.middleware_transport (v0.3.94) ──
+    live(
+        "max_message",
+        Context::HostTransport,
+        Kind::Fact,
+        "M.middleware_transport.max_message: the largest message the transport's cost was measured for, a byte size: a whole number with `B`, `KiB` or `MiB` (binary, `1KiB` is 1024 bytes), such as `38B`. A bare number, another unit and a fraction are refused; 0 bounds nothing and is refused. Written back as the largest of the three units that divides it exactly. Required.",
+    ),
+    live(
+        "max_rate",
+        Context::HostTransport,
+        Kind::Fact,
+        "M.middleware_transport.max_rate: the highest per-topic rate the transport's cost was measured for, a frequency with its unit (`50Hz`, `1kHz`). Required.",
+    ),
+    live(
+        "source",
+        Context::HostTransport,
+        Kind::Meta,
+        "Required: `measured` (observed; states `n` and `run`) or `stated` (a datasheet, a vendor, an analysed bound; its reference in `run`), as a term's.",
+    ),
+    live(
+        "n",
+        Context::HostTransport,
+        Kind::Meta,
+        "Samples behind the measured bounds. Required with `source: measured`.",
+    ),
+    live(
+        "run",
+        Context::HostTransport,
+        Kind::Meta,
+        "The run the bounds were measured in, or a stated one's reference. Required.",
+    ),
+    // ── platform file: realization.middleware (v0.3.94) ──
+    live(
+        "transport",
+        Context::RealizationMiddleware,
+        Kind::Fact,
+        "The transport the middleware of this target's real-time processes uses (since v0.3.94): `udpv4`, UDP over IPv4 only, with no shared-memory transport; `shm`, a shared-memory transport; `default`, the RMW's own choice, which states nothing. A deployment choice, per target like the whole `realization:` section, never keyed by a node. The realizer (play_launch) applies it and checks it on each run. Under `udpv4` no middleware mutex lies in shared memory, so none has a taker in another process, which is what `plain` lock facts on one CPU need. Any other value, and any other key under `middleware:`, is refused.",
+    ),
 ];
 
 /// Render the whole grammar as the Format Reference.
@@ -2950,7 +3004,11 @@ fn render_host_facts() -> String {
          Every term carries its provenance: `{ max, min?, source, n?, run, \
          conditions?, configured? }`. A **cost** states `max`, a **spacing** states \
          `min`; the opposite alone is refused. Unstated never means 0: a verdict that \
-         needs an absent term has no bound and names its id.\n\n",
+         needs an absent term has no bound and names its id.\n\n\
+         `realization.middleware` (since v0.3.94) is listed here too: a deployment \
+         choice of the platform file's `realization:` section, per target, which the \
+         realizer applies and checks on each run. The section's other keys are \
+         described in `types/src/realization.rs`.\n\n",
     );
     let mut contexts: Vec<Context> = FIELDS
         .iter()
@@ -3235,6 +3293,13 @@ pub const SINCE: &[(Context, &str, &str)] = &[
     (Context::HostInterrupt, "cpus", "0.3.87"),
     (Context::HostInterrupt, "response", "0.3.87"),
     (Context::HostMeasured, "dispatch_lag", "0.3.87"),
+    (Context::HostMeasured, "middleware_transport", "0.3.94"),
+    (Context::HostTransport, "max_message", "0.3.94"),
+    (Context::HostTransport, "max_rate", "0.3.94"),
+    (Context::HostTransport, "source", "0.3.94"),
+    (Context::HostTransport, "n", "0.3.94"),
+    (Context::HostTransport, "run", "0.3.94"),
+    (Context::RealizationMiddleware, "transport", "0.3.94"),
     (Context::ReadsEntry, "ep", "0.3.68"),
     (Context::ReadsEntry, "selects", "0.3.68"),
     (Context::ArrivalCurve, "rate", "0.3.21"),

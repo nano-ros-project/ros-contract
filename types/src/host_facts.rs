@@ -160,6 +160,23 @@ pub const HOST_FACTS: &[HostFact] = &[
         Role::Cost,
     ),
     fact("M.dispatch_lag", "measured.dispatch_lag", Role::Cost),
+    // the envelope the middleware transport's cost was measured in (since
+    // v0.3.94): two bounds with one provenance, the group's
+    fact(
+        "M.middleware_transport",
+        "measured.middleware_transport",
+        Role::Group,
+    ),
+    fact(
+        "M.middleware_transport.max_message",
+        "measured.middleware_transport.max_message",
+        Role::Resource,
+    ),
+    fact(
+        "M.middleware_transport.max_rate",
+        "measured.middleware_transport.max_rate",
+        Role::Resource,
+    ),
     // interfering work (3.2)
     fact("M.interrupts", "measured.interrupts[]", Role::Group),
     fact(
@@ -968,6 +985,13 @@ pub struct HostTerms {
     /// since 0 would claim work conservation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispatch_lag: Option<Term>,
+    /// M.middleware_transport (since v0.3.94): the largest message and the
+    /// highest per-topic rate the middleware transport's cost was measured
+    /// for. The cost and latency the plan assumes for the transport hold
+    /// only up to these bounds: a real-time topic beyond either is outside
+    /// what was measured, and the realizer flags it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub middleware_transport: Option<MiddlewareTransportBounds>,
     /// M.interrupts: each row a sporadic task above every level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub interrupts: Vec<InterruptSource>,
@@ -1057,6 +1081,199 @@ pub struct InterruptSource {
     /// handler cost, which holds only where handlers do not nest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response: Option<Term>,
+}
+
+/// A count of bytes, written `38B`, `4KiB` or `1MiB` (binary multiples;
+/// since v0.3.94). Read by the one byte-size grammar: a whole number, an
+/// optional ASCII space and `B`, `KiB` or `MiB`. Written back in the largest
+/// of the three units that divides it exactly (`1024B` is `1KiB`, `1536B`
+/// stays `1536B`, 0 is `0B`), so a written size reads back the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ByteSize(pub u64);
+
+impl ByteSize {
+    /// The count of bytes.
+    pub const fn bytes(self) -> u64 {
+        self.0
+    }
+
+    /// The canonical spelling: the largest unit that divides it exactly.
+    pub fn canonical(self) -> String {
+        let n = self.0;
+        if n == 0 {
+            return "0B".to_string();
+        }
+        crate::parse::BYTE_UNITS
+            .iter()
+            .find(|(_, scale)| n.is_multiple_of(*scale))
+            .map(|(unit, scale)| format!("{}{unit}", n / scale))
+            .unwrap_or_else(|| format!("{n}B"))
+    }
+}
+
+impl fmt::Display for ByteSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.canonical())
+    }
+}
+
+impl std::str::FromStr for ByteSize {
+    type Err = String;
+    fn from_str(s: &str) -> Result<ByteSize, String> {
+        crate::parse::parse_byte_size_literal(s).map(ByteSize)
+    }
+}
+
+impl Serialize for ByteSize {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.canonical())
+    }
+}
+
+impl<'de> Deserialize<'de> for ByteSize {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = ByteSize;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a byte size with a unit, such as `38B` or `4KiB`")
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<ByteSize, E> {
+                v.parse().map_err(E::custom)
+            }
+            // A bare number is the mistake the unit exists to catch.
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<ByteSize, E> {
+                Err(E::custom(format!(
+                    "`{v}` has no unit -- write `{v}B` (or B, KiB or MiB)"
+                )))
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<ByteSize, E> {
+                Err(E::custom(format!(
+                    "`{v}` is not a byte size; write a whole number with a unit, such as `38B`"
+                )))
+            }
+            fn visit_f64<E: de::Error>(self, v: f64) -> Result<ByteSize, E> {
+                Err(E::custom(format!(
+                    "`{v}` is not a whole number of bytes; write a whole number of B, KiB or \
+                     MiB (`1536B`, not `1.5KiB`)"
+                )))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+/// A frequency read by the one rate grammar (`50Hz`, `1kHz`), in Hz.
+struct RateLiteral(f64);
+
+impl<'de> Deserialize<'de> for RateLiteral {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = RateLiteral;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a frequency with a unit, such as `50Hz`")
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<RateLiteral, E> {
+                crate::parse::parse_rate_literal(v, "max_rate")
+                    .map(RateLiteral)
+                    .map_err(E::custom)
+            }
+            fn visit_u64<E: de::Error>(self, v: u64) -> Result<RateLiteral, E> {
+                Err(E::custom(format!(
+                    "`max_rate: {v}` has no unit -- write `max_rate: {v}Hz` (or kHz)"
+                )))
+            }
+            fn visit_i64<E: de::Error>(self, v: i64) -> Result<RateLiteral, E> {
+                Err(E::custom(format!(
+                    "`max_rate: {v}` has no unit -- write `max_rate: {v}Hz` (or kHz)"
+                )))
+            }
+            fn visit_f64<E: de::Error>(self, v: f64) -> Result<RateLiteral, E> {
+                Err(E::custom(format!(
+                    "`max_rate: {v}` has no unit -- write `max_rate: {v}Hz` (or kHz)"
+                )))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+fn serialize_hz<S: Serializer>(hz: &f64, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&format!("{hz}Hz"))
+}
+
+/// `measured.<target>.middleware_transport` (since v0.3.94): the envelope
+/// the middleware transport's cost was measured in. The cost and latency the
+/// plan assumes for the transport hold only up to these bounds; a real-time
+/// topic whose message is larger, or whose rate is higher, is outside what
+/// was measured, and the realizer flags it. Both bounds are required, and
+/// the provenance follows a [`Term`]'s rules: `run` always, `n` with
+/// `source: measured`. It has no `configured` (an envelope is what was
+/// measured, never a configured guarantee) and no `conditions`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "RawMiddlewareTransportBounds")]
+pub struct MiddlewareTransportBounds {
+    /// The largest message the transport's cost was measured for.
+    pub max_message: ByteSize,
+    /// The highest per-topic rate measured, Hz (written `max_rate: 50Hz`).
+    #[serde(rename = "max_rate", serialize_with = "serialize_hz")]
+    pub max_rate_hz: f64,
+    pub source: Source,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+}
+
+impl MiddlewareTransportBounds {
+    /// Check the bounds and their provenance, as written at `at`
+    /// (`measured.<target>.middleware_transport`): the same provenance rules
+    /// as [`Term::check`].
+    pub fn check(&self, at: &str) -> Result<(), String> {
+        if self.max_message.0 == 0 {
+            return Err(format!(
+                "`{at}.max_message` is 0B: a transport measured for no message bounds nothing"
+            ));
+        }
+        if self.run.is_none() {
+            return Err(format!(
+                "`{at}` states no `run`: measured bounds name the run, stated ones their reference"
+            ));
+        }
+        if self.source == Source::Measured && self.n.is_none() {
+            return Err(format!("`{at}` is `source: measured`, so it states `n`"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMiddlewareTransportBounds {
+    max_message: Option<ByteSize>,
+    max_rate: Option<RateLiteral>,
+    source: Source,
+    n: Option<u64>,
+    run: Option<String>,
+}
+
+impl TryFrom<RawMiddlewareTransportBounds> for MiddlewareTransportBounds {
+    type Error = String;
+    fn try_from(r: RawMiddlewareTransportBounds) -> Result<Self, String> {
+        let both = "`middleware_transport` states both bounds, `max_message` (a byte size, \
+                    such as `38B`) and `max_rate` (a frequency, such as `50Hz`)";
+        let (Some(max_message), Some(max_rate)) = (r.max_message, r.max_rate) else {
+            return Err(both.to_string());
+        };
+        Ok(MiddlewareTransportBounds {
+            max_message,
+            max_rate_hz: max_rate.0,
+            source: r.source,
+            n: r.n,
+            run: r.run,
+        })
+    }
 }
 
 /// The level interfering work runs at: `all` (above every level), `own`
@@ -1397,6 +1614,9 @@ impl HostTerms {
             if let Some(t) = self.single(key) {
                 t.check(&format!("measured.{key}"), &at(key))?;
             }
+        }
+        if let Some(b) = &self.middleware_transport {
+            b.check(&at("middleware_transport"))?;
         }
         let mut names = BTreeSet::new();
         for (i, row) in self.interrupts.iter().enumerate() {
@@ -1859,6 +2079,164 @@ mod tests {
         assert!(e.contains("no `run`"), "{e}");
     }
 
+    /// `measured.<target>.middleware_transport` (v0.3.94): both bounds, a
+    /// byte size and a frequency, with a term's provenance rules; written
+    /// back in canonical form, and read back the same.
+    #[test]
+    fn a_target_states_the_envelope_its_middleware_transport_was_measured_in() {
+        let t = terms(serde_json::json!({
+            "middleware_transport": { "max_message": "38B", "max_rate": "50Hz",
+                                      "run": "host118 play_log/2026-12-30_18-49-20",
+                                      "source": "measured", "n": 1000 }
+        }))
+        .unwrap();
+        let b = t.middleware_transport.as_ref().unwrap();
+        assert_eq!(b.max_message, ByteSize(38));
+        assert_eq!(b.max_rate_hz, 50.0);
+        assert_eq!((b.source, b.n), (Source::Measured, Some(1000)));
+        let stated = terms(serde_json::json!({
+            "middleware_transport": { "max_message": "4 KiB", "max_rate": "1.5kHz",
+                                      "source": "stated", "run": "vendor sheet" }
+        }))
+        .unwrap();
+        let v = serde_json::to_value(&stated).unwrap();
+        assert_eq!(
+            v["middleware_transport"],
+            serde_json::json!({ "max_message": "4KiB", "max_rate": "1500Hz",
+                                "source": "stated", "run": "vendor sheet" })
+        );
+        for h in [&t, &stated] {
+            let back: HostTerms = serde_json::from_value(serde_json::to_value(h).unwrap()).unwrap();
+            assert_eq!(&back, h);
+        }
+        let mt = |v: serde_json::Value| {
+            terms(serde_json::json!({ "middleware_transport": v })).unwrap_err()
+        };
+        for (bad, needle) in [
+            (
+                serde_json::json!({ "max_rate": "50Hz", "source": "stated", "run": "r" }),
+                "`middleware_transport` states both bounds, `max_message` (a byte size, such \
+                 as `38B`) and `max_rate` (a frequency, such as `50Hz`)",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "source": "stated", "run": "r" }),
+                "states both bounds",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": "50Hz", "run": "r" }),
+                "missing field `source`",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": "50Hz",
+                                    "source": "measured", "run": "r" }),
+                "`measured.host.middleware_transport` is `source: measured`, so it states `n`",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": "50Hz",
+                                    "source": "stated" }),
+                "`measured.host.middleware_transport` states no `run`: measured bounds name \
+                 the run, stated ones their reference",
+            ),
+            (
+                serde_json::json!({ "max_message": "0B", "max_rate": "50Hz",
+                                    "source": "stated", "run": "r" }),
+                "`measured.host.middleware_transport.max_message` is 0B: a transport measured \
+                 for no message bounds nothing",
+            ),
+            (
+                serde_json::json!({ "max_message": 38, "max_rate": "50Hz",
+                                    "source": "stated", "run": "r" }),
+                "`38` has no unit -- write `38B` (or B, KiB or MiB)",
+            ),
+            (
+                serde_json::json!({ "max_message": "38kB", "max_rate": "50Hz",
+                                    "source": "stated", "run": "r" }),
+                "`kB` is not a byte unit; a size is written in B, KiB or MiB",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": 50,
+                                    "source": "stated", "run": "r" }),
+                "`max_rate: 50` has no unit -- write `max_rate: 50Hz` (or kHz)",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": "20ms",
+                                    "source": "stated", "run": "r" }),
+                "is not a frequency",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": "0Hz",
+                                    "source": "stated", "run": "r" }),
+                "value-range",
+            ),
+            (
+                serde_json::json!({ "max_message": "38B", "max_rate": "50Hz",
+                                    "source": "stated", "run": "r", "configured": "x" }),
+                "unknown field `configured`",
+            ),
+        ] {
+            let e = mt(bad.clone());
+            assert!(e.contains(needle), "{bad}: {e}");
+        }
+    }
+
+    /// The byte-size grammar: a whole number, an optional ASCII space, and
+    /// B, KiB or MiB; written back in the largest unit that divides it.
+    #[test]
+    fn a_byte_size_is_a_whole_number_of_b_kib_or_mib() {
+        for (text, bytes, canon) in [
+            ("38B", 38, "38B"),
+            ("38 B", 38, "38B"),
+            ("0B", 0, "0B"),
+            ("4KiB", 4096, "4KiB"),
+            ("1024B", 1024, "1KiB"),
+            ("1536B", 1536, "1536B"),
+            ("1 MiB", 1 << 20, "1MiB"),
+            ("2048KiB", 2 << 20, "2MiB"),
+            (" 7B ", 7, "7B"),
+        ] {
+            let b: ByteSize = text.parse().unwrap();
+            assert_eq!(b.bytes(), bytes, "{text}");
+            assert_eq!(b.to_string(), canon, "{text}");
+            assert_eq!(canon.parse::<ByteSize>().unwrap(), b, "{canon}");
+        }
+        let big = format!("{}B", u64::MAX);
+        assert_eq!(big.parse::<ByteSize>().unwrap().bytes(), u64::MAX);
+        for (bad, needle) in [
+            ("38", "`38` has no unit -- write `38B` (or B, KiB or MiB)"),
+            (
+                "38kB",
+                "`kB` is not a byte unit; a size is written in B, KiB or MiB (`38B`, `4KiB`)",
+            ),
+            ("38 bytes", "`bytes` is not a byte unit"),
+            ("38KB", "`KB` is not a byte unit"),
+            ("38Hz", "`Hz` is not a byte unit"),
+            ("38 KiB/s", "`KiB/s` is not a byte unit"),
+            (
+                "1.5KiB",
+                "`1.5KiB` is not a whole number of bytes; write a whole number of B, KiB or MiB \
+                 (`1536B`, not `1.5KiB`)",
+            ),
+            ("1e3B", "not a whole number of bytes"),
+            ("-1B", "not a whole number of bytes"),
+            ("+1B", "not a whole number of bytes"),
+            (
+                "KiB",
+                "`KiB` is not a byte size; write a whole number with a unit, such as `38B`",
+            ),
+            ("", "is not a byte size"),
+            (
+                "18446744073709551616B",
+                "is too large; a byte size is at most 18446744073709551615B",
+            ),
+            ("18014398509481984KiB", "is too large"),
+            ("38\u{00B5}B", "not a unit prefix"),
+            ("38\u{00E9}B", "not ASCII"),
+        ] {
+            let e = bad.parse::<ByteSize>().unwrap_err();
+            assert!(e.contains(needle), "{bad}: {e}");
+        }
+    }
+
     #[test]
     fn unknown_keys_are_refused_at_every_level() {
         for bad in [
@@ -2084,6 +2462,8 @@ mod tests {
         let h = terms(json!({
             "kernel_release_latency": term, "kernel_blocking": term, "interrupts_off_max": term,
             "middleware_locks": term, "dispatch_lag": term,
+            "middleware_transport": { "max_message": "38B", "max_rate": "50Hz",
+                                      "source": "measured", "n": 3, "run": "r" },
             "interrupts": [{ "name": "a", "handler": term, "min_interarrival": sp,
                              "ceiling": "monitor", "cpus": [0, 1], "response": term }],
             "middleware_threads": { "cost": term, "min_interarrival": sp, "jitter": term, "above": "all" },
@@ -2131,6 +2511,13 @@ mod tests {
             (Context::HostOverheads, keys(&m["overheads"])),
             (Context::HostPartition, keys(&m["reservation_partition"])),
             (Context::HostSupply, keys(&m["supply"]["l"])),
+            (Context::HostTransport, keys(&m["middleware_transport"])),
+            // Read by the realization parser, whose unknown-key check takes
+            // its keys from these rows; realization.rs tests the values.
+            (
+                Context::RealizationMiddleware,
+                ["transport".to_string()].into_iter().collect(),
+            ),
         ];
         let mut covered = BTreeSet::new();
         for (ctx, want) in typed {

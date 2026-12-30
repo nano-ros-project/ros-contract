@@ -6,6 +6,31 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.94 - (unreleased)
+
+- **Platform files state the middleware transport and the envelope its
+  cost was measured in.** Both keys are new and optional; without them,
+  answers are as before.
+  - `realization.middleware.transport` is `udpv4`, `shm` or `default`: the
+    transport the middleware of the target's real-time processes uses, per
+    target and never keyed by a node. `udpv4` is UDP over IPv4 only, with no
+    shared-memory transport, so no middleware mutex lies in shared memory:
+    what `plain` lock facts on one CPU need. `default` is the RMW's own
+    choice and states nothing. The realizer (play_launch) applies it and
+    checks it on each run. Any other value, and any other key under
+    `middleware:`, is refused naming the three values.
+  - `measured.<target>.middleware_transport` is M.middleware_transport,
+    `{ max_message, max_rate, source, n, run }`: the largest message and the
+    highest per-topic rate the transport's cost was measured for. Both bounds
+    are required; `run` is required and `source: measured` needs `n`, as a
+    term's. A real-time topic beyond either bound is outside what was
+    measured, and the realizer flags it.
+  - `max_message` is the grammar's first byte size: a whole number with `B`,
+    `KiB` or `MiB` (binary multiples, optional single space), read into
+    `host_facts::ByteSize` and written back in the largest of the three
+    units that divides it exactly (`1024B` is `1KiB`). A bare number,
+    another unit, a fraction and an overflow are refused.
+
 ## v0.3.93 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.93; the workspace version stays 0.51.0.

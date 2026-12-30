@@ -31,6 +31,8 @@
 //!     <topic>:
 //!       e2e: { carrier: companion | native }
 //!   e2e: { carrier: companion | native }   # since v0.3.70: every other protected topic
+//!   middleware:                     # since v0.3.94
+//!     transport: udpv4 | shm | default
 //! ```
 //!
 //! [`crate::Manifest::apply_realization`] folds one into a parsed manifest:
@@ -61,6 +63,11 @@
 //! for an endpoint with no arrival curve (nothing to check against), and an
 //! enforced one for a subscriber of a `lossless: true` topic of the same
 //! manifest, since both `defer` and `drop` may lose a sample.
+//!
+//! `middleware.transport` (since v0.3.94) is the transport the middleware of
+//! this target's real-time processes uses. It is about the target, not about
+//! anything a contract declares, so no manifest folds it in: the realizer
+//! (play_launch) reads it, applies it and checks it on each run.
 
 use crate::{
     duration::Duration,
@@ -88,6 +95,45 @@ pub struct Realization {
     /// that a launch tree with no protected topic does not use is not an
     /// error.
     pub e2e_carrier: Option<E2eCarrier>,
+    /// `realization.middleware` (since v0.3.94): how the middleware of this
+    /// target's real-time processes runs. Per target, like the whole
+    /// section, and not keyed by a node. Not an entry of [`Self::entries`]:
+    /// no manifest matches it, the realizer reads it directly.
+    pub middleware: Option<MiddlewareRealization>,
+}
+
+/// `realization.middleware` (since v0.3.94).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MiddlewareRealization {
+    /// `transport`: the transport the middleware of this target's real-time
+    /// processes uses. `None` when the key is absent.
+    pub transport: Option<MiddlewareTransport>,
+}
+
+/// `realization.middleware.transport` (since v0.3.94): the transport the
+/// middleware of a target's real-time processes uses. The realizer applies
+/// it and checks it on each run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MiddlewareTransport {
+    /// `udpv4`: UDP over IPv4 only, with no shared-memory transport. No
+    /// middleware mutex then lies in shared memory, so none has a taker in
+    /// another process: what `plain` lock facts on one CPU need.
+    Udpv4,
+    /// `shm`: a shared-memory transport.
+    Shm,
+    /// `default`: the RMW's own choice, which states nothing.
+    Default,
+}
+
+impl MiddlewareTransport {
+    /// The value as the platform file spells it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            MiddlewareTransport::Udpv4 => "udpv4",
+            MiddlewareTransport::Shm => "shm",
+            MiddlewareTransport::Default => "default",
+        }
+    }
 }
 
 /// `realization.topics.<t>` (since v0.3.63).
@@ -654,6 +700,70 @@ mod tests {
             let e = parse_realization_str(bad).unwrap_err().to_string();
             assert!(e.contains(needle), "{bad}: {e}");
         }
+    }
+
+    /// `realization.middleware.transport` (v0.3.94): one of three values,
+    /// per target; it is no entry, and no manifest folds it in.
+    #[test]
+    fn the_middleware_transport_is_read_per_target() {
+        for (text, want) in [
+            ("udpv4", MiddlewareTransport::Udpv4),
+            ("shm", MiddlewareTransport::Shm),
+            ("default", MiddlewareTransport::Default),
+        ] {
+            let r = parse_realization_str(&format!("middleware:\n  transport: {text}\n")).unwrap();
+            let m = r.middleware.expect("stated");
+            assert_eq!(m.transport, Some(want));
+            assert_eq!(want.as_str(), text);
+            assert!(r.entries().is_empty());
+        }
+        let r = parse_realization_str("middleware: {}\n").unwrap();
+        assert_eq!(
+            r.middleware,
+            Some(MiddlewareRealization { transport: None })
+        );
+        assert_eq!(
+            parse_realization_str("e2e: { carrier: native }\n")
+                .unwrap()
+                .middleware,
+            None
+        );
+        // Applying the section leaves a contract as it was.
+        let (m, rep) = realize(CONTRACT, "middleware: { transport: udpv4 }\n");
+        assert_eq!(
+            serde_json::to_value(&m).unwrap(),
+            serde_json::to_value(parse_manifest_str(CONTRACT).unwrap()).unwrap()
+        );
+        assert!(rep.matched.is_empty());
+        for (bad, needle) in [
+            (
+                "middleware: { transport: tcp }\n",
+                "`tcp` is not a middleware transport -- accepted: udpv4, shm, default",
+            ),
+            (
+                "middleware: { transport: UDPv4 }\n",
+                "accepted: udpv4, shm, default",
+            ),
+            (
+                "middleware: { transport: udpv4, domain: 3 }\n",
+                "unknown key; accepted: transport (`transport`: one of udpv4, shm, default)",
+            ),
+            ("middleware: { transport: 4 }\n", "a string"),
+            ("middleware: udpv4\n", "transport: udpv4 | shm | default"),
+            (
+                "nodes: { h: { middleware: { transport: udpv4 } } }\n",
+                "unknown key",
+            ),
+        ] {
+            let e = parse_realization_str(bad).unwrap_err().to_string();
+            assert!(e.contains(needle), "{bad}: {e}");
+        }
+        // The parser's keys are the field table's.
+        let rows: Vec<&str> =
+            crate::field_table::allowed(crate::field_table::Context::RealizationMiddleware)
+                .map(|f| f.key)
+                .collect();
+        assert_eq!(rows, ["transport"]);
     }
 
     /// `realization.topics.<t>.e2e` (v0.3.63): the carrier is folded into

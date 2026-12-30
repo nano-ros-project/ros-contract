@@ -718,6 +718,8 @@ The scale and the map are a profile's (phase 91 E6), named in `use:` (`use: { is
 
 Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, configured? }`. A **cost** states `max`, a **spacing** states `min`; the opposite alone is refused. Unstated never means 0: a verdict that needs an absent term has no bound and names its id.
 
+`realization.middleware` (since v0.3.94) is listed here too: a deployment choice of the platform file's `realization:` section, per target, which the realizer applies and checks on each run. The section's other keys are described in `types/src/realization.rs`.
+
 ## `requires.<target>`
 
 | key | kind | layer | status | meaning |
@@ -766,6 +768,7 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 | `interrupts_off_max` | fact | core |  | M.interrupts_off_max, a cost: blocking once per job, the longest time interrupts are masked. |
 | `dispatch_lag` | fact | core | since v0.3.87 | M.dispatch_lag, a cost (since v0.3.87): Δ, the longest a released job may wait while a CPU of its cluster idles or runs less urgent work, after one of its events (a release, or a completion of a job at least as urgent); Linux push and pull, measured. A global-scheduling cluster case needs it: unstated, none can be written honestly, since 0 would claim work conservation. |
 | `middleware_locks` | fact | core |  | M.middleware_locks, a cost: blocking once per job only under a protocol that bounds it (a backend fact); without one the term is unverified. |
+| `middleware_transport` | fact | core | since v0.3.94 | M.middleware_transport (since v0.3.94): `{ max_message, max_rate, source, n, run }`, the bounds within which the middleware transport's cost was measured. The cost and latency the plan assumes for the transport hold only up to them: a real-time topic whose message is larger, or whose rate is higher, is outside what was measured, and the realizer flags it. Both bounds are required. |
 | `interrupts` | fact | core |  | M.interrupts: rows `{ name, handler, min_interarrival }`, each a sporadic task above every level, cited by its `name` (unique within the target). |
 | `middleware_threads` | fact | core |  | M.middleware_threads: interfering work, sporadic `{ cost, min_interarrival, jitter, above }` or rate-limited `{ cost, window, above }`. |
 | `parameter_services` | fact | core |  | M.parameter_services: interfering work, as `middleware_threads`. |
@@ -847,4 +850,20 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 |---|---|---|---|---|
 | `budget` | fact | core |  | M.supply.budget, a cost. |
 | `period` | fact | core |  | M.supply.period, a spacing; at least `budget`. |
+
+## `measured.<target>.middleware_transport`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `max_message` | fact | core | since v0.3.94 | M.middleware_transport.max_message: the largest message the transport's cost was measured for, a byte size: a whole number with `B`, `KiB` or `MiB` (binary, `1KiB` is 1024 bytes), such as `38B`. A bare number, another unit and a fraction are refused; 0 bounds nothing and is refused. Written back as the largest of the three units that divides it exactly. Required. |
+| `max_rate` | fact | core | since v0.3.94 | M.middleware_transport.max_rate: the highest per-topic rate the transport's cost was measured for, a frequency with its unit (`50Hz`, `1kHz`). Required. |
+| `source` | meta | core | since v0.3.94 | Required: `measured` (observed; states `n` and `run`) or `stated` (a datasheet, a vendor, an analysed bound; its reference in `run`), as a term's. |
+| `n` | meta | core | since v0.3.94 | Samples behind the measured bounds. Required with `source: measured`. |
+| `run` | meta | core | since v0.3.94 | The run the bounds were measured in, or a stated one's reference. Required. |
+
+## `realization.middleware`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `transport` | fact | core | since v0.3.94 | The transport the middleware of this target's real-time processes uses (since v0.3.94): `udpv4`, UDP over IPv4 only, with no shared-memory transport; `shm`, a shared-memory transport; `default`, the RMW's own choice, which states nothing. A deployment choice, per target like the whole `realization:` section, never keyed by a node. The realizer (play_launch) applies it and checks it on each run. Under `udpv4` no middleware mutex lies in shared memory, so none has a taker in another process, which is what `plain` lock facts on one CPU need. Any other value, and any other key under `middleware:`, is refused. |
 

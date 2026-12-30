@@ -219,6 +219,60 @@ pub(crate) fn parse_rate_literal(text: &str, key: &str) -> Result<f64, String> {
     Ok(hz)
 }
 
+/// The byte units a size is written in, and their multiples: binary, so
+/// `1KiB` is 1024 bytes.
+pub(crate) const BYTE_UNITS: [(&str, u64); 3] = [("MiB", 1 << 20), ("KiB", 1 << 10), ("B", 1)];
+
+/// A byte-size literal (`38B`, `4 KiB`, `1MiB`) as a count of bytes: a
+/// whole number, an optional ASCII space and one of `B`, `KiB` or `MiB`.
+/// rlx's unit table has no information dimension, so the three units are
+/// read here. A bare number, any other unit (`kB`, `KB`, `bytes`), a
+/// fraction (`1.5KiB`: write `1536B`), a sign and a size beyond `u64` are
+/// refused.
+pub(crate) fn parse_byte_size_literal(text: &str) -> Result<u64, String> {
+    use rlx::units::QuantityError;
+    const UNITS: &str = "B, KiB or MiB";
+    let t = text.trim();
+    // The one quantity grammar (D6 of docs/design/lexical.md): ASCII, a
+    // number, optional ASCII space, a unit.
+    let unit = match rlx::units::split_quantity(t) {
+        Ok((_, unit)) => unit,
+        Err(QuantityError::NonAscii(c)) => {
+            return Err(format!("`{t}`: {}", rlx::units::non_ascii_hint(c)));
+        }
+        Err(QuantityError::NoUnit) => {
+            return Err(format!("`{t}` has no unit -- write `{t}B` (or {UNITS})"));
+        }
+        Err(QuantityError::BadUnit(unit)) => {
+            return Err(format!(
+                "`{unit}` is not a byte unit; a size is written in {UNITS} (`38B`, `4KiB`)"
+            ));
+        }
+        Err(QuantityError::NoNumber) => {
+            return Err(format!(
+                "`{t}` is not a byte size; write a whole number with a unit, such as `38B`"
+            ));
+        }
+    };
+    let Some(&(_, scale)) = BYTE_UNITS.iter().find(|(u, _)| *u == unit) else {
+        return Err(format!(
+            "`{unit}` is not a byte unit; a size is written in {UNITS} (`38B`, `4KiB`)"
+        ));
+    };
+    let number = t[..t.len() - unit.len()].trim_end();
+    if number.is_empty() || !number.bytes().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "`{t}` is not a whole number of bytes; write a whole number of {UNITS} \
+             (`1536B`, not `1.5KiB`)"
+        ));
+    }
+    number
+        .parse::<u64>()
+        .ok()
+        .and_then(|n| n.checked_mul(scale))
+        .ok_or_else(|| format!("`{t}` is too large; a byte size is at most {}B", u64::MAX))
+}
+
 /// A count at `doc[key]`, a reference-bearing one included.
 fn yaml_count_at(doc: &Yaml, key: &str, ctx: &str) -> Result<Option<u32>, ParseError> {
     if let Some(text) = ref_text(&doc[key]) {
@@ -1261,7 +1315,11 @@ pub fn parse_realization_str(source: &str) -> Result<crate::realization::Realiza
     if !doc.is_hash() {
         return Err(type_err("", ctx, "`{ nodes, event_chains }`", &doc));
     }
-    only(&doc, ctx, &["nodes", "event_chains", "topics", "e2e"])?;
+    only(
+        &doc,
+        ctx,
+        &["nodes", "event_chains", "topics", "e2e", "middleware"],
+    )?;
     for (n, nv) in entries(&doc, ctx, "nodes")? {
         let nctx = format_path(&format_path(ctx, "nodes"), &n);
         only(
@@ -1440,7 +1498,61 @@ pub fn parse_realization_str(source: &str) -> Result<crate::realization::Realiza
     // The target-wide default (since v0.3.70): every protected topic with no
     // `topics.<t>.e2e` of its own.
     out.e2e_carrier = realization_e2e(&doc["e2e"], ctx)?;
+    out.middleware = realization_middleware(&doc["middleware"], ctx)?;
     Ok(out)
+}
+
+/// `middleware: { transport: udpv4 | shm | default }` under `realization`
+/// (since v0.3.94). Its keys are the field table's
+/// ([`Context::RealizationMiddleware`]). `None` when absent.
+fn realization_middleware(
+    mv: &Yaml,
+    ctx: &str,
+) -> Result<Option<crate::realization::MiddlewareRealization>, ParseError> {
+    use crate::realization::{MiddlewareRealization, MiddlewareTransport};
+    const VALUES: &str = "udpv4, shm, default";
+    if mv.is_badvalue() {
+        return Ok(None);
+    }
+    let mctx = format_path(ctx, "middleware");
+    let Yaml::Hash(h) = mv else {
+        return Err(type_err(
+            ctx,
+            "middleware",
+            "`{ transport: udpv4 | shm | default }`",
+            mv,
+        ));
+    };
+    for k in h.keys() {
+        let k = k.as_str().unwrap_or("");
+        if field_table::lookup(Context::RealizationMiddleware, k).is_none() {
+            let keys: Vec<&str> = field_table::allowed(Context::RealizationMiddleware)
+                .map(|f| f.key)
+                .collect();
+            return Err(field_err(
+                &mctx,
+                k,
+                &format!(
+                    "unknown key; accepted: {} (`transport`: one of {VALUES})",
+                    keys.join(", ")
+                ),
+            ));
+        }
+    }
+    let transport = match yaml_string(mv, "transport", &mctx)?.as_deref() {
+        None => None,
+        Some("udpv4") => Some(MiddlewareTransport::Udpv4),
+        Some("shm") => Some(MiddlewareTransport::Shm),
+        Some("default") => Some(MiddlewareTransport::Default),
+        Some(other) => {
+            return Err(field_err(
+                &mctx,
+                "transport",
+                &format!("`{other}` is not a middleware transport -- accepted: {VALUES}"),
+            ));
+        }
+    };
+    Ok(Some(MiddlewareRealization { transport }))
 }
 
 /// `e2e: { carrier: companion | native }` under `ctx` (a topic's
