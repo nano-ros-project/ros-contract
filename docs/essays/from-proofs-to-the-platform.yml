@@ -1,0 +1,175 @@
+# Bibliography of "From Proofs to the Platform" (hayagriva format).
+#
+# Every entry is a work the repository's own documents already cite
+# (docs/contract-theory.md, docs/design/proof-plan.md,
+# docs/design/proof-plan-study.md), with the details those documents give
+# and nothing more. Where the documents give no title, the entry carries a
+# descriptive title in square brackets, taken from the documents' wording.
+
+prosa:
+  type: article
+  title: "[Prosa]"
+  author: ["Cerqueira", "Stutz", "Brandenburg"]
+  date: 2016
+  parent:
+    type: proceedings
+    title: ECRTS
+
+prosa-v06:
+  type: repository
+  title: "[Prosa v0.6: the restricted-supply abstract response-time analysis (aRSA)]"
+  author: ["Bozhko"]
+  date: 2025
+
+abstract-rta:
+  type: article
+  title: "[Abstract response-time analysis]"
+  author: ["Bozhko", "Brandenburg"]
+  date: 2020
+  parent:
+    type: proceedings
+    title: ECRTS (LIPIcs 165:22)
+
+sustainability:
+  type: article
+  title: "[Strong and weak sustainability]"
+  author: ["Cerqueira", "Nelissen", "Brandenburg"]
+  date: 2018
+  parent:
+    type: proceedings
+    title: ECRTS
+
+poet:
+  type: article
+  title: "[POET]"
+  author: ["Maida", "Bozhko", "Brandenburg"]
+  date: 2022
+  parent:
+    type: proceedings
+    title: ECRTS (LIPIcs 231:19)
+
+certican:
+  type: article
+  title: "[CertiCAN]"
+  author: ["Fradet", "Guo", "Monin", "Quinton"]
+  date: 2019
+  parent:
+    type: proceedings
+    title: RTAS
+
+casini2019:
+  type: article
+  title: Response-Time Analysis of ROS 2 Processing Chains
+  author: ["Casini", "Blaß", "Lütkebohle", "Brandenburg"]
+  date: 2019
+  serial-number:
+    doi: 10.4230/LIPIcs.ECRTS.2019.6
+  parent:
+    type: proceedings
+    title: ECRTS
+
+tang2020:
+  type: article
+  title: "[ROS 2 executor analysis]"
+  author: ["Tang", "Feng", "Guan", "Jiang", "Lv", "Deng", "Yi"]
+  date: 2020
+  parent:
+    type: proceedings
+    title: RTSS
+
+teper2022:
+  type: article
+  title: End-To-End Timing Analysis in ROS2
+  author: ["Teper", "Günzel", "Ueter", "von der Brüggen", "Chen"]
+  date: 2022
+  parent:
+    type: proceedings
+    title: RTSS
+
+teper2024:
+  type: article
+  title: "[Starvation in the ROS 2 multi-threaded executor]"
+  author: ["Teper et al."]
+  date: 2024
+  parent:
+    type: periodical
+    title: IEEE TCAD
+    volume: 43
+    issue: 11
+
+becker2017:
+  type: article
+  title: End-to-End Timing Analysis of Cause-Effect Chains
+  author: ["Becker et al."]
+  date: 2017
+  serial-number:
+    doi: 10.4230/LIPIcs.ECRTS.2017.9
+  parent:
+    type: proceedings
+    title: ECRTS
+
+bernat2001:
+  type: article
+  title: "[Weakly hard real-time systems]"
+  author: ["Bernat", "Burns", "Llamosí"]
+  date: 2001
+  parent:
+    type: periodical
+    title: IEEE TC
+    volume: 50
+    issue: 4
+
+pcp:
+  type: article
+  title: "[The priority ceiling protocol]"
+  author: ["Sha", "Rajkumar", "Lehoczky"]
+  date: 1990
+  parent:
+    type: periodical
+    title: IEEE TC
+    volume: 39
+    issue: 9
+
+reineke2006:
+  type: article
+  title: "[Timing anomalies]"
+  author: ["Reineke et al."]
+  date: 2006
+  parent:
+    type: proceedings
+    title: WCET
+
+giotto:
+  type: article
+  title: "[Giotto: logical execution time]"
+  author: ["Henzinger", "Horowitz", "Kirsch"]
+  date: 2003
+  parent:
+    type: periodical
+    title: Proc. IEEE
+    volume: 91
+    issue: 1
+
+benveniste2018:
+  type: article
+  title: Contracts for System Design
+  author: ["Benveniste et al."]
+  date: 2018
+  serial-number:
+    doi: 10.1561/2500000017
+  parent:
+    type: periodical
+    title: Foundations and Trends in EDA
+    volume: 12
+    issue: 2–3
+
+bauer2011:
+  type: article
+  title: "[Runtime verification]"
+  author: ["Bauer", "Leucker", "Schallhart"]
+  date: 2011
+  parent:
+    type: periodical
+    title: TOSEM
+    volume: 20
+    issue: 4

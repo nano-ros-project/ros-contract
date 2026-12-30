@@ -1,6 +1,6 @@
 # Essays
 
-Long-form explanations of ros-contract, written for engineers rather than as
+Long-form explanations of ros-contract, written as papers rather than as
 reference material.
 
 - **From Proofs to the Platform**
@@ -10,13 +10,19 @@ reference material.
   response-time analysis, the ROS 2 executor, composition across cores,
   monitors and the FTTI, and sustainability, to the certificate pipeline in
   which rta-check tests a build's numbers. Each theorem names its Lean
-  declaration and file in a footnote.
+  declaration and file in a footnote; the figures are drawn in the source.
+  Its bibliography is
+  [`from-proofs-to-the-platform.yml`](from-proofs-to-the-platform.yml)
+  (hayagriva format), which lists only works the repository's design
+  documents already cite.
 
 ## Rebuilding the PDF
 
-The essay uses only Typst's built-in features and fonts that ship with Typst
-(Libertinus Serif, New Computer Modern Math, DejaVu Sans Mono); no package is
-fetched. From the repository root:
+The essay uses fonts that ship with Typst (Libertinus Serif, New Computer
+Modern Math, DejaVu Sans Mono) and two Typst packages for its figures:
+`@preview/cetz:0.3.4` and `@preview/fletcher:0.5.8`. Typst downloads them on
+first use into its package cache (`~/.cache/typst/packages/preview` on
+Linux); once cached, the build needs no network. From the repository root:
 
 ```sh
 typst compile docs/essays/from-proofs-to-the-platform.typ

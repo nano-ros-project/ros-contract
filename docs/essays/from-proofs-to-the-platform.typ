@@ -1,6 +1,10 @@
 // From proofs to the platform: the real-time theory of ros-contract.
-// Built-in Typst features only. Rebuild with:
+// Figures use the Typst packages cetz 0.3.4 and fletcher 0.5.8 (see README.md).
+// Rebuild from the repository root with:
 //   typst compile docs/essays/from-proofs-to-the-platform.typ
+
+#import "@preview/cetz:0.3.4"
+#import "@preview/fletcher:0.5.8" as fletcher: diagram, node, edge
 
 #set document(
   title: "From Proofs to the Platform",
@@ -8,164 +12,255 @@
 )
 #set page(
   paper: "a4",
-  margin: (x: 2.6cm, top: 2.5cm, bottom: 2.6cm),
+  margin: (x: 2.5cm, top: 2.4cm, bottom: 2.5cm),
   numbering: "1",
   number-align: center,
 )
-#set text(font: "Libertinus Serif", size: 11pt, lang: "en")
-#set par(justify: true, leading: 0.62em, spacing: 1.05em)
+#set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")
+#set par(justify: true, leading: 0.6em, spacing: 0.95em)
 #show math.equation: set text(font: "New Computer Modern Math")
-#show raw: set text(font: "DejaVu Sans Mono", size: 0.86em)
-#set heading(numbering: "1.")
+#show raw: set text(font: "DejaVu Sans Mono", size: 0.84em)
+#set heading(numbering: "1.1")
 #show heading.where(level: 1): it => {
-  v(1.1em)
-  block(text(size: 1.25em, weight: "bold", it))
-  v(0.35em)
+  v(0.9em)
+  block(text(size: 1.15em, weight: "bold", it))
+  v(0.25em)
 }
 #show heading.where(level: 2): it => {
-  v(0.5em)
-  block(text(size: 1.05em, weight: "bold", style: "italic", it.body))
-  v(0.15em)
+  v(0.4em)
+  block(text(size: 1.0em, weight: "bold", it))
+  v(0.1em)
 }
 #set footnote.entry(separator: line(length: 30%, stroke: 0.5pt))
+#set figure(gap: 0.7em, kind: image, supplement: [Figure], placement: auto)
+#show figure.caption: it => {
+  set text(size: 9pt)
+  set par(justify: true)
+  block(width: 100%, inset: (x: 0.6em))[#strong[#it.supplement #context it.counter.display(it.numbering).] #it.body]
+}
+#show figure: set block(spacing: 1.3em)
+#show figure: set par(justify: false)
+#set math.equation(numbering: none)
 
-// ---------------------------------------------------------------- helpers
+// ---------------------------------------------------------------- palette
 
-#let accent = rgb("#3e5a86")
-#let soft = rgb("#f3f5f9")
+#let acc = rgb("#2f4f7f")      // the one accent colour
+#let acc-l = rgb("#c9d4e6")    // its light tint
+#let g1 = luma(200)            // work boxes
+#let g2 = luma(235)            // shading
+#let fsize = 8pt               // text inside figures
 
-#let thm-counter = counter("theorem")
-#let def-counter = counter("definition")
+// ---------------------------------------------------------------- environments
+
+#let thm-c = counter("theorem")
+#let def-c = counter("definition")
+#let asm-c = counter("assumption")
+#let lem-c = counter("lemma")
 
 #let lean(name, file) = footnote[Lean: #raw(name), in #raw(file).]
 
-#let theorem(title, body) = block(
+#let env(kind, c, title, body, rule: 1.2pt + luma(90)) = block(
   width: 100%,
-  inset: (left: 0.9em, right: 0.6em, y: 0.6em),
-  stroke: (left: 1.6pt + accent),
-  fill: soft,
+  inset: (left: 0.8em, right: 0.3em, y: 0.45em),
+  stroke: (left: rule),
   breakable: true,
 )[
-  #thm-counter.step()
-  #text(weight: "bold")[Theorem #context thm-counter.display()] #h(0.3em) #emph(title). #h(0.2em)
+  #c.step()
+  #text(weight: "bold")[#kind #context c.display()]#if title != none [ (#emph(title))]. #h(0.15em)
   #body
 ]
 
-#let definition(title, body) = block(
+#let theorem(title, body) = env("Theorem", thm-c, title, body, rule: 1.4pt + acc)
+#let lemma(title, body) = env("Lemma", lem-c, title, body, rule: 1.4pt + acc)
+#let definition(title, body) = env("Definition", def-c, title, body)
+#let assumption(title, body) = block(
   width: 100%,
-  inset: (left: 0.9em, right: 0.6em, y: 0.55em),
-  stroke: (left: 1.0pt + luma(150)),
+  inset: (x: 0.8em, y: 0.5em),
+  stroke: 0.5pt + luma(110),
   breakable: true,
 )[
-  #def-counter.step()
-  #text(weight: "bold")[Definition #context def-counter.display()] #h(0.3em) #emph(title). #h(0.2em)
+  #asm-c.step()
+  #text(weight: "bold")[Assumption #context asm-c.display()] (#emph(title)): stated, not proved. #h(0.15em)
   #body
 ]
-
-#let buys(body) = block(
-  width: 100%,
-  inset: (x: 0.9em, y: 0.6em),
-  radius: 3pt,
-  fill: rgb("#eef4ee"),
-)[#text(weight: "bold")[What it buys an engineer.] #body]
-
-#let premise(body) = block(
-  width: 100%,
-  inset: (x: 0.9em, y: 0.55em),
-  radius: 3pt,
-  fill: rgb("#fbf3e6"),
-)[#text(weight: "bold")[Stated, not proved.] #body]
+#let consequence(body) = par[#emph[Consequence.] #body]
 
 #let ev(name) = math.upright(name)
 
-// ---------------------------------------------------------------- title
+// ---------------------------------------------------------------- figure helpers (cetz)
+
+#let fig-canvas(body) = {
+  set text(size: fsize)
+  cetz.canvas(length: 1cm, body)
+}
+
+// A two-headed dimension line from x0 to x1 at height y, labelled.
+#let dim(x0, x1, y, lab, side: "south", col: black, dash: none) = {
+  import cetz.draw: *
+  line((x0, y), (x1, y), stroke: (paint: col, thickness: 0.5pt, dash: dash),
+    mark: (start: "stealth", end: "stealth", fill: col, scale: 0.45))
+  content(((x0 + x1) / 2, y), lab,
+    anchor: if side == "south" { "north" } else { "south" }, padding: 0.07)
+}
+
+// A work box on a Gantt row centred at y.
+#let wbox(x0, x1, y, h: 0.46, fl: g1, lab: none, txt: black, dash: none) = {
+  import cetz.draw: *
+  rect((x0, y - h / 2), (x1, y + h / 2), fill: fl,
+    stroke: (paint: black, thickness: 0.5pt, dash: dash))
+  if lab != none { content(((x0 + x1) / 2, y), text(fill: txt, lab)) }
+}
+
+// An upward release arrow at x, from y0 to y1, label above.
+#let up(x, y0, y1, lab: none, col: black, dash: none, anc: "south") = {
+  import cetz.draw: *
+  line((x, y0), (x, y1), stroke: (paint: col, thickness: 0.6pt, dash: dash),
+    mark: (end: "stealth", fill: col, scale: 0.5))
+  if lab != none { content((x, y1), lab, anchor: anc, padding: 0.05) }
+}
+
+// A time axis from x0 to x1 at height y, with integer ticks in [t0, t1].
+#let taxis(t0, t1, sx, y, lab: $t$, every: 1, extra: 0.4) = {
+  import cetz.draw: *
+  line((t0 * sx, y), (t1 * sx + extra, y), stroke: 0.6pt,
+    mark: (end: "stealth", fill: black, scale: 0.5))
+  content((t1 * sx + extra, y), lab, anchor: "west", padding: 0.08)
+  for t in range(t0, t1 + 1) {
+    if calc.rem(t - t0, every) == 0 {
+      line((t * sx, y - 0.06), (t * sx, y + 0.06), stroke: 0.5pt)
+      content((t * sx, y - 0.08), text(size: 7pt)[#t], anchor: "north")
+    }
+  }
+}
+
+// ================================================================ title block
 
 #align(center)[
-  #v(1.5em)
-  #text(size: 2.0em, weight: "bold")[From Proofs to the Platform]
-  #v(0.2em)
-  #text(size: 1.2em, style: "italic")[How ros-contract carries a timing theorem from Lean to a running robot]
-  #v(1.0em)
-  #text(size: 0.95em)[An essay on the real-time theory of ros-contract]
-  #v(1.5em)
+  #v(0.4em)
+  #text(size: 1.75em, weight: "bold")[From Proofs to the Platform]
+  #v(0.15em)
+  #text(size: 1.12em)[Mechanised response-time guarantees, run-time monitoring \ and certificate checking for ROS~2 systems]
+  #v(0.6em)
+  #text(size: 1.0em)[The ros-contract project]
+  #v(0.9em)
 ]
 
-#block(inset: (x: 2.2em))[
+#block(inset: (x: 2.0em))[
+  #set text(size: 0.93em)
   #set par(justify: true)
-  #set text(size: 0.95em)
-  A robot does not fail because a theorem is false. It fails because a timer
-  fired 3 ms late, a callback waited behind another for one pass too many, or a
-  lidar went quiet and nobody noticed for half a second. This essay follows one
-  idea through the whole of ros-contract: that each of those everyday failures is
-  a property of a *trace*, and that a property of traces can be proved, checked
-  against a build's own numbers, and watched at run time, with the same
-  definition doing all three jobs. We start from what a run is, build up
-  response-time analysis and its fixed points, meet the ROS~2 executor and its
-  quirks, compose cores into systems, add monitors and watchdogs, and end at the
-  certificate pipeline, where a Lean-proved checker called rta-check reads the
-  numbers a build produced and either vouches for them or says exactly why it
-  cannot. Along the way we will be careful to say which steps are proved and
-  which rest on a fact somebody stated or measured.
+  #align(center, text(weight: "bold")[Abstract])
+  #v(-0.3em)
+  ros-contract states the timing requirements of a ROS~2 system as predicates on
+  timed traces, and connects three artefacts to those predicates by proofs in
+  Lean~4: a response-time analysis, run-time monitors, and a certificate checker.
+  Analysis is split into an untrusted producer, which searches for busy-window
+  fixed points, and a verified checker, rta-check, which only tests the
+  inequalities that the producer's numbers must satisfy; by Park's induction
+  principle a passing test bounds every run that keeps the stated executor
+  rules. The model covers the idiosyncrasies of the ROS~2 executor (dispatch in
+  passes, late-armed timers, bursts, shared queues), composes cores through
+  streams whose delivery bounds are stated premises, and is monotone in its
+  facts. Monitors are shown sound in both directions against the same
+  predicates, and a fault-tolerant time interval is shown to be met by either
+  detection and reaction or cost-independent supervision. Each theorem below is
+  stated with its hypotheses and the Lean declaration that proves it; each fact
+  the proofs do not establish is stated as an assumption.
 ]
 
-#v(0.6em)
+#v(0.3em)
 
-= Time, traces and what a contract means
+= Introduction
 
-Picture a node with a 10 ms timer. Each tick, its callback reads a pose, computes
-a command and publishes it on `/cmd`. You want to say: _every command goes out
-within 4 ms of its tick_. What, exactly, is that sentence about?
+A timing requirement of a robot, such as "every command is published within
+4 ms of its timer tick", constrains every run of the system, not its code. Three
+tools speak about such a requirement: an analysis that predicts it, a test that
+records it, and a monitor that watches it in operation. When the three use
+different definitions their disagreements are uninterpretable. ros-contract
+fixes one definition, a predicate on timed traces, and proves in Lean~4 how each
+tool's output relates to it.
 
-It is not about the code, which has no notion of a "within". It is not about
-one run either: the sentence is a promise about every run the system can have.
-The object it constrains is the *trace* of a run: the record of what happened
-and when. ros-contract makes this literal.
+The contributions are as follows.
++ A trace semantics for contract keys, including path latency, weakly-hard miss
+  windows and the fault-tolerant time interval (FTTI) (§2).
++ A response-time check over facts and claimed numbers, proved sound for a
+  scheduler model of the ROS~2 executor, including dispatch in passes and
+  late-armed timers (§3, §4).
++ Composition of per-core results across streams with stated delivery bounds,
+  and end-to-end route bounds (§5).
++ Monitors whose reports and silences are proved sound against the same keys,
+  and an FTTI argument by detection or by supervision (§6).
++ Sustainability of the check under improved facts, and a cost-independent
+  route bound (§7), deployed as a certificate pipeline in which an untrusted
+  producer's numbers are tested by the verified checker rta-check (§8).
 
-== Runs as sets of timed events
+@fig-map at the end of the paper summarises how the principal theorems connect
+these parts and which premises remain stated.
+
+= Traces and contract keys
 
 Time is a natural number, in one unit throughout.#footnote[The Lean model counts
 whole nanoseconds; rta-check is unit-free and leaves the unit to the producer.]
-An *event* is one of a small, fixed vocabulary: a publish
+An *event* is drawn from a fixed vocabulary: a publish
 $ev("pub")(N, E, T, m, s)$ of message $m$ on topic $T$, a take
 $ev("take")(N, E, i, m)$ of $m$ by instance $i$ of subscriber $E$, the
-$ev("release")(N, P, a)$ of activation $a$ of a node path $P$, the
-$ev("emit")(N, P, a, E, m)$ that says a publish belongs to that activation, an
+$ev("release")(N, P, a)$ of activation $a$ of node path $P$, the
+$ev("emit")(N, P, a, E, m)$ attributing a publish to that activation, an
 endpoint's $ev("create")$, a hazard's $ev("fault")(H)$ and its $ev("react")(H)$,
-and a few more. A *trace* is a set of timed events:
-$ sigma subset.eq "Event" times NN, quad sigma models e @ t quad <==> quad (e, t) in sigma. $
+and a few more.
 
-Nothing more. A trace may be infinite; it need not be ordered; nothing
-forbids two events at one instant. Everything else, from "the callback ran
-late" to "the system entered its safe state", is a *predicate* on such sets.
-
-== A contract key is a property of traces
-
-Here is the sentence about `/cmd`, as ros-contract states it.#lean("Keys.PathLatency", "proofs/RlmProofs/Keys/Paths.lean")
+#definition[Trace][
+  A trace is a set of timed events, $sigma subset.eq "Event" times NN$, written
+  $sigma models e @ t <==> (e, t) in sigma$. It may be infinite, need not be
+  ordered, and may hold several events at one instant.
+]
 
 #definition[Path latency][
   Node path $P$ of node $N$ with outputs $"outs"$ meets `max_latency` $L$,
-  judged up to the horizon $h$, when
+  judged up to the horizon $h$, when#lean("Keys.PathLatency", "proofs/RlmProofs/Keys/Paths.lean")
   $
-    "PathLatency"(sigma; N, P, "outs", L, h) :<==>
-    forall a, r. space sigma models ev("release")(N,P,a) @ r and r + L <= h
-    ==> forall E in "outs". exists m, t. space
+    "PathLatency"(sigma; N, P, "outs", L, h) :<==> & forall a, r. space sigma models ev("release")(N,P,a) @ r and r + L <= h \
+    & ==> forall E in "outs". exists m, t. space
     sigma models ev("emit")(N,P,a,E,m) @ t and r <= t <= r + L.
   $
 ]
 
-Two details repay attention. First, the horizon $h$. A run you are watching is
-always a prefix: you have seen up to now, not forever. An activation released
-at $r$ is *judged* only once its deadline $r + L$ is inside the prefix. That one
-convention lets the same definition speak of a finished trace, a trace still
-being recorded, and the infinite runs a proof quantifies over. Second, the
-definition says nothing about callbacks, threads or priorities. It is a
-property of what an outside observer could record.
+The horizon makes one definition serve a finished trace, a trace still being
+recorded and the infinite runs a proof quantifies over: an activation is
+*judged* only once its deadline lies inside the observed prefix
+(@fig-trace). The definition mentions no callback, thread or priority; it is a
+property of what an external observer can record.
 
-Most timing requirements in robotics are of this shape. A weakly-hard
-requirement, "at most one deadline miss in any five consecutive activations, and
-never two in a row", is another property of the same traces. Call an activation
-_judged_ if it was released at some $r$ with $r + L <= h$, and _missed_ if, in
-addition, some output has no emit of it inside $[r, r+L]$.#lean("Keys.Miss", "proofs/RlmProofs/Keys/Miss.lean")
+#figure(
+  fig-canvas({
+    import cetz.draw: *
+    let sx = 1.0
+    let X(t) = t * sx
+    let L = 4
+    let h = 11.5
+    rect((X(h), -1.25), (X(13.6), 1.35), fill: g2, stroke: none)
+    content((X(12.55), 1.1), text(size: 7pt, style: "italic")[not yet observed])
+    taxis(0, 13, sx, 0)
+    line((X(h), -1.25), (X(h), 1.35), stroke: (thickness: 0.7pt, dash: "dashed"))
+    content((X(h), 1.35), $h$, anchor: "south", padding: 0.05)
+    for (i, r, e) in ((0, 1, 3.5), (1, 5, 8)) {
+      up(X(r), 0, 0.85, lab: [release #i])
+      line((X(e), 0.85), (X(e), 0.02), stroke: (paint: acc, thickness: 0.8pt),
+        mark: (end: "stealth", fill: acc, scale: 0.5))
+      content((X(e), 0.85), text(fill: acc)[emit #i], anchor: "south", padding: 0.05)
+      dim(X(r), X(r + L), -0.62, $L$)
+    }
+    up(X(9.5), 0, 0.85, lab: [release 2])
+    dim(X(9.5), X(13.5), -0.62, [], dash: "dashed")
+    content((X(11.4), -0.95), text(size: 7pt)[$r + L > h$: not judged], anchor: "north-east")
+  }),
+  caption: [A trace as a set of timed events. Activations 0 and 1 are judged
+  ($r + L <= h$) and each emits on its output within $[r, r + L]$, so
+  $"PathLatency"$ holds up to $h$. Activation 2 is not yet judged.],
+) <fig-trace>
+
+Weakly-hard requirements are properties of the same traces. Call an activation
+_missed_ if it is judged and some output has no emit of it inside
+$[r, r+L]$.#lean("Keys.Miss", "proofs/RlmProofs/Keys/Miss.lean")
 
 #definition[Miss window][
   $"Miss"(sigma; N, P, "outs", L, m_x, K, c, h)$ holds when every window of $K$
@@ -173,122 +268,161 @@ addition, some output has no emit of it inside $[r, r+L]$.#lean("Keys.Miss", "pr
   of $c + 1$ consecutive judged activations holds one that was not missed.
 ]
 
-And the safety requirement that ties a hazard to its fault-tolerant time
-interval (FTTI): after every fault, a reaction occurs early enough that the safe
-state, which takes `settle` to reach, is reached within `ftti` of the
-fault.#lean("Keys.Ftti", "proofs/RlmProofs/Keys/Safety.lean")
-
 #definition[FTTI][
+  After every fault, a reaction occurs early enough that the safe state, which
+  takes `settle` to reach, is reached within `ftti` of the
+  fault:#lean("Keys.Ftti", "proofs/RlmProofs/Keys/Safety.lean")
   $
-    "Ftti"(sigma; H, "ftti", "settle", h) :<==>
-    forall t_0. space sigma models ev("fault")(H) @ t_0 and t_0 + "ftti" <= h ==>
-    exists t_2. space sigma models ev("react")(H) @ t_2 and
+    "Ftti"(sigma; H, "ftti", "settle", h) :<==> & forall t_0. space sigma models ev("fault")(H) @ t_0 and t_0 + "ftti" <= h \
+    & ==> exists t_2. space sigma models ev("react")(H) @ t_2 and
     t_0 <= t_2 and t_2 + "settle" <= t_0 + "ftti".
   $
 ]
 
-== Three kinds of statement
+*Kinds of statement.* A contract mixes *Requirements* (what must hold), *Designs*
+(what the plan chooses, such as a period or a priority level) and *Facts* (what is
+stated or measured about the world, such as a worst-case execution time, a
+network delay or a clock drift). A proof derives Requirements from Designs and
+Facts, and never derives a Fact; the Facts each theorem rests on appear among its
+hypotheses, and those not established by any proof are collected as
+Assumptions. For each key there is also a Boolean checker over finite traces
+proved equivalent to the predicate, for the miss window
+`missB_iff`,#lean("Keys.missB_iff", "proofs/RlmProofs/Keys/Miss.lean") so a
+recorded trace is judged by code whose meaning is proved.
 
-A contract mixes three kinds of statement about these predicates, and the rest
-of the essay depends on keeping them apart. A *Requirement* is what must hold
-(the 4 ms latency). A *Design* is what the plan chooses (the timer's period, a
-callback's priority level). A *Fact* is what somebody states or measures about
-the world: a callback's worst-case execution time, a network's delivery delay, a
-clock's drift. A proof can derive a Requirement from Designs and Facts. It can
-never derive a Fact. When this essay says "stated, not proved", it means a Fact,
-and every theorem below lists the Facts it rests on as hypotheses.
+= Response-time analysis and its check
 
-For each key there is also a Boolean checker over a finite trace and a theorem
-that the checker and the predicate agree; for the miss window this is
-`missB_iff`.#lean("Keys.missB_iff", "proofs/RlmProofs/Keys/Miss.lean") So a
-recorded trace can be judged by running code whose meaning is proved.
+== Busy windows and fixed points
 
-#buys[
-  A requirement written in a contract has one meaning, and that meaning is the
-  same for the analysis that predicts it, the test that records it and the
-  monitor that watches it. When the three disagree, one of them is wrong, and
-  the definition says which.
-]
-
-= Response-time analysis: busy windows and least fixed points
-
-Our 10 ms controller does not have the CPU to itself. A sensor driver at a more
-urgent level wakes every 4 ms and runs for 1 ms. A logger shares the
-controller's level, runs for 3 ms every 20 ms, and once started it runs to
-completion. How late can a controller job finish?
-
-== The busy window
-
-Look at the CPU from the controller's point of view. Call an instant *quiet*
-when every job of the controller's level or a more urgent one that was released
-before it is done. Between two quiet instants the CPU is busy with work that can
-delay the controller: that stretch is a *busy window*. Every job of the
-controller finishes inside the busy window it was released in, so if we can
-bound how long a busy window lasts, and where each job sits in it, we bound the
-response.
-
-How much work can arrive in a window of length $Delta$? A task with period $T$
-and release jitter $J$ (each job released at most $J$ after its nominal instant,
-nominal instants at least $T$ apart) releases at most
+A task with period $T$ and release jitter $J$ releases at most
 $ eta(T, J, Delta) = ceil((Delta + J) / T) $
 jobs in any half-open window of length $Delta$.#lean("Rta.eta", "proofs/RlmProofs/Rta/Arrivals.lean")
-A busy window of length $L$ therefore contains at most a blocking term $B$ (one
-less urgent job that had already started and cannot be preempted), plus
-$eta_m (L) dot C_m$ for every task $m$ that competes with the controller. That
-gives a self-referential inequality: a busy window lasts at most $L$ whenever
-$ B + sum_(m "competes") eta_m (L) dot C_m <= L. $
+A *busy window* of the task under analysis is an interval between two quiet
+instants, at which every job of its level or a more urgent one released earlier
+is complete. Such a window of length $L$ contains at most a blocking term $B$
+(one less urgent job already started) and $eta_m (L) C_m$ for each competing
+task $m$, so it lasts at most the least $L$ with
+$ F(L) = B + sum_(m "competes") eta_m (L) C_m <= L, $
+that is, the least fixed point of the monotone map $F$, reached by iteration
+from below.
 
-The left side grows with $L$, because more time admits more jobs. The smallest
-$L$ that satisfies it is the *least fixed point* of
-$F(L) = B + sum_m eta_m (L) C_m$, and it is found by iterating $F$ upward from a
-small start.
+*Example.* Three tasks, in milliseconds: a driver $tau_0$ at level 0 with
+$C = 1, T = 4, J = 0$; a controller $tau_1$ at level 1 with $C = 2, T = 10,
+J = 3$; and a logger $tau_2$ at level 1, ranked behind the controller, with
+$C = 3, T = 20$, which runs to completion once started and therefore blocks the
+controller by $B = 3$. Then
+$F(L) = 3 + ceil(L\/4) + 2 ceil((L + 3)\/10)$. The iteration from $L = 1$ is
+$1 -> 6 -> 7 -> 7$, so $L^* = 7$ (@fig-fp). One controller job fits in this
+window; its start is the least $s$ with $3 + ceil((s+1)\/4) <= s$, namely
+$s_0 = 5$, and with no driver release in $[6, 7)$ it finishes at $f_0 = 7$, that
+is, within $7$ of its actual release and $7 + J = 10$ of its nominal tick
+(@fig-gantt).
 
-== A worked iteration
+#figure(
+  fig-canvas({
+    import cetz.draw: *
+    let sx = 0.86
+    let X(t) = t * sx
+    let rows = (("driver " + sym.tau + sub[0] + ", level 0", 2.0),
+                ("controller " + sym.tau + sub[1] + ", level 1", 1.0),
+                ("logger " + sym.tau + sub[2] + ", level 1", 0.0))
+    rect((X(0), -0.45), (X(7), 2.55), fill: acc-l.lighten(55%), stroke: none)
+    for (name, y) in rows {
+      content((X(-3) - 0.25, y), name, anchor: "east")
+      line((X(-3), y - 0.23), (X(10.3), y - 0.23), stroke: 0.3pt + luma(170))
+    }
+    taxis(-3, 10, sx, -0.75)
+    // driver
+    for r in (0, 4, 8) { up(X(r), 2.0 - 0.23, 2.0 + 0.42) }
+    wbox(X(0), X(1), 2.0)
+    wbox(X(4), X(5), 2.0)
+    wbox(X(8), X(9), 2.0, fl: white, dash: "dashed")
+    // logger
+    wbox(X(1), X(4), 0.0, lab: [blocking $B = 3$])
+    // controller
+    up(X(-3), 1.0 - 0.23, 1.0 + 0.42, dash: "dashed")
+    up(X(0), 1.0 - 0.23, 1.0 + 0.42)
+    dim(X(-3), X(0), 1.0 + 0.05, $J = 3$, side: "north")
+    content((X(-3), 1.0 + 0.45), text(size: 7pt)[nominal tick], anchor: "south-west", padding: 0.03)
+    wbox(X(5), X(7), 1.0, fl: acc, lab: $C = 2$, txt: white)
+    dim(X(0), X(7), 2.85, [busy window, $L^* = 7$], side: "north")
+    dim(X(-3), X(7), -1.45, [response from the nominal tick $<= 7 + J = 10$])
+  }),
+  caption: [A schedule attaining the bound of the example. The logger starts at
+  0 and is preempted at once by the driver; it then holds level 1 for $B = 3$,
+  the driver preempts again at 4, and the controller runs in $[5, 7)$. The busy
+  window (shaded) closes at $L^* = 7$; the driver job at 8 lies outside it.],
+) <fig-gantt>
 
-Take the three tasks above, in milliseconds. The driver $tau_0$: level 0,
-$C = 1$, $T = 4$, $J = 0$. The controller $tau_1$: level 1, $C = 2$, $T = 10$,
-and its release may be up to $J = 3$ late. The logger $tau_2$: level 1 but
-ranked behind the controller, $C = 3$, $T = 20$. The logger can block the
-controller once, by being already started when the controller is released, so
-$B = 3$. For the controller's busy window,
-$ F(L) = 3 + ceil(L / 4) dot 1 + ceil((L + 3) / 10) dot 2. $
+#figure(
+  grid(columns: (auto, auto), column-gutter: 1.6em, align: horizon,
+    fig-canvas({
+      import cetz.draw: *
+      let u = 0.42
+      let P(x, y) = (x * u, y * u)
+      let F(l) = 3 + calc.ceil(l / 4) + 2 * calc.ceil((l + 3) / 10)
+      // post-fixed region shading (below the diagonal)
+      line(P(0, 0), P(13, 13), stroke: (thickness: 0.6pt, dash: "dashed"))
+      content(P(13, 13), $y = L$, anchor: "south-west", padding: 0.04)
+      line(P(0, 0), P(13.8, 0), stroke: 0.6pt, mark: (end: "stealth", fill: black, scale: 0.5))
+      line(P(0, 0), P(0, 13.8), stroke: 0.6pt, mark: (end: "stealth", fill: black, scale: 0.5))
+      content(P(13.8, 0), $L$, anchor: "west", padding: 0.06)
+      content(P(0, 13.8), $F(L)$, anchor: "south", padding: 0.06)
+      for t in (0, 2, 4, 6, 8, 10, 12) {
+        line(P(t, 0), (t * u, -0.06), stroke: 0.5pt)
+        content((t * u, -0.08), text(size: 7pt)[#t], anchor: "north")
+        line(P(0, t), (-0.06, t * u), stroke: 0.5pt)
+        content((-0.08, t * u), text(size: 7pt)[#t], anchor: "east")
+      }
+      for l in range(0, 14) {
+        let y = F(l)
+        let pass = y <= l
+        circle(P(l, y), radius: 0.06, fill: if pass { black } else { white }, stroke: 0.6pt)
+      }
+      // cobweb 1 -> 6 -> 7
+      let st = (paint: acc, thickness: 0.9pt)
+      let mk = (end: "stealth", fill: acc, scale: 0.45)
+      line(P(1, 0), P(1, 6), stroke: st, mark: mk)
+      line(P(1, 6), P(6, 6), stroke: st, mark: mk)
+      line(P(6, 6), P(6, 7), stroke: st, mark: mk)
+      line(P(6, 7), P(7, 7), stroke: st, mark: mk)
+      circle(P(7, 7), radius: 0.15, stroke: 0.8pt + acc)
+      content(P(7.2, 6.6), text(fill: acc)[$L^* = 7$], anchor: "north-west")
+      circle(P(10, 10), radius: 0.15, stroke: 0.6pt)
+      content(P(10.3, 9.7), [$L = 10$ also passes], anchor: "north-west")
+    }),
+    {
+      set text(size: 8.5pt)
+      table(
+        columns: 5,
+        stroke: none,
+        inset: (x: 0.55em, y: 0.32em),
+        align: center,
+        table.hline(stroke: 0.6pt),
+        [step], [$L$], [$ceil(L\/4)$], [$ceil((L+3)\/10)$], [$F(L)$],
+        table.hline(stroke: 0.4pt),
+        [0], [1], [1], [1], [6],
+        [1], [6], [2], [1], [7],
+        [2], [7], [2], [1], [*7*],
+        table.hline(stroke: 0.6pt),
+      )
+    },
+  ),
+  kind: image,
+  caption: [The fixed-point iteration for the controller's busy window. Dots
+  show $F(L)$ on the natural numbers; filled dots satisfy $F(L) <= L$. The
+  iteration (arrows) climbs from $L = 1$ to the least fixed point $L^* = 7$.
+  Every post-fixed point, such as $L = 10$, also passes the check.],
+) <fig-fp>
 
-#align(center, table(
-  columns: 5,
-  stroke: none,
-  inset: (x: 0.8em, y: 0.35em),
-  align: center,
-  table.hline(stroke: 0.6pt),
-  [step], [$L$], [$ceil(L\/4)$], [$ceil((L+3)\/10)$], [$F(L)$],
-  table.hline(stroke: 0.4pt),
-  [0], [1], [1], [1], [6],
-  [1], [6], [2], [1], [7],
-  [2], [7], [2], [1], [*7*],
-  table.hline(stroke: 0.6pt),
-))
+== The check: testing instead of searching
 
-The iteration stops at $L^* = 7$. One controller job fits in that window
-($eta_1 (7) = 1$). Where does it start? It waits for the blocking and for every
-driver job released up to its start: the least $s$ with
-$3 + ceil((s+1) / 4) <= s$ is $s_0 = 5$ (from $s = 3$: $3 + 1 = 4$, then
-$3 + 2 = 5$, then $5$ again). It then runs its 2 ms, preempted by any driver job
-released in $[s_0 + 1, f)$; with $f_0 = 7$ there is none
-($ceil(7/4) - ceil(6/4) = 0$). So the controller finishes within 7 ms of its
-actual release, and within $7 + 3 = 10$ ms of its nominal tick.
+ros-contract separates the computation. An untrusted *analysis* (a producer)
+runs the iterations; the *checker* receives the blocking $B$, the window $L$
+and each job's start $s_q$ and end $f_q$, and tests inequalities once. In
+simplified form:#lean("Check.solves, Check.answer", "proofs/RlmProofs/Check/Response.lean")
 
-That is the whole of classical response-time analysis in miniature: a fixed
-point for the window, then a fixed point for each job's start and finish.
-
-== The checker tests, it does not search
-
-ros-contract splits that computation in two. An *analysis* (for instance
-nano-ros's own, or the engine in play_launch) runs the iterations above. The
-*checker* is given the numbers the analysis found, the blocking $B$, the window
-$L$, and each job's start $s_q$ and end $f_q$, and only tests inequalities,
-once. In the simplest case they read as follows; this is a simplified form of
-the check in `Check/Response.lean`.#lean("Check.solves, Check.answer", "proofs/RlmProofs/Check/Response.lean")
-
-#definition[The check of a claimed bound $R$ for task $i$ (simplified)][
+#definition[Check of a claimed bound $R$ for task $i$, simplified][
   With $"hp"(i)$ the tasks that may start before a job of $i$ (a more urgent
   level, or the same level and a rank at least as urgent) and $"pre"(i)$ the
   tasks of a level more urgent than the level a started job of $i$ holds:
@@ -301,70 +435,61 @@ the check in `Check/Response.lean`.#lean("Check.solves, Check.answer", "proofs/R
   + and $f_q <= R + (q T_i minus.dot J_i)$, counting from the actual release.
 ]
 
-The simplification drops several terms that the real check carries, and
-each is named here so that nothing is hidden. The blocking must also cover each
+The full check carries terms omitted here. The blocking must also cover each
 less urgent task's longest critical section on a lock whose ceiling is at least
-as urgent, and, under priority inheritance, a sum over the tasks behind. A term
-$X$ is added on the left of (ii) and (iii): it is zero on a level whose
-callbacks run in rank order, and is a pass count on a level that works in passes
-(@executors). A task with a stated work curve is charged by that curve instead
-of $eta C$. Each job may carry the cost of its own tail. And for a bound from
-the nominal release, (v) reads $f_q + J_i <= R + q T_i$. Here and below,
-$minus.dot$ is subtraction on natural numbers, which stops at zero.
+as urgent and, under priority inheritance, a sum over the tasks behind
+@pcp. A term $X$ is added on the left of (ii) and (iii): zero on a level whose
+callbacks run in rank order, and a pass count on a level dispatched in passes
+(§4). A task with a stated work curve is charged by that curve instead of
+$eta C$; each job may carry the cost of its own tail; and for a bound from the
+nominal release, (v) reads $f_q + J_i <= R + q T_i$. Throughout, $minus.dot$ is
+truncated subtraction on $NN$.
 
-Why is testing enough? Because for a monotone $F$ on the natural numbers, any $x$
-with $F(x) <= x$ lies above the least fixed point: every iterate from the
-bottom stays below $x$, so the iteration that the analysis ran must have
-stopped at or below it. This is Park's induction principle, and it is
-proved.#lean("Check.least_fixed_point", "proofs/RlmProofs/Check/FixedPoint.lean")
-The analysis may hand the checker the least fixed point, or any larger
-post-fixed point, and the check passes either way. In the repository's own
-example for these three tasks, the window is given as $L = 10$, not 7; it
-passes, covers two controller jobs instead of one, and yields the same bound.
-The checker never asks how the numbers were found.
+#lemma[Park induction][
+  Let $f$ be monotone on a preorder with a least element $bot$, and let a measure
+  $"size"$ rise on every strict step up. If $f(x) <= x$, then within
+  $"size"(x)$ iterations from $bot$ the iteration reaches a fixed point of $f$
+  that lies below every $y$ with $f(y) <= y$.#lean("Check.least_fixed_point", "proofs/RlmProofs/Check/FixedPoint.lean")
+]
 
-== What the checker's answer means
+Hence a producer may submit the least fixed point or any larger post-fixed
+point; in the repository's own instance of the example the window is submitted
+as $L = 10$, which passes, covers two controller jobs, and yields the same
+bound. The checker does not depend on how the numbers were found.
 
-The check has three answers. `bounded` when the inequalities hold. `not_shown`
-when they fail, which is no proof that the task is late: only that these
-numbers do not show it is on time. And `unanalysable` with a reason, when some
-premise of the theorem does not hold or is not stated; then no numbers are read
-at all.
+The check returns one of three answers: `bounded` when the inequalities hold;
+`not_shown` when they fail, which shows only that these numbers do not
+establish the bound; and `unanalysable` with a reason, when a premise of the
+theorem is absent or broken, in which case no number is read.
 
-#theorem[What `bounded` means][
+#theorem[Soundness of `bounded`][
   If $"answer"(f, i, w, o, R) = "bounded"$, then for the core $c$ the facts $f$
   describe, every run $r$ that keeps the executor's rules ($"Runs"(f, c, r)$)
   completes every job $k$ of task $i$ by $o(r, i, k) + R$, where $o(r,i,k)$ is
   the release the claim counts from (nominal or actual).#lean("Check.answer_sound", "proofs/RlmProofs/Check/Response.lean")
 ]
 
-Lean states the conclusion as "there is a core $c$ with the facts' tasks such
-that…", because the facts determine the core only once its critical sections
-are read off them; the essay calls it "the core the facts describe". The
-hypothesis $"Runs"$ is where the model of the scheduler lives. It asks of a run:
-releases keep their period and jitter and come in order; no job runs longer than
-its stated cost; only a released, unfinished job runs; the CPU never idles while
-a job waits; a job starts only when no more urgent level waits; a started job is
-preempted exactly by the levels above the one it holds; locks follow their
-stated protocol; and, depending on the level, either rank order or the rules of
-passes.
+Lean states the conclusion existentially ("there is a core $c$ with the facts'
+tasks such that …"), because the core is determined only once its critical
+sections are read off the facts. The hypothesis $"Runs"$ is the scheduler
+model: releases keep their period and jitter and arrive in order; no job runs
+longer than its stated cost; only a released, unfinished job runs; the
+processor never idles while a job waits; a job starts only when no more urgent
+level waits; a started job is preempted exactly by the levels above the one it
+holds; locks follow their stated protocol; and each level follows either rank
+order or the rules of passes.
 
-#premise[
-  $"Runs"$ is a premise about the executor, not a theorem about nano-ros. Its
-  evidence is nano-ros's settled dispatch rule and the tests that pin it, and,
-  for the costs, measurement. One more premise hides in plain sight: the facts
-  must list *everything* that runs on the core, the RMW's tasks, interrupt
-  handlers and the kernel tick included. The check cannot see a missing task.
+#assumption[Executor and completeness][
+  The executor keeps $"Runs"$. The evidence is nano-ros's dispatch rule and the
+  tests that pin it, and measurement for the costs. The facts list *every*
+  activity on the core, including middleware tasks, interrupt handlers and the
+  kernel tick; the check cannot detect an omitted task.
 ]
 
-== From a core's run to a trace
-
-`answer_sound` speaks of jobs and schedules; the contract speaks of traces. The
-last step maps one to the other. Bind each task $i$ of the core to a node path
-$("node"_i, "path"_i, "outs"_i)$, with no two tasks bound to one path. The trace
-of a run $r$ releases activation $k$ of path $i$ at job $k$'s release, and emits
-on each output at the first instant at or after the release by which the job is
-done.
+To reach the contract, bind each task $i$ to a node path
+$("node"_i, "path"_i, "outs"_i)$, injectively. The trace of a run releases
+activation $k$ of path $i$ at job $k$'s release and emits on each output at the
+first instant, at or after the release, by which the job is done.
 
 #theorem[A bounded answer is a path latency][
   If $"answer"(f, i, w, "actual", R) = "bounded"$ and the binding $b$ is
@@ -373,190 +498,248 @@ done.
   $ "PathLatency"("traceOf"(r, b); "node"_i, "path"_i, "outs"_i, R, h). $
 ]
 
-This reading treats a path's response as ending with its job; a path whose
-response ends with the callback, before the job's tail, has its own version of
-the theorem.
+#consequence[A response-time bound becomes the contract's own `max_latency` on
+every run satisfying $"Runs"$. (This reading ends a path's response with its
+job; a path whose response ends with the callback, before the job's tail, has
+its own version of the theorem.)]
 
-#buys[
-  A response-time bound is no longer a number in a log: it is the contract's
-  own `max_latency`, on every run that keeps the stated rules. And the expensive
-  part, the search, can live in any tool, written in any language, because a
-  wrong number is caught by a check that is proved.
-]
+= Executor semantics and restricted supply <executors>
 
-= Executors and restricted supply <executors>
+== Idiosyncrasies of the ROS 2 executor
 
-Classical response-time analysis assumes a scheduler that is easy to describe:
-the most urgent ready job runs. A ROS~2 executor is not that scheduler, and
-the gap is where most published ROS~2 timing analyses had to work hardest.
+nano-ros organises callbacks into *levels*, each served by its own worker at
+its own priority; levels preempt one another, and within a level callbacks run
+to completion in rank order. This is fixed-priority scheduling with preemption
+thresholds. Five departures from the textbook scheduler are modelled
+(@fig-exec).
 
-== Why the executor is hard to analyse
+- *Passes.* A pass samples the ready set, runs it by rank, and runs each
+  callback at most once; a callback that becomes ready during the pass waits for
+  the next one while less urgent callbacks run. Within a busy interval a task of
+  the level starts at most once more than the competing jobs released in it, and
+  the check adds this count as $X$.#lean("Rta.order_of_passes", "proofs/RlmProofs/Rta/Passes.lean")
+  The count is taken from the start of the busy interval and is looser than
+  nano-ros's own, so a bound nano-ros computes for such a level may be
+  `not_shown` without being wrong.
+- *Bursts.* A subscription drains every waiting message in one dispatch. A level
+  where a burst can delay a more urgent callback is `unanalysable burst`, unless
+  every task that may burst is shown to respond within strictly less than its
+  period.
+- *Shared queues.* Arrival streams feeding one callback share its queue. If the
+  facts do not state which tasks share a queue, the level is refused (`queue`).
+- *Late arming.* The executor reads the clock, computes the next timeout and
+  sleeps; preemption between the read and the sleep arms the timer late, so a
+  timer's jitter depends on all work above it.
+- *Multi-threaded pools.* Partitioned scheduling of pinned threads reduces to
+  the single-core case per CPU. The stock multi-threaded executor can starve a
+  callback while workers are free @teper2024; such a pool is never read as a
+  single core.
 
-*Callbacks share a thread.* An executor runs its callbacks one at a time, each
-to completion. Inside one executor, there is no preemption: a long callback
-holds up a short urgent one. nano-ros organises callbacks into *levels*: each
-level is served by its own worker with its own priority, levels preempt each
-other, and inside a level callbacks run to completion in rank order. In
-scheduling terms, that is fixed priority with *preemption thresholds*: a started
-job holds a level at least as urgent as its own, and only more urgent levels
-preempt it.
+#figure(
+  grid(columns: (1fr, 1fr), column-gutter: 0.8em,
+    fig-canvas({
+      import cetz.draw: *
+      let sx = 1.0
+      let X(t) = t * sx
+      taxis(0, 6, sx, -0.55)
+      for (x, lab) in ((0, [pass 1: {B, C}]), (4, [pass 2: {A}])) {
+        line((X(x), -0.55), (X(x), 1.25), stroke: (thickness: 0.6pt, dash: "dashed"))
+        content((X(x), 1.25), lab, anchor: "south-west", padding: 0.04)
+      }
+      wbox(X(0), X(2), 0, lab: [B])
+      wbox(X(2), X(4), 0, lab: [C])
+      wbox(X(4), X(5), 0, fl: acc, lab: [A], txt: white)
+      up(X(1), 0.23, 0.75, col: acc)
+      content((X(1), 0.75), text(fill: acc)[A due], anchor: "south", padding: 0.03)
+      line((X(1), 0.55), (X(4), 0.55), stroke: (paint: acc, thickness: 0.6pt, dash: "dotted"))
+      content((X(2.5), 0.55), text(fill: acc, size: 7pt)[waits a pass], anchor: "south", padding: 0.03)
+      content((X(3), -1.25), [(a) one worker, ranks A < B < C])
+    }),
+    fig-canvas({
+      import cetz.draw: *
+      let sx = 0.86
+      let X(t) = t * sx
+      taxis(-1, 7, sx, -0.55)
+      content((X(-1) - 0.25, 0.9), text(size: 7pt)[urgent], anchor: "east")
+      content((X(-1) - 0.25, 0), text(size: 7pt)[timer level], anchor: "east")
+      up(X(-1), 0.23, 0.6, dash: "dashed")
+      content((X(-1) + 0.04, 0.6), text(size: 7pt)[tick], anchor: "south-west", padding: 0.02)
+      wbox(X(0), X(1), 0, fl: acc, txt: white)
+      wbox(X(3), X(5), 0, fl: acc, lab: [$s = 3$], txt: white)
+      wbox(X(1), X(3), 0.9, lab: $C_x = 2$)
+      up(X(5), 0.23, 0.95, col: acc, lab: text(fill: acc, size: 7pt)[armed])
+      dim(X(-1), X(0), -1.2, $J_0$)
+      dim(X(0), X(5), -1.2, $L = 5$)
+      content((X(3), -1.85), [(b) late arming: $J_0 + L = 6 <= J$])
+    }),
+  ),
+  caption: [Two executor effects. (a) Dispatch in passes: timer A becomes due
+  during pass 1 and waits for pass 2 although it outranks C. (b) A late-armed
+  timer: the arming section ($s = 3$) is preempted by more urgent work
+  ($C_x = 2$ every 10), so the timer is armed $L = 5$ after the section starts;
+  $L$ is the least positive solution of $s + "work"(L) <= L$.],
+) <fig-exec>
 
-*Ready sets are sampled in passes.* An executor does not reconsider what is
-ready after every callback. A *pass* looks at what is ready, runs it by rank,
-and runs each callback at most once; a timer that comes due during the pass
-waits for the next one, while less urgent callbacks of the same level run. That
-breaks rank order. The model's answer is to count: within a busy interval, a
-task of the level starts at most once more than the competing jobs released in
-the interval, and the check adds that count as the term $X$ above.#lean("Rta.order_of_passes", "proofs/RlmProofs/Rta/Passes.lean")
-The count is from the busy interval's start, looser than nano-ros's own, so a
-bound nano-ros computes for such a level may be `not_shown` without being
-wrong.
-
-*Subscriptions drain in bursts.* A nano-ros subscription runs its callback for
-every waiting message in one dispatch, so a burst holds up a more urgent callback
-of its level for as long as it lasts. A level where that can happen is
-`unanalysable burst`, unless every task of the level that may burst is shown to
-respond within strictly less than its period, which restores the order.
-
-*Queues may be shared.* Two arrival streams that feed one callback share its
-queue; a dispatch that serves one may leave the other waiting a pass. If the
-facts do not say which tasks share a queue, any two tasks of a level might, and
-the level is refused.
-
-*Timers are armed late.* rclcpp's executor reads the clock, computes the next
-timeout, and sleeps. If more urgent work preempts it between the read and the
-sleep, the timer is armed late by that much. The jitter of a timer is then not
-a property of the clock alone: it depends on everything above it.
-
-== A late-armed timer, and its least fixed point
+== Late-armed timers
 
 Let the section that arms a timer run for $s$ at the timer's level, starting at
-most $J_0$ after the nominal tick, preempted only by more urgent loads $x$,
-each with cost $C_x$, period $T_x$, jitter $J_x$ and burst $b_x$. In a window of
-length $L$ those loads run at most
-$ "work"(L) = sum_x (eta(T_x, J_x, L) + b_x - 1) dot C_x. $
-If $s + "work"(L) <= L$, the section is done, and the timer armed, within $L$ of
-its start. So the lateness is again a least fixed point: the least positive $L$
-with $s + "work"(L) <= L$. The checker computes it by iteration from
-$max(s, 1)$, and refuses once the iterate reaches the timer's period, because a
-lateness that long would skip a tick and change the release pattern.
+most $J_0$ after the nominal tick and preempted only by more urgent loads $x$
+with cost $C_x$, period $T_x$, jitter $J_x$ and burst $b_x$. In a window of
+length $L$ these run at most
+$"work"(L) = sum_x (eta(T_x, J_x, L) + b_x - 1) C_x$, so the lateness is the
+least positive $L$ with $s + "work"(L) <= L$. The checker iterates from
+$max(s, 1)$ and refuses once the iterate reaches the timer's period, since a
+longer lateness would skip a tick.
 
 #theorem[The lateness is the least solution][
   If the iteration returns $"lateness"(s, P, f) = L$, then $L$ is at most every
   positive $L'$ with $s + "work"_f (L') <= L'$.#lean("Check.SetLate.lateness_least", "proofs/RlmProofs/Check/SetLate.lean")
 ]
 
-#theorem[What the late-timer check certifies][
+#theorem[Late-timer check][
   If $"setLateOk"(f, T, s, J_0, J) = "true"$, then there is an $L$
   with#lean("Check.SetLate.setLateOk_spec", "proofs/RlmProofs/Check/SetLate.lean")
   $ 0 < L < T, quad s + "work"_f (L) <= L, quad J_0 + L <= J. $
 ]
 
-A third theorem closes the loop: in a run where the timer really is armed that
-way, its releases keep period $T$ and jitter $J$, so the stated jitter is a
-sound premise for every response-time claim that reads it.#lean("Check.SetLate.set_late_sound", "proofs/RlmProofs/Check/SetLate.lean")
-That "really is armed that way" is the premise; nano-ros keeps it, and it is
-not proved here.
-
-A small example from the proofs: one more urgent load costs 2 every 10, and the
-arming section is 3. The iteration goes $3 -> 3 + 2 = 5 -> 5$, so $L = 5$; with
-$J_0 = 1$ a stated jitter of 6 passes. Lengthen the section to 4 and the
-lateness becomes 6, so $J_0 + L = 7 > 6$ and the same jitter is refused.
+A third result closes the loop: in a run where the timer is armed this way, its
+releases keep period $T$ and jitter $J$, so the stated jitter is a sound premise
+for every response-time claim that reads it.#lean("Check.SetLate.set_late_sound", "proofs/RlmProofs/Check/SetLate.lean")
+That the timer is armed this way is a premise kept by nano-ros, not proved here.
+In @fig-exec(b) the iteration is $3 -> 5 -> 5$; with $J_0 = 1$ a stated jitter
+of 6 passes, whereas a section of 4 gives $L = 6$ and the same jitter is
+refused.
 
 == Restricted supply
 
-There is a cleaner way to see a level. From the point of view of level $l$, the
-CPU is a processor that sometimes disappears: whenever a more urgent level runs,
-level $l$ is in a *blackout*. Its *supply* over any window of length $Delta$
-inside a busy interval is at least
+From level $l$'s point of view, the processor disappears whenever a more urgent
+level runs. Its supply over any window of length $Delta$ inside a busy interval
+is at least
 $ "SBF"_l (Delta) = Delta - sum_(m "more urgent") "demand"_m (Delta), $
-and this bound is valid in every busy interval of a run that keeps the rules.#lean("Rta.Supply.level_sbf_valid", "proofs/RlmProofs/Rta/Supply/Levels.lean")
-The restricted-supply form of abstract response-time analysis then bounds a
-job by what delays it while the processor *is* supplying, plus whatever the
-blackout takes. This part is a port: it follows Prosa's restricted-supply
-abstract analysis, written anew in Lean.#lean("Rta.Supply.response_time_bound_restricted_supply", "proofs/RlmProofs/Rta/Supply/Abstract.lean")
-The inequalities of the core check give this analysis's fixed point for each
-job, so the restricted-supply view subsumes the bound of the previous
-section.#lean("Rta.Supply.solves_gives_fixed_point", "proofs/RlmProofs/Rta/Supply/Levels.lean")
-Its value is what it opens: overheads, ticks and servers become lost supply,
-charged once, in one place.
+valid in every busy interval of a run that keeps the
+rules#lean("Rta.Supply.level_sbf_valid", "proofs/RlmProofs/Rta/Supply/Levels.lean")
+(@fig-sbf). The restricted-supply form of abstract response-time analysis
+@abstract-rta @prosa-v06, ported to Lean, then bounds a job by the interference
+it suffers while supplied plus the
+blackout.#lean("Rta.Supply.response_time_bound_restricted_supply", "proofs/RlmProofs/Rta/Supply/Abstract.lean")
+The inequalities of the check yield this analysis's fixed point for each
+job,#lean("Rta.Supply.solves_gives_fixed_point", "proofs/RlmProofs/Rta/Supply/Levels.lean")
+so the supply view subsumes §3; its benefit is that overheads, ticks and
+servers become lost supply, charged in one place.
 
-== What ranked and pinned dispatch buy
+#figure(
+  fig-canvas({
+    import cetz.draw: *
+    let u = 0.36
+    let P(x, y) = (x * u, y * u)
+    let sbf(d) = d - calc.ceil(d / 4)
+    let pts = range(0, 13).map(d => P(d, sbf(d)))
+    let poly = (P(0, 0), P(12, 12)) + pts.rev()
+    line(..poly, close: true, fill: g2, stroke: none)
+    line(P(0, 0), P(13.3, 0), stroke: 0.6pt, mark: (end: "stealth", fill: black, scale: 0.5))
+    line(P(0, 0), P(0, 13.3), stroke: 0.6pt, mark: (end: "stealth", fill: black, scale: 0.5))
+    content(P(13.3, 0), $Delta$, anchor: "west", padding: 0.06)
+    content(P(0, 13.3), [supply], anchor: "south", padding: 0.06)
+    for t in (0, 4, 8, 12) {
+      line(P(t, 0), (t * u, -0.06), stroke: 0.5pt)
+      content((t * u, -0.08), text(size: 7pt)[#t], anchor: "north")
+      line(P(0, t), (-0.06, t * u), stroke: 0.5pt)
+      content((-0.08, t * u), text(size: 7pt)[#t], anchor: "east")
+    }
+    line(P(0, 0), P(12.5, 12.5), stroke: (thickness: 0.6pt, dash: "dashed"))
+    content(P(12.5, 12.5), [ideal: $Delta$], anchor: "south-west", padding: 0.04)
+    line(..pts, stroke: (paint: acc, thickness: 1.0pt))
+    for p in pts { circle(p, radius: 0.045, fill: acc, stroke: none) }
+    content(P(12.1, 9), text(fill: acc)[$"SBF"_1 (Delta)$], anchor: "west", padding: 0.06)
+    content(P(9.7, 8.3), align(center, text(size: 7pt)[lost\ supply]), anchor: "center")
+  }),
+  caption: [The supply-bound function of level 1 in the example: the driver
+  ($C = 1$, $T = 4$) removes $ceil(Delta\/4)$ of every window of length
+  $Delta$. The shaded gap below the ideal line is the blackout charged once.],
+) <fig-sbf>
 
-Each refusal above names a design choice that would avoid it. A level whose
-dispatch keeps rank order (no callback waits one more pass, none drains a
-burst) has $X = 0$, and the bound is the classical one. A level with stated,
-unshared queues is never refused for `queue`. And a thread *pinned* to one CPU
-makes the multi-core case the single-core case, once per CPU: partitioned
-scheduling is the guaranteed path. Even a pool of workers can be analysed when
-dispatch is work-conserving per pinned worker. The stock ROS~2 multi-threaded
-executor is not: a callback can starve while workers are free, as Teper et al.
-showed, and such a pool is never read as a single core.
+*Design remark.* Each refusal names a design that avoids it: a level dispatched
+in rank order has $X = 0$ and the classical bound; stated, unshared queues are
+never refused for `queue`; and pinning each thread to one CPU reduces the
+multi-core case to the single-core case per CPU, which is the guaranteed path.
+A pool of workers is analysable only when dispatch is work-conserving per
+pinned worker.
 
-#buys[
-  The analysis does not pretend the executor is something else. Each executor
-  quirk is either charged (passes, late arming, bursts with a short enough
-  response) or refused with its name (`burst`, `queue`). Every refusal is
-  therefore also a design hint: rank the level, state the queues, pin the
-  thread.
-]
+= Composition across cores
 
-= Chains, streams and composing systems
+== Streams and hops
 
-A lidar driver on one core publishes a point cloud; a filter on another core
-subscribes and republishes; a planner on a third consumes the result. Each core
-has its own analysis. But the filter's releases are not a timer's: they are
-whatever the driver's publishes, delayed by the network, make them. Taking them
-"on trust" would make every downstream bound conditional on an unproved
-assumption about another core.
+A consumer's releases on another core are produced by its producer's publishes,
+delayed by the transport. Suppose the producer has period $T$ and jitter $J_p$
+and is answered `bounded` with $R$; each producer job emits no sooner than
+$"best"$ after its release and no later than its end; and delivery takes
+$d in [d_min, d_max]$. Taking the consumer's nominal releases as the producer's
+shifted by $"best" + d_min$, the consumer keeps period $T$ and a jitter
+$ J_c >= J_p + ((R + d_max) minus.dot ("best" + d_min)) $
+(@fig-hop). The system check asks exactly this of a *stream*: one period,
+$"best" + d_min <= R + d_max$, and a consumer jitter covering the producer's
+plus the spread.#lean("Check.hopHolds", "proofs/RlmProofs/Check/System.lean")
 
-== One hop
-
-The trick is to *prove* a consumer's arrivals from its producer's bound. Suppose
-the producer has period $T$ and jitter $J_p$, and the checker answered
-`bounded` with $R$ for it. Each producer job emits its message no sooner than
-$"best"$ after its release and no later than its end, and the network delivers
-it after some delay $d in [d_min, d_max]$. Then the consumer's job is released
-between $"best" + d_min$ and $R + d_max$ after the producer's release. Choosing
-the consumer's nominal releases as the producer's shifted by $"best" + d_min$,
-the consumer keeps period $T$ and a jitter of
-$ J_c >= J_p + ((R + d_max) minus.dot ("best" + d_min)). $
-
-The system check asks exactly this of a *stream* between two tasks: the two
-have one period, $"best" + d_min <= R + d_max$, and the consumer's stated
-jitter covers the producer's plus the spread.#lean("Check.hopHolds", "proofs/RlmProofs/Check/System.lean")
-A hop that passes turns the producer's bound into the consumer's release
-premise.
+#figure(
+  fig-canvas({
+    import cetz.draw: *
+    let sx = 1.15
+    let X(t) = t * sx
+    let yp = 1.7
+    let yc = 0.0
+    content((X(0) - 0.35, yp), [producer], anchor: "east")
+    content((X(0) - 0.35, yc), [consumer], anchor: "east")
+    line((X(0), yp - 0.23), (X(8.6), yp - 0.23), stroke: 0.3pt + luma(170))
+    line((X(0), yc - 0.23), (X(8.6), yc - 0.23), stroke: 0.3pt + luma(170))
+    up(X(0), yp - 0.23, yp + 0.45, lab: [release $r$])
+    wbox(X(0), X(4), yp)
+    rect((X(1), yp - 0.23), (X(4), yp + 0.23), fill: acc-l, stroke: 0.5pt)
+    content((X(2.5), yp), [emit window])
+    dim(X(1), X(4), yp + 0.42, [$[r + "best", r + R]$], side: "north")
+    let st = (paint: acc, thickness: 0.8pt)
+    line((X(1), yp - 0.23), (X(2), yc + 0.23), stroke: st, mark: (end: "stealth", fill: acc, scale: 0.5))
+    content((X(1.5), (yp + yc) / 2), text(fill: acc)[$d_min$], anchor: "east", padding: 0.08)
+    line((X(4), yp - 0.23), (X(7), yc + 0.23), stroke: (paint: acc, thickness: 0.8pt, dash: "dashed"), mark: (end: "stealth", fill: acc, scale: 0.5))
+    content((X(5.5), (yp + yc) / 2 + 0.1), text(fill: acc)[$d_max$], anchor: "south-west", padding: 0.12)
+    rect((X(2), yc - 0.23), (X(7), yc + 0.23), fill: g2, stroke: (thickness: 0.5pt, dash: "dashed"))
+    content((X(4.5), yc), [consumer release lies here])
+    up(X(2), yc - 0.6, yc - 0.23)
+    content((X(2), yc - 0.62), text(size: 7pt)[nominal release], anchor: "north")
+    dim(X(2), X(7), yc - 1.15, [spread $(R + d_max) minus.dot ("best" + d_min)$, added to $J_p$])
+  }),
+  caption: [One hop. The producer's bound $R$ and its best case confine the
+  emission; the stated delivery interval $[d_min, d_max]$ widens it. The
+  consumer's jitter must cover the producer's plus the resulting spread.],
+) <fig-hop>
 
 == The fixed point over streams
 
-A system has many streams, and a producer's bound may itself depend on a stream
-upstream of it. So which streams hold is again a fixed point, built from below:
-round 0 holds no stream; round $k + 1$ holds a stream whose producer is answered
-`bounded` using only the releases that round $k$ established. After as many
-rounds as there are streams, plus one, nothing changes. Because the rounds start
-from nothing, a stream whose producer's bound reads the stream's own consumer,
-a subscriber more urgent than its publisher on one core, or two chains crossing
-two cores both ways, never holds. Such a cycle is refused, not assumed.
+A producer's bound may depend on a stream further upstream, so the set of
+streams that hold is again a least fixed point (@fig-streams): round 0 holds no
+stream, and round $k + 1$ holds a stream whose producer is answered `bounded`
+using only the releases round $k$ established. After as many rounds as there are
+streams, plus one, nothing changes. Because the rounds start from nothing, a
+cycle (a subscriber more urgent than its publisher on one core, or two chains
+crossing two cores in both directions) never holds; it is refused rather than
+assumed.
 
-What a run must keep for this to mean anything is collected in one premise,
-$"Keeps"$. Each core's executor keeps its rules wherever the releases it reads
-are kept; releases come in order; every task stated as proved (a timer) keeps
-its period and jitter; and every stream that holds is a real *link* in the run:
-consumer job $j$ is released by the message that producer job $sigma(j)$
-emits, with $sigma$ strictly increasing (so a producer job that publishes
-nothing costs nothing), the emission between $"best"$ after the producer job's
-release and its end, the delivery in $[d_min, d_max]$, and the consumer's
-nominal release the producer's moved by $"best" + d_min$.
+The run-level premise is a predicate $"Keeps"$: each core's executor keeps its
+rules wherever the releases it reads are kept; releases arrive in order; every
+task stated as proved (a timer) keeps its period and jitter; and every stream
+that holds is a real *link* in the run. That is, consumer job $j$ is released by
+the message that producer job $sigma(j)$ emits, with $sigma$ strictly increasing,
+the emission between $"best"$ after the producer job's release and its end, the
+delivery in $[d_min, d_max]$, and the consumer's nominal release the producer's
+moved by $"best" + d_min$.
 
-#theorem[Systems compose through streams that hold][
+#theorem[Composition through streams][
   In every run of the system that keeps $"Keeps"$, the consumer of every stream
   that holds has releases that meet the arrival it states: its period, its
   jitter, releases in order, and consecutive releases at least
   $T - J$ apart.#lean("Check.system_meets", "proofs/RlmProofs/Check/SystemRuns.lean")
 ]
 
-#theorem[What a system's `bounded` means][
+#theorem[Soundness of a system's `bounded`][
   In every run that keeps $"Keeps"$, every claim of every core that the system
   check answers `bounded` with $R$ (using the releases the streams give it)
   holds: every job of its task has done what releases downstream, its job or its
@@ -564,88 +747,130 @@ nominal release the producer's moved by $"best" + d_min$.
   from.#lean("Check.system_sound", "proofs/RlmProofs/Check/SystemRuns.lean")
 ]
 
-Both are proved by induction over the rounds: a stream established in round
-$k + 1$ has a producer bounded with round $k$'s releases, which the induction
-already gives in the run. (The Lean statements also carry index-range
-hypotheses, that the stream's consumer names a real case and task; they are
-omitted here.)
+Both are proved by induction over the rounds. The Lean statements also carry
+index-range hypotheses (the stream's consumer names a real case and task),
+omitted here.
 
-#premise[
-  The numbers $"best"$, $d_min$ and $d_max$ are stated, never checked. rta-check
-  prints them, stream by stream, as *assumed*: a reader who takes a `bounded` as
-  proved takes these as assumed with it. One overstated $d_min$ makes a
-  consumer's jitter too small.
+#assumption[Transport][
+  The numbers $"best"$, $d_min$ and $d_max$ of each stream, and its losslessness
+  where a route needs it, are stated and never checked. rta-check prints them,
+  stream by stream, as *assumed*. An overstated $d_min$ makes a consumer's
+  jitter too small.
 ]
+
+#figure(
+  {
+    set text(size: fsize)
+    diagram(
+      spacing: (5.5em, 1.5em),
+      node-stroke: 0.5pt,
+      node-inset: 0.5em,
+      node-shape: rect,
+      edge-stroke: 0.6pt,
+      node((0, 0), [$tau_1$ (timer)], name: <t1>),
+      node((2, 0), [$tau_2$], name: <t2>),
+      node((4, 0), [$tau_3$], name: <t3>),
+      node((0, 1.7), [$tau_4$], name: <t4>),
+      node((2, 1.7), [$tau_5$], name: <t5>),
+      edge(<t1>, <t2>, "-|>", [$s_1$: round 1], label-side: left),
+      edge(<t2>, <t3>, "-|>", [$s_2$: round 2], label-side: left),
+      edge(<t4>, <t5>, "-|>", [never], bend: 20deg, label-side: left, stroke: (dash: "dashed")),
+      edge(<t5>, <t4>, "-|>", [never], bend: 20deg, label-side: left, stroke: (dash: "dashed")),
+      node(enclose: (<t1>, <t4>), stroke: (paint: luma(120), dash: "dotted"), inset: 0.6em,
+        fill: none, name: <cA>),
+      node(enclose: (<t2>, <t5>), stroke: (paint: luma(120), dash: "dotted"), inset: 0.6em,
+        fill: none, name: <cB>),
+      node(enclose: (<t3>,), stroke: (paint: luma(120), dash: "dotted"), inset: 0.6em,
+        fill: none, name: <cC>),
+      node((0, -0.85), text(fill: luma(80))[core A], stroke: none),
+      node((2, -0.85), text(fill: luma(80))[core B], stroke: none),
+      node((4, -0.85), text(fill: luma(80))[core C], stroke: none),
+    )
+    v(0.5em)
+    text(fill: acc)[route $tau_1 -> tau_3$ is `certified` if $R_1 + d_max (s_1) + R_2 + d_max (s_2) + R_3 <= B$]
+  },
+  caption: [Streams across three cores. Stream $s_1$ holds in round 1 because
+  its producer is a timer; $s_2$ holds in round 2 on the releases $s_1$
+  established. The two streams between $tau_4$ and $tau_5$ form a cycle and hold
+  in no round. A route sums the tasks' bounds and the streams' $d_max$.],
+) <fig-streams>
 
 == Routes
 
-A *route* is a first task and the streams it crosses in order. Its check walks
-the route: each task must be answered `bounded`, each stream must hold and run
-from the task before it, and the total, the tasks' $R$ plus the streams'
-$d_max$, is compared with the route's bound $B$. The answer is `certified`,
-`exceeds` or `unknown` with the first fault named. Its soundness theorem says
-that, on a run that keeps the system and delivers its streams as stated, a
-change the first task takes from outside at $t$ shows up in the last task's
-output by $t + B$.#lean("Link.route_check_sound", "proofs/RlmProofs/Link/RouteCheck.lean")
-We will meet a sharper form of it in @sustain.
+A *route* is a first task and the streams it crosses in order. The route check
+requires each task to be answered `bounded` and each stream to hold and to run
+from the task before it, then compares the tasks' $R$ plus the streams' $d_max$
+with the route's bound $B$, answering `certified`, `exceeds` or `unknown` with
+the first fault named. On a run that keeps the system and delivers its streams
+as stated, a change the first task takes from outside at $t$ appears in the last
+task's output by $t + B$.#lean("Link.route_check_sound", "proofs/RlmProofs/Link/RouteCheck.lean")
+A cost-independent form follows in §7.
 
-#buys[
-  A distributed pipeline gets an end-to-end bound from per-core analyses that
-  never see each other, glued by a handful of stated numbers per stream. When
-  the glue fails, the failure is local and named: a hop whose jitter is one
-  short is refused, and its consumer shows up as `unanalysable releases`.
-]
+= Monitoring and enforcement
 
-= Monitors, watchdogs and enforcement
+Every bound above is conditional on Facts. A run-time monitor detects their
+failure, and the question for a monitor is the same as for an analysis: what
+does its output prove?
 
-Every bound so far is conditional on Facts. Costs might be wrong; a network
-might deliver late; a sensor might simply stop. A run-time monitor is how a
-system finds out, and the question for a monitor is the same as for an analysis:
-what exactly does its output prove?
+== Soundness in both directions
 
-== Soundness both ways
+A miss-window monitor judges each job's finish against the deadline $D$ from
+the start it observes. That start is *exact* (the timer's due instant, an
+arrival stamp) or only no earlier than the release (the instant a scan found the
+job ready, or the job's own start). The monitor *flags* a job finishing more
+than $D$ after its observed start and *reports* when the flags break the window.
+Write $"JobsOf"$ for the agreement between the monitor's jobs and the path's
+activations: the judged activations are exactly $0, dots, n-1$, and job $a$
+misses exactly when activation $a$ does.
 
-Take the weakly-hard miss window. A monitor sees each job's finish, and judges it
-against the deadline $D$ from the start it can see. Sometimes that start is
-*exact*: the timer's due instant, or an arrival stamp. Sometimes it is only a
-lower bound on lateness: the instant a scan found the job ready, or the job's
-own start. The monitor *flags* a job whose finish is more than $D$ after the
-start it saw, and *reports* when the flags break the window.
-
-A start no earlier than the release only shortens what the monitor measures. So
-a flagged job truly missed, and a window the flags break, the real misses break
-too. The converse needs more: a start read late can hide a miss. Both
-directions are proved against the contract's own key. Write $"JobsOf"$ for
-the agreement between the monitor's jobs and the path's activations: the judged
-activations are exactly $0, dots, n-1$, and job $a$ misses exactly when
-activation $a$ does.
-
-#theorem[A report means a breach][
+#theorem[A report is a breach][
   If the jobs agree with the path's activations ($"JobsOf"$), every job's start
   is no earlier than its release, and the monitor's flags break the window
   $(m_x, K, c)$ over the $n$ judged jobs, then
   $not "Miss"(sigma; N, P, "outs", L, m_x, K, c, h)$.#lean("Monitor.miss_report_sound", "proofs/RlmProofs/Monitor/MissKey.lean")
 ]
 
-#theorem[Silence means the contract held][
+#theorem[Silence proves the contract][
   If the jobs agree with the path's activations, every judged job's start is
   exact, and the flags keep the window, then
   $"Miss"(sigma; N, P, "outs", L, m_x, K, c, h)$.#lean("Monitor.miss_silence_proves", "proofs/RlmProofs/Monitor/MissKey.lean")
 ]
 
-The asymmetry is the lesson. A monitor that judges from readiness is still
-*sound* (it never cries wolf), but its silence proves nothing; the proofs
-include a run where exactly that happens.#lean("Monitor.Example.late_start_hides_miss", "proofs/RlmProofs/Monitor/MissWindow.lean")
-nano-ros's miss-window judge labels each job by which kind of start it was
-judged from, so a reader knows which of the two theorems applies.
+The asymmetry is essential (@fig-monitor). A monitor judging from readiness is
+sound in that it never reports falsely, but its silence proves nothing; the
+proofs include a run in which a late-observed start hides a
+miss.#lean("Monitor.Example.late_start_hides_miss", "proofs/RlmProofs/Monitor/MissWindow.lean")
+nano-ros's miss-window judge labels each job with the kind of start it was
+judged from, so the applicable theorem is known.
 
-== A drifting, coarse clock
+#figure(
+  {
+    set text(size: fsize)
+    set par(justify: false)
+    diagram(
+      spacing: (11em, 2.6em),
+      node-stroke: 0.5pt,
+      node-inset: 0.6em,
+      edge-stroke: 0.7pt,
+      node((0, 0), align(center)[*report*\ flags break the window], name: <rep>),
+      node((0, 1), align(center)[*silence*\ flags keep the window], name: <sil>),
+      node((1, 0), align(center)[$not "Miss"$\ a real breach], name: <br>, fill: acc-l),
+      node((1, 1), align(center)[$"Miss"$\ the contract held], name: <ok>, fill: acc-l),
+      edge(<rep>, <br>, "=>", [observed start $>=$ release], label-side: left),
+      edge(<sil>, <ok>, "=>", [observed start exact], label-side: left),
+      edge(<sil>, <ok>, "--", bend: -30deg, stroke: (paint: luma(110), dash: "dashed"),
+        label: text(fill: luma(80))[start only $>=$ release: no conclusion], label-side: right),
+    )
+  },
+  caption: [Monitor soundness against the contract key. A report implies a
+  breach under the weak observation premise; silence implies compliance only
+  when every judged start is exact.],
+) <fig-monitor>
 
-A watchdog does not read the reference time line that the trace is stamped on.
-It reads its own clock, which drifts, and which it reads in whole units.
-ros-contract models a clock as a monotone map $k : NN -> NN$ from reference time
-to what the clock shows, and states its quality as two inequalities, multiplied
-out so that no division is needed.
+== Clocks
+
+A watchdog reads its own clock, which drifts and is read in whole units. A
+clock is a monotone map $k : NN -> NN$ from reference time to displayed time.
 
 #definition[Drift and granularity][
   Clock $k$ keeps drift $rho\/"den"$ and granularity $g$ when, for every
@@ -656,37 +881,30 @@ out so that no division is needed.
   $
 ]
 
-nano-ros's executor reads its microsecond clock in whole milliseconds. Is that
-a clock the monitor proofs may use? Model it as the exact time base read in
-whole units of $u$: $k_u (t) = floor(t / u) dot u$.
-
 #theorem[A truncated clock is a valid clock][
-  For every $u > 0$ and every $"den"$, the clock $k_u$ keeps drift
-  $0\/"den"$ and granularity $u$.#lean("Monitor.Clock.truncated_drift", "proofs/RlmProofs/Monitor/Clock.lean")
+  For every $u > 0$ and every $"den"$, the clock
+  $k_u (t) = floor(t \/ u) dot u$ keeps drift $0\/"den"$ and granularity
+  $u$.#lean("Monitor.Clock.truncated_drift", "proofs/RlmProofs/Monitor/Clock.lean")
 ]
 
-So with $u$ = 1 ms, every theorem below that takes a clock with granularity $g$
-applies with $g = 1$ ms and $rho = 0$. The theorem is about truncating an exact
-time base. A real oscillator also drifts; its $rho$ is a Fact the integrator
-states, and a clock that both drifts and truncates is described by the same
-definition with both terms, a statement taken as a premise rather than derived
-from this theorem.
+#consequence[nano-ros's executor, which reads a microsecond clock in whole
+milliseconds, satisfies every monitor theorem below with $g = 1$ ms and
+$rho = 0$. An oscillator's drift is a separate stated Fact; a clock that both
+drifts and truncates is described by the same definition with both terms, as a
+premise rather than as a consequence of this theorem.]
 
-== From a silent sensor to the safe state
+== From silence to the safe state
 
-Now the full chain for a sensor that goes quiet. The subscriber states
-`max_outage` $B$: no more than $B$ between on-time takes. The executor's
-watchdog *credits* each on-time take some time after it (within $kappa$: a pass's
-length), *wakes* to check within $lambda$ of any instant, and *reports* when its
-clock shows $B$ since the last credit (or $B + A$ since the subscription was
-created, $A$ being the discovery allowance). The first report after a silence
-starts the reaction within $R$, and the safe state takes $"settle"$ to reach.
-
-The static check charges the silence's detection as
+A subscriber states `max_outage` $B$: no more than $B$ between on-time takes.
+The executor's watchdog *credits* each on-time take within $kappa$ (one pass),
+*wakes* within $lambda$ of any instant, and *reports* when its clock shows $B$
+since the last credit, or $B + A$ since creation, where $A$ is a discovery
+allowance. The first report starts the reaction within $R$, and the safe state
+takes $"settle"$. The static check charges detection as
 $ "fdti" = B' + kappa + lambda + epsilon, quad
-epsilon = ceil(((B' + g) rho) / ("den" - rho)) + g, $
-with $B' = B + A$. The clock error $epsilon$ is the reference time the clock
-needs, beyond $B'$, to be sure of showing $B'$.
+epsilon = ceil(((B' + g) rho) / ("den" - rho)) + g, quad B' = B + A, $
+where $epsilon$ is the reference time the clock needs, beyond $B'$, to be sure of
+showing $B'$ (@fig-ftti).
 
 #theorem[Detection, reaction and settle fit the FTTI][
   Let the receiver's clock keep drift $rho\/"den"$ with $rho < "den"$ and
@@ -700,22 +918,73 @@ needs, beyond $B'$, to be sure of showing $B'$.
   $h$.#lean("Monitor.silence_within_ftti_charged", "proofs/RlmProofs/Monitor/SilenceFtti.lean")
 ]
 
-Concretely: a lidar with $B$ = 100 ms and no allowance, a pass of
-$kappa$ = 5 ms, a wake latency $lambda$ = 10 ms, and the millisecond clock
-taken with $rho = 0$. Then $epsilon = 0 + 1$ ms, the detection charge is 116 ms,
-and with a reaction of 20 ms and a settle of 50 ms the hazard needs an FTTI of
-at least 186 ms. Every number in that sum is either a stated Fact ($kappa$,
-$lambda$, $R$, $"settle"$, $rho$) or a Requirement ($B$, `ftti`); the theorem is
-what makes their sum mean something.
+#figure(
+  grid(columns: (auto, auto), column-gutter: 1.0em, align: bottom,
+    fig-canvas({
+      import cetz.draw: *
+      let segs = (
+        ($B'$, [100], 3.0, g1, black),
+        ($kappa$, [5], 0.75, g1, black),
+        ($lambda$, [10], 0.85, g1, black),
+        ($epsilon$, [1], 0.6, g1, black),
+        ($R$, [20], 1.4, acc, white),
+        ([settle], [50], 2.2, acc-l, black),
+      )
+      let x = 0
+      for (lab, val, w, f, tc) in segs {
+        rect((x, 0), (x + w, 0.55), fill: f, stroke: 0.5pt)
+        content((x + w / 2, 0.275), text(fill: tc, lab))
+        content((x + w / 2, -0.05), text(size: 7pt)[#val], anchor: "north")
+        x += w
+      }
+      up(0, 0.55, 1.0, lab: [fault $t_0$])
+      dim(0, 5.2, 1.0 + 0.45, [$"fdti" = 116$ (detection)], side: "north")
+      up(5.2 + 1.4, 0.55, 1.0, lab: text(fill: acc)[react], col: acc)
+      dim(0, x, -0.55, [$"fdti" + R + "settle" = 186 <= "ftti"$])
+      content((x, -1.05), text(size: 7pt, style: "italic")[ms; not to scale], anchor: "north-east")
+    }),
+    fig-canvas({
+      import cetz.draw: *
+      let u = 0.42
+      let P(x, y) = (x * u, y * u)
+      let r = 0.15
+      let g = 1
+      line(P(0, 0), P(7.6, 0), stroke: 0.6pt, mark: (end: "stealth", fill: black, scale: 0.5))
+      line(P(0, 0), P(0, 9.4), stroke: 0.6pt, mark: (end: "stealth", fill: black, scale: 0.5))
+      content(P(7.6, 0), $t$, anchor: "west", padding: 0.05)
+      content(P(0, 9.4), $k(t)$, anchor: "south", padding: 0.05)
+      line(P(0, g), P(7, (1 + r) * 7 + g), stroke: (thickness: 0.5pt, dash: "dashed"))
+      line(P(g / (1 - r), 0), P(7, (1 - r) * 7 - g), stroke: (thickness: 0.5pt, dash: "dashed"))
+      content(P(7, (1 + r) * 7 + g), text(size: 7pt)[$1 + rho\/"den"$], anchor: "south-east", padding: 0.04)
+      content(P(7, (1 - r) * 7 - g), text(size: 7pt)[$1 - rho\/"den"$], anchor: "north-west", padding: 0.04)
+      for i in range(0, 8) {
+        let t0 = i / 1.1
+        let t1 = calc.min((i + 1) / 1.1, 7)
+        line(P(t0, i), P(t1, i), stroke: (paint: acc, thickness: 1.0pt))
+        if i < 7 { line(P(t1, i), P(t1, i + 1), stroke: (paint: acc, thickness: 0.4pt, dash: "dotted")) }
+      }
+      line((-0.12, 0), (-0.12, g * u), stroke: 0.5pt,
+        mark: (start: "stealth", end: "stealth", fill: black, scale: 0.35))
+      content((-0.16, g * u / 2), text(size: 7pt)[$g$], anchor: "east")
+    }),
+  ),
+  caption: [Left: the FTTI budget of a silent sensor for the example
+  $B = 100$, $A = 0$, $kappa = 5$, $lambda = 10$, a 1 ms clock with $rho = 0$
+  (so $epsilon = 1$), $R = 20$ and $"settle" = 50$; the hazard needs
+  $"ftti" >= 186$ ms. Right: a clock reading in whole units (steps) stays inside
+  the band that drift $rho\/"den"$ and granularity $g$ allow.],
+) <fig-ftti>
 
-== Enforcement: safety that does not depend on the costs
+Every summand of the budget is a stated Fact ($kappa$, $lambda$, $R$,
+$"settle"$, $rho$) or a Requirement ($B$, `ftti`); the theorem gives their sum
+its meaning.
 
-Section 2 proved deadlines from stated costs. What if a cost is wrong? A
-*supervised* bound changes the question. Instead of proving that the path is
-never late, the system watches the path and starts a fallback when it is. A
-supervised path's `max_latency` means: every activation that misses the bound is
-followed, after its release and within $Delta$ of the bound's end, by the
-fallback (a reaction, or entering a fallback mode).
+== Enforcement independent of costs
+
+A *supervised* `max_latency` replaces "the path is never late" by "every
+activation that misses the bound is followed, after its release and within
+$Delta$ of the bound's end, by the fallback" (a reaction, or entry into a
+fallback mode); see @fig-supervise.
 
 #theorem[The overrun case fits the FTTI][
   If the path is supervised with bound $L$, fallback the reaction to $H$ and
@@ -724,13 +993,12 @@ fallback (a reaction, or entering a fallback mode).
   $"Ftti"(sigma; H, "ftti", "settle", h)$.#lean("Monitor.overrun_within_ftti", "proofs/RlmProofs/Monitor/Supervised.lean")
 ]
 
-Nothing in that theorem mentions a cost. The other half shows the mechanism
-meets supervision. For a path, one deadline monitor per activation reads the
-start up to $delta$ after the release, sees emits up to $kappa$ after them,
-checks within $P$ of any instant, and starts the fallback within $R$ of its
-first report; then the path is supervised with the bound raised to
-$delta + D_"ref"$ and $Delta = P + R$, where $D_"ref"$ absorbs the clock
-error.#lean("Monitor.supervised_path_met", "proofs/RlmProofs/Monitor/Supervised.lean")
+No cost appears in the theorem. The mechanism meets supervision: when one
+deadline monitor per activation reads the start up to $delta$ after the
+release, sees emits up to $kappa$ after them, checks within $P$ of any instant
+and starts the fallback within $R$ of its first report, the path is supervised
+with the bound raised to $delta + D_"ref"$ and $Delta = P + R$, where
+$D_"ref"$ absorbs the clock error.#lean("Monitor.supervised_path_met", "proofs/RlmProofs/Monitor/Supervised.lean")
 For a subscription, the late-take monitor compares its clock at the take with
 the stamp the publisher wrote.
 
@@ -744,70 +1012,124 @@ the stamp the publisher wrote.
   the fallback within $Delta$.#lean("Monitor.supervised_take_met", "proofs/RlmProofs/Monitor/Supervised.lean")
 ]
 
-The stamp premise is not a formality: a node that copies its input's stamp to
-its output, the usual ROS convention, sends an older stamp, and the monitor then
-measures the age of the data, not the hop.
+The stamp premise matters: a node that copies its input's stamp to its output,
+the usual ROS convention, sends an older stamp, and the monitor then measures
+the age of the data rather than the hop.
 
-#premise[
-  Enforcement moves the safety argument from "the costs are right" to "the
-  monitor wakes within $P$, the clock keeps its stated drift and offset, and
-  the fallback starts within $R$". Those are Facts too, but they are about a
-  small, fixed mechanism, rather than about every callback's worst case.
+#figure(
+  fig-canvas({
+    import cetz.draw: *
+    let sx = 1.12
+    let X(t) = t * sx
+    let yp = 1.0
+    let ym = 0.0
+    content((X(0) - 0.3, yp), [path], anchor: "east")
+    content((X(0) - 0.3, ym), [monitor], anchor: "east")
+    taxis(0, 11, sx, -0.6)
+    up(X(0), yp - 0.23, yp + 0.5, lab: [release $=$ fault of $H$])
+    wbox(X(0), X(5.6), yp, lab: [job still running], fl: g2)
+    line((X(4), yp - 0.5), (X(4), yp + 0.85), stroke: (thickness: 0.7pt, dash: "dashed"))
+    content((X(4), yp + 0.85), [$r + L$: overrun], anchor: "south", padding: 0.04)
+    up(X(5), ym - 0.23, ym + 0.32, col: acc)
+    content((X(5) - 0.05, ym + 0.05), text(fill: acc)[flag], anchor: "east")
+    wbox(X(6), X(9), ym, fl: acc, lab: [fallback, settle], txt: white)
+    up(X(6), ym + 0.23, ym + 0.55, col: acc)
+    dim(X(4), X(6.5), yp + 1.6, [$Delta$], side: "north")
+    dim(X(0), X(4), yp + 1.6, [$L$], side: "north")
+    dim(X(0), X(10.5), -1.3, [$L + Delta + "settle" <= "ftti"$])
+  }),
+  caption: [Supervision with a fallback. The activation overruns its bound
+  $L$; the monitor flags it and the fallback starts within $Delta$ of $r + L$.
+  The FTTI is met whatever the job's actual cost.],
+) <fig-supervise>
+
+#assumption[Enforcement mechanism][
+  The monitor wakes within $P$, the clock keeps its stated drift and offset, and
+  the fallback starts within $R$. These Facts concern a small, fixed mechanism
+  rather than every callback's worst case.
 ]
 
-#buys[
-  Monitors stop being heuristics. A report is evidence of a real breach, and
-  for an exact-start monitor silence is evidence of compliance. And a safety
-  case can rest on supervision, so that a wrong cost causes a fallback rather
-  than a hazard.
-]
+= Sustainability <sustain>
 
-= Sustainability: faster never hurts <sustain>
+A bound valid only when every job takes exactly its stated cost is useless,
+because no job does; *sustainability* @sustainability is the property that a
+certified bound survives improvement. Order the facts of a core by "at least as
+easy": same levels, ranks and thresholds; each cost no longer, each period no
+shorter, each jitter no larger; each critical section no longer; and no flag
+stated false becomes unstated.
 
-A frightening fact from real-time folklore: making something faster can make
-the system later. A shorter job can let a less urgent job start earlier and
-grab a resource; a faster hop can deliver an old value after a new one. A bound
-that is only valid when every job takes exactly its stated cost is useless,
-because no job does. *Sustainability* is the property that a certified bound
-survives improvement.
-
-== Better facts never break a proof
-
-Order the facts of a core by "at least as easy": same levels, ranks and
-thresholds; each cost no longer, each period no shorter, each jitter no larger;
-each critical section no longer; no flag that was stated false becomes unstated.
-
-#theorem[The check is monotone in the facts][
+#theorem[Monotonicity of the check][
   If $"answer"(f, i, w, o, R) = "bounded"$ and $f'$ is at least as easy as $f$,
   then $"answer"(f', i, w', o', R) = "bounded"$, where $w'$ re-solves each job's
   start for the easier core, and $o'$ is the same release or, where the claim
   was from the nominal one, also the actual one.#lean("Check.answer_easier", "proofs/RlmProofs/Check/Monotone.lean")
 ]
 
-The fine print is instructive. The starts have to move: with the same starts, a
-longer period can bring a preempting release into the window and fail numbers
-that passed. The new starts are computed, not searched for. And levels and
-ranks are kept equal, because moving one changes the schedule, not only how
-hard it is. Read contrapositively, the theorem says that removing a fact, or
-making one harder, never turns a refusal into a bound.
+The starts must be recomputed (with the old starts, a longer period can bring a
+preempting release into the window), and levels and ranks are held fixed,
+because moving them changes the schedule rather than its difficulty.
+Contrapositively, removing a fact or making one harder never turns a refusal
+into a bound.
 
-== Faster never hurts, at the level of runs
+At the level of runs, a core's costs enter $"Runs"$ only as upper bounds, so
+shorter jobs keep the bound (@fig-sustain(a)). Across a stream, however,
+$"best"$ is a lower bound on the producer's emission, and a shorter job breaks
+it (@fig-sustain(b)); the proofs contain such a
+run.#lean("Check.Example.shorter_job_breaks_best", "proofs/RlmProofs/Check/RunSustain.lean")
+The remedy is to meet $"best"$ by mechanism: state it as 0, with each emission no
+earlier than its job's release, or fix emissions by logical execution time
+@giotto, at the release plus a fixed offset of at least $"best"$. With
+$"best" = 0$ the trace itself supplies the mechanism.
 
-`answer_easier` is about the check. The run-level question is different: does a
-run whose jobs are *shorter than stated* still meet the bound? Within one core
-it does, by construction, because a run's costs enter $"Runs"$ only as upper
-bounds. Across a stream there is one premise that needs long jobs: $"best"$, the
-claim that the producer's emission comes no sooner than $"best"$ after its
-release. A stated $"best" > 0$ is a best-case response, and a shorter job
-breaks it; the proofs include a run that shows exactly this.#lean("Check.Example.shorter_job_breaks_best", "proofs/RlmProofs/Check/RunSustain.lean")
-That is a caveat on a Fact, not a flaw of the check, which prints $"best"$ as
-assumed.
-
-The way out is to meet $"best"$ *by mechanism* instead: state it as 0, with each
-emission no earlier than its job's release, or fix emissions by logical
-execution time, each at its job's release plus a fixed offset of at least
-$"best"$. Neither depends on how long a job runs. And with $"best" = 0$, the
-trace itself supplies the mechanism.
+#figure(
+  grid(columns: (1fr, 1fr), column-gutter: 0.6em,
+    fig-canvas({
+      import cetz.draw: *
+      let sx = 0.72
+      let X(t) = t * sx
+      let ya = 1.6
+      let yb = 0.55
+      content((X(0) - 0.15, ya), text(size: 7pt)[stated costs], anchor: "east")
+      content((X(0) - 0.15, yb), text(size: 7pt)[faster run], anchor: "east")
+      taxis(0, 8, sx, -0.1)
+      wbox(X(0), X(1), ya, h: 0.4)
+      wbox(X(1), X(4), ya, h: 0.4, fl: g2)
+      wbox(X(4), X(5), ya, h: 0.4)
+      wbox(X(5), X(7), ya, h: 0.4, fl: acc)
+      wbox(X(0), X(1), yb, h: 0.4)
+      wbox(X(1), X(3), yb, h: 0.4, fl: g2)
+      wbox(X(3), X(4), yb, h: 0.4, fl: acc)
+      wbox(X(4), X(5), yb, h: 0.4)
+      line((X(7), ya - 0.3), (X(7), yb - 0.3), stroke: (thickness: 0.6pt, dash: "dashed"))
+      content((X(7), ya + 0.2), text(size: 7pt)[$f = 7$], anchor: "south", padding: 0.03)
+      content((X(4), yb + 0.2), text(fill: acc, size: 7pt)[$f = 4 <= 7$], anchor: "south", padding: 0.03)
+      content((X(4), -0.95), [(a) one core: bound kept])
+    }),
+    fig-canvas({
+      import cetz.draw: *
+      let sx = 0.72
+      let X(t) = t * sx
+      let ya = 1.6
+      let yb = 0.55
+      content((X(0) - 0.15, ya), text(size: 7pt)[stated costs], anchor: "east")
+      content((X(0) - 0.15, yb), text(size: 7pt)[faster run], anchor: "east")
+      taxis(0, 7, sx, -0.1)
+      rect((X(0), yb - 0.3), (X(2), ya + 0.3), fill: g2, stroke: none)
+      content((X(1), ya + 0.3), text(size: 7pt)[before $r + "best"$], anchor: "south", padding: 0.03)
+      wbox(X(0), X(3), ya, h: 0.4)
+      wbox(X(0), X(1), yb, h: 0.4)
+      line((X(3), ya + 0.2), (X(3), ya - 0.2), stroke: 1.2pt + acc)
+      content((X(3), ya), text(fill: acc, size: 7pt)[emit], anchor: "west", padding: 0.08)
+      line((X(1), yb + 0.2), (X(1), yb - 0.2), stroke: 1.2pt + acc)
+      content((X(1), yb), text(fill: acc, size: 7pt)[emit $< r + "best"$], anchor: "west", padding: 0.08)
+      content((X(3.5), -0.95), [(b) a stream: $"best"$ broken])
+    }),
+  ),
+  caption: [Shorter jobs. (a) On one core, the example's controller (dark)
+  finishes earlier when the logger and controller run shorter than stated. (b)
+  Across a stream with stated $"best" = 2$, a shorter producer job emits before
+  $r + "best"$, breaking the premise on which the consumer's jitter rests.],
+) <fig-sustain>
 
 #theorem[With no best case stated, the trace meets it][
   If the streams deliver as stated, every emit on the system's trace comes no
@@ -826,166 +1148,187 @@ trace itself supplies the mechanism.
   message that reflects the change.#lean("Link.route_check_sound_cost_free", "proofs/RlmProofs/Check/RunSustain.lean")
 ]
 
-"Delivers as stated" bundles conditions the essay will not spell out one by
-one: every producer job's message reaches the consumer (the stream is
-lossless); a message is one publish; the node, path and endpoint names are
-consistent, each consumer reached by one stream and the first task's outside
-input distinct from every stream's. The headline in the theorem's name is
-careful: no hypothesis here bounds a job's length from below, so the bound
-holds for every run whose jobs take any time up to their costs.
-
-One more trap, at a cache. A faster hop can let an old value arrive after a new
-one and overwrite it.#lean("Check.Example.faster_hop_keeps_old", "proofs/RlmProofs/Check/ChainMonotone.lean")
-A cache keyed on the publish stamp is immune; one that keeps the last arrival
-is safe only when the faster run keeps order. These, too, are proved, with the
-order premise named.
-
-#buys[
-  You can optimise a callback without re-proving anything, and refine a contract
-  with better measurements without fear that a passing build starts failing.
-  Where sustainability does *not* hold, the theory says which premise breaks
-  and what mechanism restores it.
-]
+"Delivers as stated" bundles: every producer job's message reaches the consumer
+(the stream is lossless); a message is one publish; node, path and endpoint
+names are consistent, each consumer is reached by one stream, and the first
+task's outside input is distinct from every stream's. No hypothesis bounds a job's
+length from below, so the bound holds for every run whose jobs take any time up
+to their costs. A related anomaly arises at a cache: a faster hop can let an old
+value arrive after a new one and overwrite
+it.#lean("Check.Example.faster_hop_keeps_old", "proofs/RlmProofs/Check/ChainMonotone.lean")
+A cache keyed on the publish stamp is immune; one keeping the last arrival is
+safe only when the faster run preserves order, and this premise is named in the
+proofs.
 
 = The certificate pipeline
 
-All of this would be an academic exercise if a build could not use it. The last
-link is a protocol between untrusted tools and one trusted one.
+A *producer* analyses a build: nano-ros's build, which runs its own
+response-time analysis on the image it is about to produce, or play_launch's
+response-time engine for Linux systems. For each core it writes one *case*: the
+facts (each task's level, rank, threshold, cost, period and jitter; whether
+anything budgets, suspends, waits a pass or bursts; locks, tails and queues) and
+its claims, each a task, a bound $R$ and the numbers its search found
+(@fig-pipeline).
 
-== Producers and the checker
+The checker, rta-check, is a Lean executable. It decodes a case, evaluates the
+same function `answer` about which Theorem 1 is stated, and prints one line per
+claim; it adds no logic of its own. Its proofs are checked by Lean's kernel, and
+an audit rejects any proof using an axiom beyond propositional extensionality,
+quotient soundness and choice, which excludes `sorry` and any step that trusts
+the compiler instead of the kernel. A producer with a faulty search therefore
+cannot yield a wrong guarantee, only numbers that fail the test. Producer and
+checker are also run against each other on generated cases, which finds bugs but
+proves nothing about a particular build.
 
-A *producer* is any tool that analyses a build. Two exist: nano-ros's build,
-which runs its own response-time analysis on the image it is about to produce,
-and play_launch's response-time engine for Linux systems. Each writes, for every
-core it analysed, one *case*: the facts of the core (each task's level, rank,
-threshold, cost, period and jitter; whether anything budgets, suspends, waits a
-pass or bursts; locks, tails, queues), and its claims, each a task, a bound $R$,
-and the numbers its search found. One case per line:
+#figure(
+  {
+    set text(size: fsize)
+    diagram(
+      spacing: (1.4em, 1.9em),
+      node-stroke: 0.5pt,
+      node-inset: 0.55em,
+      edge-stroke: 0.6pt,
+      node((0, 0), align(center)[nano-ros build\ (own analysis)], name: <p1>),
+      node((2, 0), align(center)[play_launch engine\ (Linux systems)], name: <p2>),
+      node((1, 1), align(center)[case lines: facts, claims $R$,\ found numbers $B, L, s_q, f_q$], name: <case>, fill: g2),
+      node((1, 2), align(center)[*rta-check* evaluates `answer`;\ proofs checked by Lean's kernel], name: <rc>, stroke: 1.2pt + acc),
+      node((0, 3), raw("bounded"), name: <vb>, fill: acc-l),
+      node((1, 3), raw("not_shown"), name: <vn>),
+      node((2, 3), [`unanalysable` (reason)], name: <vu>),
+      node((0, 4), align(center)[Certified: `max_latency`\ holds (Theorems 1, 2)], name: <mb>, stroke: none),
+      node((1, 4), align(center)[these numbers fail;\ nothing proved either way], name: <mn>, stroke: none),
+      node((2, 4), align(center)[a premise is unstated:\ state the Fact], name: <mu>, stroke: none),
+      node((3, 2), align(center)[assumed per stream:\ $"best", d_min, d_max$], name: <as>, stroke: (dash: "dashed")),
+      edge(<p1>, <case>, "-|>", [untrusted], label-side: right),
+      edge(<p2>, <case>, "-|>"),
+      edge(<case>, <rc>, "-|>"),
+      edge(<rc>, <vb>, "-|>"),
+      edge(<rc>, <vn>, "-|>"),
+      edge(<rc>, <vu>, "-|>"),
+      edge(<rc>, <as>, "--|>"),
+      edge(<vb>, <mb>, "->"),
+      edge(<vn>, <mn>, "->"),
+      edge(<vu>, <mu>, "->"),
+    )
+  },
+  caption: [The certificate pipeline. Untrusted producers find numbers; the
+  verified checker only tests them. Each verdict maps back to the contract:
+  `bounded` is a proved `max_latency`, `not_shown` is no claim, and
+  `unanalysable` names the Fact to state. Stated transport numbers are printed
+  as assumed.],
+) <fig-pipeline>
 
-```json
-{"format": 5, "id": "...", "producer": {"name": "...", "version": "..."},
- "facts": {"tasks": [{"level": 0, "rank": 0, "threshold": 0, "cost": 2,
-                      "period": 10, "jitter": 0, "budgeted": false, ...}, ...],
-           "locks": false, "tail": false, "slot": [0, 1]},
- "origin": "actual", "check": "answer", "r_ends": "tail",
- "claims": [{"task": 1, "R": 6,
-             "found": {"blocking": 0, "length": 5, "starts": [2], "ends": [5]}}]}
-```
+`bounded` means that Theorem 1 applies. `not_shown` is a result, not a tool
+failure, and the exit status is 0. `unanalysable` names the premise the theorem
+needs and the case does not give: a budget, a suspension, a lock outside the
+judged protocols, a tail, a burst, an unstated queue, or releases nobody proved.
+The third verdict exists because of the format's central rule: *a premise
+nobody states counts as broken*. An absent field means "not stated", and `false`
+and absent are different answers; the checker never substitutes a convenient
+default, which excludes a zero that reads as "measured to be zero" when it means
+"not measured". `not_shown` calls for a better design or a tighter analysis;
+`unanalysable` calls for a Fact. Each `bounded` is reported with what it
+assumed, and a bound is called *Certified* only when the checker accepted the
+certificate; a bound from the analysis alone is *Analysed*, and only a
+Certified bound is called guaranteed.
 
-The *checker*, rta-check, is a Lean executable. It decodes a case, calls the
-very function `answer` that `answer_sound` is about, and prints one line per
-claim. It adds no logic of its own. Its proofs are checked by Lean's kernel, and
-an audit refuses any proof that uses an axiom beyond the standard three
-(propositional extensionality, quotient soundness and choice), which also rules
-out `sorry` and any step that trusts the compiler instead of the kernel.
+= Limitations
 
-The producer *finds* numbers; the checker *tests* them. A producer with a bug in
-its search does not produce a wrong guarantee: it produces numbers that fail the
-test, and the answer is `not_shown`. Nothing about the guarantee depends on the
-producer being correct. The two are also run against each other on generated
-cases, which finds bugs, but proves nothing about one build; the certificate is
-what does that.
+*Transport.* Each stream's $[d_min, d_max]$, $"best"$ and losslessness are stated
+(Assumption 2); a wrong $d_max$ invalidates every downstream bound. Proofs are
+intended only for configured classes of link (CAN, TSN, a serial line's frame
+time), each as a link with a service curve.
 
-== Three verdicts, and why one of them is "I won't"
+*Executor and platform.* $"Runs"$, the arming premise of late timers and the
+per-worker work conservation of a pinned pool are models of the executor,
+supported by nano-ros's dispatch rule and tests but not proved of its code.
+That the built image matches the plan (each thread's priority and CPU) is
+checked by reading the configuration back, not by a theorem.
 
-```json
-{"id":"rt-engine/bounded/0042","task":1,"answer":"bounded"}
-{"id":"...","task":0,"answer":"not_shown"}
-{"id":"...","task":2,"answer":{"unanalysable":"queue"}}
-{"id":"...","task":0,"answer":{"unanalysable":"releases"}}
-```
+*Numbers.* Costs include kernel overheads and are measured; worst-case
+execution time is a Fact because of timing anomalies @reineke2006. Clock drift,
+wake latency, credit lag and reaction time are stated. Monitors make wrong
+numbers visible and supervision makes some harmless; neither makes them right.
 
-`bounded` means `answer_sound` applies. `not_shown` means the numbers failed;
-the tool's exit status is still 0, because a `not_shown` is a result, not a
-failure of the tool. `unanalysable` names the premise that the theorem needs and
-the case does not give: a budget, a suspension, a lock outside the judged
-protocols, a tail, a burst, an unstated queue, releases nobody proved.
-
-Why have the third verdict at all, instead of folding it into the second?
-Because of the most important rule in the format: *a premise nobody states
-counts as broken.* A field that is absent means "not stated", and `false` and
-absent are different answers. If a producer forgets to say whether a timer
-shares its level with a callback that waits a pass, the checker does not assume
-the convenient answer; it refuses, and says `queue` or `burst`. The failure mode
-this rules out is the silent default, a zero that reads as "measured to be
-zero" when it means "nobody looked". A `not_shown` says the numbers are not good
-enough; an `unanalysable` says no numbers could be, until somebody states a fact.
-The two call for different fixes, so they get different words.
-
-Each `bounded` comes with what it assumed. A system's answer lists, per stream
-that holds, its $"best"$, $d_min$ and $d_max$; a certified route lists its
-streams as assumed lossless. In the plan's terms a bound is *Certified* only when
-the checker accepted the certificate; a bound from the analysis alone is
-*Analysed*, and only a Certified bound may be called guaranteed.
-
-#buys[
-  A build can carry a machine-checked timing argument without trusting the
-  analysis that produced it, and the argument fails loudly, with a reason, the
-  moment a fact it needs is missing. The verdict words are part of the
-  engineering interface: `not_shown` asks for a better design or a tighter
-  analysis, `unanalysable` asks for a fact.
-]
-
-= What is still assumed, and what comes next
-
-A theorem is only as good as its hypotheses, so it is fair to end with them.
-
-*The transport.* The largest assumption is the network's delivery bound. Each
-stream's $[d_min, d_max]$, its $"best"$ and its losslessness are stated, never
-checked, and rta-check prints them as assumed. A wrong $d_max$ makes every
-downstream bound wrong. The plan keeps transport a Fact, measured or configured,
-and intends proofs only for configured classes of link (CAN, TSN, a serial
-line's frame time), each as a link with a service curve.
-
-*The executor and the platform.* The rules of $"Runs"$, the arming premise of
-late timers, the per-worker work conservation of a pinned pool: each is a model
-of what the executor does, supported by nano-ros's dispatch rule and its tests,
-not proved of its code. That the built image is the plan, that each thread got
-its planned priority and CPU, is checked by reading the configuration back, not
-by a theorem.
-
-*The numbers.* Every cost includes the kernel's overheads and is measured;
-worst-case execution time is a Fact because of timing anomalies. Clock drift,
-wake latency, credit lag and reaction time are stated. The facts of a core must
-list everything that runs on it. Monitors make wrong numbers visible, and
-supervision makes some of them harmless; neither makes them right.
-
-*What is refused rather than assumed.* Cycles among streams (a subscriber more
-urgent than its publisher; two chains crossing two cores both ways) are
-refused, because the induction over time that would handle them is not done.
-The stock multi-threaded executor is refused. A multi-threaded pool's reduction
-to a serialised core is proved under a work-conserving dispatch rule, but
-rta-check still refuses a case that names it until the check is wired to that
-theorem. And silence does not compose along a chain from per-hop outage bounds
-alone: the proofs contain two hops that each meet their bound when judged
-alone behind a healthy publisher, and a chain of the two whose end never takes
+*Refused rather than assumed.* Cycles among streams are refused, pending an
+induction over time. The stock multi-threaded executor is refused. A
+multi-threaded pool's reduction to a serialised core is proved under a
+work-conserving dispatch rule, but rta-check refuses such a case until the check
+is connected to that theorem. Silence does not compose along a chain from
+per-hop outage bounds alone: the proofs contain two hops that each meet their
+bound behind a healthy publisher, joined into a chain whose end never takes
 anything.#lean("Compose.Silence.each_hop_alone_meets_max_outage, Compose.Silence.end_takes_nothing", "proofs/RlmProofs/Compose/Silence.lean")
+Open theory includes cycles by induction over time, mode-change transients,
+outage and availability along chains, and overload with budgets.
 
-*Next.* The plan's open items are of two kinds. Theory: cycles by induction over
-time, mode-change transients, outage and availability along a chain once the
-premise about a hop is fixed, overload and budgets. Engineering: transport
-classes as links, more of the platform's overheads as lost supply, and more of
-the producers' output carried end to end into certificates.
+= Related work
 
-== Related work
+No real-time scheduling theory existed in Lean when this work began; mechanised
+real-time theory is otherwise in Rocq (Coq) or Isabelle. The closest is Prosa
+@prosa. ros-contract's abstract response-time theorem and its restricted-supply
+form are ports of Prosa's @abstract-rta @prosa-v06, rewritten in Lean, and its
+notions of sustainability follow @sustainability. The separation of an
+untrusted analyser from a verified checker follows POET @poet, which emits a
+Rocq certificate per bound, and CertiCAN @certican, which certifies the results
+of an industrial CAN analyser. The ROS~2 executor was analysed by Casini et al.
+@casini2019, whose polling points correspond to the passes of §4, and by Tang
+et al. @tang2020; end-to-end analyses of cause-effect chains include
+@becker2017 and, for ROS~2, @teper2022. The starvation of the stock
+multi-threaded executor is shown by Teper et al. @teper2024. The miss window is
+the weakly-hard constraint of Bernat, Burns and Llamosí @bernat2001; contract
+theory in general is surveyed by Benveniste et al. @benveniste2018, and the
+monitors relate to runtime verification @bauer2011.
 
-The proofs are ros-contract's own, written in Lean 4; no real-time scheduling
-theory existed in Lean when they started, while the mechanised work in the field
-is in Rocq (Coq) or Isabelle. The closest is Prosa (Cerqueira, Stutz and
-Brandenburg, ECRTS 2016), the Coq library for response-time analysis.
-ros-contract's abstract response-time theorem and its restricted-supply form
-are ports of Prosa's (abstract RTA, Bozhko and Brandenburg, ECRTS 2020; the
-restricted-supply analysis of Prosa v0.6), rewritten in Lean, and its notions of
-sustainability follow Cerqueira, Nelissen and Brandenburg (ECRTS 2018). The
-fixed-point view of response times is the classic response-time analysis
-literature. The ROS~2 executor has been analysed before, among others by Casini
-et al. (ECRTS 2019) and Tang et al. (RTSS 2020); the weakly-hard miss window is
-Bernat, Burns and Llamosí's (IEEE TC, 2001); and the starvation of the stock
-multi-threaded executor is shown by Teper et al. (IEEE TCAD, 2024).
+= Conclusion
 
-#v(0.8em)
-#align(center, text(style: "italic")[
-  A contract states what must hold. The analysis says why it does. The checker
-  makes sure the why is right. The monitor watches whether the world kept its
-  side of the bargain.
-])
+A contract key is a predicate on traces; the analysis, the checker and the
+monitors are each proved to speak about that predicate, under hypotheses that
+are either proved elsewhere in the development or stated as Facts and printed as
+assumed. @fig-map summarises the result.
+
+#figure(
+  {
+    set text(size: 7.6pt)
+    let lbl(..names) = align(center, names.pos().map(n => raw(n)).join(linebreak()))
+    diagram(
+      spacing: (4.2em, 3.4em),
+      node-stroke: 0.6pt,
+      node-inset: 0.6em,
+      edge-stroke: 0.6pt,
+      node((0, 1), align(center)[*Executor model*\ levels, passes,\ late timers], name: <ex>, width: 7.5em),
+      node((2, 1), align(center)[*Response-time theory*\ busy windows,\ fixed points, supply], name: <th>, width: 8.5em),
+      node((4, 1), align(center)[*Contract keys*\ PathLatency, Miss,\ Ftti], name: <co>, width: 7.5em, fill: acc-l),
+      node((0, 2.4), align(center)[*Measurement*\ costs, clock readings], name: <me>, width: 7.5em),
+      node((2, 2.4), align(center)[*Monitors*\ miss judge, watchdog], name: <mo>, width: 8.5em),
+      node((4, 2.4), align(center)[*Enforcement*\ supervision, fallback], name: <en>, width: 7.5em),
+      node((0, 0), [executor keeps $"Runs"$], name: <pr>, stroke: (dash: "dashed")),
+      node((2, 0), align(center)[transport $[d_min, d_max]$, $"best"$;\ complete task list], name: <pt>, stroke: (dash: "dashed")),
+      node((1, 3.4), [costs $C$ (measured)], name: <pc>, stroke: (dash: "dashed")),
+      node((3, 3.4), align(center)[clock rate $rho$, offset $theta$,\ wake $lambda$, reaction $R$], name: <pk>, stroke: (dash: "dashed")),
+      edge(<ex>, <th>, "-|>", lbl("order_of_passes", "set_late_sound"), label-side: left),
+      edge(<th>, <co>, "-|>", lbl("answer_sound", "pathLatency_of_answer", "system_sound"), label-side: left),
+      edge(<me>, <th>, "-|>", lbl("answer_easier"), label-pos: 0.5, label-side: left, label-angle: auto, label-sep: 0.3em),
+      edge(<me>, <mo>, "-|>", lbl("truncated_drift"), label-side: right),
+      edge(<mo>, <co>, "-|>", lbl("miss_report_sound", "miss_silence_proves", "silence_within_ftti_charged"), label-pos: 0.5, label-side: left, label-angle: auto, label-sep: 0.4em),
+      edge(<mo>, <en>, "-|>", lbl("supervised_path_met", "supervised_take_met"), label-side: right),
+      edge(<en>, <co>, "-|>", lbl("overrun_within_ftti"), label-side: right),
+      edge(<pr>, <ex>, "--|>", stroke: luma(100)),
+      edge(<pt>, <th>, "--|>", stroke: luma(100)),
+      edge(<pc>, <me>, "--|>", stroke: luma(100)),
+      edge(<pc>, <th>, "--|>", stroke: luma(100)),
+      edge(<pk>, <mo>, "--|>", stroke: luma(100)),
+      edge(<pk>, <en>, "--|>", stroke: luma(100)),
+    )
+  },
+  placement: none,
+  caption: [A map of the proofs. Solid edges are theorems (Lean names) that
+  carry a guarantee from one part to another; every path ends at the contract
+  keys. Dashed boxes are premises stated rather than proved, and dashed edges
+  show where each enters.],
+) <fig-map>
+
+#v(0.5em)
+#set text(size: 9pt)
+#bibliography("from-proofs-to-the-platform.yml", title: "References", style: "ieee")
+#text(size: 8pt, style: "italic")[Titles in square brackets are descriptive,
+as recorded in the repository's design documents.]
