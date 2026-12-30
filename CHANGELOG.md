@@ -8,6 +8,13 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.89 (unreleased)
 
+- **`rta-check` checks a timer armed late (#220).** In formats 5 and up, a
+  task may state `set_late: {section, base_jitter}`, and its stated jitter
+  must already include the lateness. The check computes the lateness from
+  the more urgent tasks and refuses the case unless the lateness is below
+  the period and the jitter covers it (`setLateOk`, sound by
+  `set_late_sound`). 5 `set-late-` goldens.
+
 - **Timers armed late by the executor (#220).** `Rta.SetLate`: where the executor arms a timer's release after a section of at most `s` at the timer's level, preempted only by more urgent work, from at most `J0` after the nominal release (`Armed`), and `s + Σ (eta(T, J, L) + burst − 1) · C ≤ L` over the more urgent loads (`urgent_window`), every release is within `J0 + L` of its nominal point (`late_by`, `releases_of_le`). `Check.SetLate.setLateOk` computes the least positive such `L` by iteration (`lateness_least`), refuses unless it is below the period and the stated jitter covers `J0 + L`, and `set_late_sound` makes that jitter a sound release premise. The key `set_late` needs no new format number: the stated jitter already includes the lateness. Controls in `Check.SetLateExample`: certified, a section one longer with the same jitter refused, and a lateness reaching the period refused; `premises_hold` shows a run that keeps the premise.
 
 ## v0.3.88 - 2026-12-30

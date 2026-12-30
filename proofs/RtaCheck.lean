@@ -14,6 +14,7 @@ import RlmProofs.Check.GlobalIrqHeld
 import RlmProofs.Check.GlobalIrqMoves
 import RlmProofs.Check.GlobalNp
 import RlmProofs.Check.GlobalLock
+import RlmProofs.Check.SetLate
 import RlmProofs.Rta.PoolSporadic
 import RlmProofs.Check.PoolBelow
 import RlmProofs.Check.PoolBelowWithin
@@ -255,6 +256,29 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
     tasks := tasks.push (← taskIn fmt inSystem ts[m] s!"facts.tasks[{m}].")
   let n := tasks.size
   let get (i : Fin n) : TaskIn := tasks[i.val]'(by omega)
+  -- Since v0.3.89 (rlm #220): a timer its executor may arm late states
+  -- `set_late: {section, base_jitter}`, and its stated `jitter` must already
+  -- cover the lateness. The lateness is checked against the more urgent
+  -- tasks' stated jitters (`Check.SetLate.setLateOk`, sound by
+  -- `set_late_sound`).
+  for h : m in [0:ts.size] do
+    let p := s!"facts.tasks[{m}].set_late."
+    match ts[m].getObjVal? "set_late" with
+    | .error _ | .ok .null => pure ()
+    | .ok sl =>
+      unless fmt ≥ 5 do throw s!"facts.tasks[{m}].set_late: read from format 5"
+      let sec ← nat sl p "section"
+      let j0 ← nat sl p "base_jitter"
+      let some me := tasks[m]? | throw s!"{p}: no task {m}"
+      let mut loads : List RlmProofs.Rta.SetLate.Load := []
+      for h2 : i in [0:tasks.size] do
+        let t := tasks[i]
+        if t.task.level < me.task.level then
+          if t.bursts == some true then
+            throw s!"{p}section: more urgent task {i} bursts, so its arrivals in a window are not stated"
+          loads := loads ++ [{ cost := t.task.cost, period := t.task.period, jitter := t.task.jitter }]
+      unless RlmProofs.Check.SetLate.setLateOk loads me.task.period sec j0 me.task.jitter do
+        throw s!"{p}section: not shown that the timer is armed within its jitter; with section {sec} and base_jitter {j0}, either the lateness reaches the period {me.task.period} or base_jitter plus the lateness exceeds the stated jitter {me.task.jitter}"
   let slot ← match facts.getObjVal? "slot" with
     | .error _ | .ok .null => pure none
     | .ok v => do

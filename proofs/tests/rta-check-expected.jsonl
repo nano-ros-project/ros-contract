@@ -474,3 +474,8 @@
 {"error":"facts.cluster.locks[0].implementation: missing","id":"lock-err-implementation"}
 {"error":"facts.cluster.locks: 3 fifo_suspend locks on 2 CPUs; more locks than CPUs is not analysed yet","id":"lock-err-more-than-cpus"}
 {"error":"facts.cluster.locks[0].protocol: fifo_suspend is read only in format 16","id":"lock-err-format15"}
+{"answer":"bounded","id":"set-late-certified","task":0}
+{"error":"facts.tasks[1].set_late.section: not shown that the timer is armed within its jitter; with section 4 and base_jitter 1, either the lateness reaches the period 20 or base_jitter plus the lateness exceeds the stated jitter 6","id":"set-late-one-more"}
+{"error":"facts.tasks[1].set_late.section: not shown that the timer is armed within its jitter; with section 3 and base_jitter 1, either the lateness reaches the period 5 or base_jitter plus the lateness exceeds the stated jitter 10","id":"set-late-period"}
+{"error":"facts.tasks[1].set_late.section: more urgent task 0 bursts, so its arrivals in a window are not stated","id":"set-late-burst"}
+{"error":"facts.tasks[1].set_late: read from format 5","id":"set-late-format4"}

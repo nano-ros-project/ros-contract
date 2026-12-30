@@ -525,6 +525,24 @@ never nested.
 The `lock-` cases show a lock that overruns a claim and one that fits, two
 hold lengths, a less urgent lock user with no claim, and the decode errors.
 
+**A timer armed late** (since v0.3.89, rlm #220). In formats 5 and up, a
+task may state `"set_late": {"section": s, "base_jitter": J0}`. Its executor
+reads the clock, computes the next timeout and sleeps, and more urgent work
+can preempt it in between, so the timer is armed late. The task's stated
+`jitter` must already include that lateness. The check computes `L`, the
+least positive `L` with `s + Σ (η(T, J, L))·C ≤ L` over the strictly more
+urgent tasks (a lower `level`), using their stated jitters. It refuses the
+case with a decode error unless `L` is below the task's period and
+`J0 + L ≤ jitter` (`Check.SetLate.setLateOk`, sound by `set_late_sound`).
+A more urgent task with `"bursts": true` is a decode error, since its
+arrivals in a window are not stated. An older binary ignores the key and
+still uses the stated jitter, which already includes the lateness, so its
+answers stay sound. Realizer premise: the executor arms the next release
+after a section of at most `s` at the task's level, preempted only by more
+urgent work. The `set-late-` cases show a certified timer, its twin with a
+section one longer, a lateness that reaches the period, and the decode
+errors.
+
 **Format 14** (rlm #208) is a core on one CPU of a pool's set, **below the
 pool**: a thread at a priority under the pool's, on a CPU the pool's workers
 also run on. It joins a format-11 pool and a format-5 core:
