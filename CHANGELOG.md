@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.93 - (unreleased)
+## v0.3.93 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.93; the workspace version stays 0.51.0.
 
 - **Nested sections on single-level plain locks are judged.** A core whose
   locks are all plain, each with every taker on one level, may now state
