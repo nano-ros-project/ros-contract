@@ -136,3 +136,6 @@ import RlmProofs.Check.GlobalNpExample
 import RlmProofs.Rta.GlobalLock
 import RlmProofs.Check.GlobalLock
 import RlmProofs.Check.GlobalLockExample
+import RlmProofs.Rta.SetLate
+import RlmProofs.Check.SetLate
+import RlmProofs.Check.SetLateExample

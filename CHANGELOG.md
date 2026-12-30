@@ -6,6 +6,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.89 (unreleased)
+
+- **Timers armed late by the executor (#220).** `Rta.SetLate`: where the executor arms a timer's release after a section of at most `s` at the timer's level, preempted only by more urgent work, from at most `J0` after the nominal release (`Armed`), and `s + Σ (eta(T, J, L) + burst − 1) · C ≤ L` over the more urgent loads (`urgent_window`), every release is within `J0 + L` of its nominal point (`late_by`, `releases_of_le`). `Check.SetLate.setLateOk` computes the least positive such `L` by iteration (`lateness_least`), refuses unless it is below the period and the stated jitter covers `J0 + L`, and `set_late_sound` makes that jitter a sound release premise. The key `set_late` needs no new format number: the stated jitter already includes the lateness. Controls in `Check.SetLateExample`: certified, a section one longer with the same jitter refused, and a lateness reaching the period refused; `premises_hold` shows a run that keeps the premise.
+
 ## v0.3.88 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.88; the workspace version stays 0.51.0, since
