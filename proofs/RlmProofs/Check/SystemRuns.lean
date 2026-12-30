@@ -86,13 +86,15 @@ def answers (k : Case5) (rel : Nat → Bool) : Array (Nat × Answer) :=
 /-- Each claim's task and `R`. -/
 def claimed (k : Case5) : Array (Nat × Nat) := k.claims.map fun x => (x.1.val, x.2.1)
 
-/-- The `R` of task `m`'s claim when it is answered `bounded`. -/
+/-- The `R` of task `m`'s claim when it is answered `bounded`. Only that
+claim is answered: a system asks this once per stream and round, and
+answering every claim each time made the check slow. -/
 def bound (k : Case5) (rel : Nat → Bool) (m : Nat) : Option Nat :=
-  match k.claimed.find? (·.1 == m) with
+  match k.claims.find? (fun x => x.1.val == m) with
   | none => none
-  | some (_, R) =>
-    match (k.answers rel).find? (·.1 == m) with
-    | some (_, .bounded) => some R
+  | some x =>
+    match withReleases k.f (fun i => rel i.val) x.1 (k.bare x) with
+    | .bounded => some x.2.1
     | _ => none
 
 /-- What the system check reads of the case. -/
@@ -105,38 +107,22 @@ def view (k : Case5) : CaseView where
 theorem bound_some {k : Case5} {rel : Nat → Bool} {m R : Nat} (h : k.bound rel m = some R) :
     ∃ x, k.claims.find? (fun x => x.1.val == m) = some x ∧ x.2.1 = R ∧
       withReleases k.f (fun i => rel i.val) x.1 (k.bare x) = .bounded := by
-  unfold bound claimed answers at h
-  rw [Array.find?_map, Array.find?_map] at h
-  have hp : ((fun (y : Nat × Nat) => y.1 == m) ∘ fun (x : Fin k.n × Nat × Found) => (x.1.val, x.2.1)) =
-      fun x => x.1.val == m := rfl
-  have hq : ((fun (y : Nat × Answer) => y.1 == m) ∘
-      fun (x : Fin k.n × Nat × Found) =>
-        (x.1.val, withReleases k.f (fun i => rel i.val) x.1 (k.bare x))) = fun x => x.1.val == m := rfl
-  rw [hp, hq] at h
+  unfold bound at h
   cases hx : k.claims.find? (fun x => x.1.val == m) with
   | none => simp [hx] at h
   | some x =>
-    simp only [hx, Option.map_some] at h
+    rw [hx] at h
     refine ⟨x, rfl, ?_⟩
-    split at h
-    · next ha =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at ha
-      exact ⟨Option.some.inj h, ha.2⟩
-    · exact absurd h (by simp)
+    cases ha : withReleases k.f (fun i => rel i.val) x.1 (k.bare x) <;> simp [ha] at h
+    exact ⟨h, rfl⟩
 
 theorem bound_of {k : Case5} {rel : Nat → Bool} {m : Nat} {x : Fin k.n × Nat × Found}
     (hx : k.claims.find? (fun x => x.1.val == m) = some x)
     (ha : withReleases k.f (fun i => rel i.val) x.1 (k.bare x) = .bounded) :
     k.bound rel m = some x.2.1 := by
-  unfold bound claimed answers
-  rw [Array.find?_map, Array.find?_map]
-  have hp : ((fun (y : Nat × Nat) => y.1 == m) ∘ fun (x : Fin k.n × Nat × Found) => (x.1.val, x.2.1)) =
-      fun x => x.1.val == m := rfl
-  have hq : ((fun (y : Nat × Answer) => y.1 == m) ∘
-      fun (x : Fin k.n × Nat × Found) =>
-        (x.1.val, withReleases k.f (fun i => rel i.val) x.1 (k.bare x))) = fun x => x.1.val == m := rfl
-  rw [hp, hq, hx]
-  simp [ha]
+  unfold bound
+  rw [hx]
+  simp only [ha]
 
 /-- More releases proved never take a `bounded` away. -/
 theorem withReleases_mono {n : Nat} {f : CoreFacts n} {rel rel' : Fin n → Bool} {i : Fin n}

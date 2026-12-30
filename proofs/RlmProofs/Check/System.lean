@@ -106,6 +106,71 @@ def holds (cs : Array CaseView) (ss : Array StreamFacts) : Nat → Bool :=
 def systemRel (cs : Array CaseView) (ss : Array StreamFacts) (ci : Nat) : Nat → Bool :=
   relOf cs ss (holds cs ss) ci
 
+/-! ## The same rounds, each computed once
+
+`established` reads round `k` afresh at every look-up in round `k + 1`, so
+evaluated as written its cost grows exponentially with the number of
+rounds. `tabulate` keeps each round as an array of answers instead, and
+`tabulate_getD` shows it answers the same. `rta-check` runs `holdsTab`;
+`holdsTab_getD` and `relOf_holdsTab` carry every theorem about `holds` and
+`systemRel` over to it. -/
+
+/-- Rounds of `step`, from "none", as a function. -/
+def rounds (step : (Nat → Bool) → Nat → Bool) : Nat → Nat → Bool
+  | 0 => fun _ => false
+  | k + 1 => step (rounds step k)
+
+/-- The same rounds, each kept as an array of the answers for `0` to `n - 1`. -/
+def tabulate (n : Nat) (step : (Nat → Bool) → Nat → Bool) : Nat → Array Bool
+  | 0 => Array.replicate n false
+  | k + 1 =>
+    let prev := tabulate n step k
+    Array.ofFn (n := n) fun s => step (fun i => prev.getD i false) s.1
+
+/-- Where `step` answers `false` from `n` on, the arrays answer as the rounds do. -/
+theorem tabulate_getD {n : Nat} {step : (Nat → Bool) → Nat → Bool}
+    (hout : ∀ f s, n ≤ s → step f s = false) :
+    ∀ k s, (tabulate n step k).getD s false = rounds step k s := by
+  intro k
+  induction k with
+  | zero =>
+    intro s
+    by_cases h : s < n
+    · simp [tabulate, rounds, Array.getD, h]
+    · simp [tabulate, rounds, Array.getD, h]
+  | succ k ih =>
+    intro s
+    have hp : (fun i => (tabulate n step k).getD i false) = rounds step k := funext ih
+    rw [rounds, ← hp]
+    by_cases h : s < n
+    · simp only [tabulate, Array.getD, Array.size_ofFn, h, dite_true, Array.getInternal_eq_getElem,
+        Array.getElem_ofFn]
+    · rw [hout _ s (by omega)]
+      simp [tabulate, Array.getD, h]
+
+theorem established_eq_rounds (cs : Array CaseView) (ss : Array StreamFacts) :
+    ∀ k, established cs ss k = rounds (streamHolds cs ss) k
+  | 0 => rfl
+  | k + 1 => by rw [established, rounds, established_eq_rounds cs ss k]
+
+/-- The streams that hold, as `rta-check` computes them. -/
+def holdsTab (cs : Array CaseView) (ss : Array StreamFacts) : Array Bool :=
+  tabulate ss.size (streamHolds cs ss) (ss.size + 1)
+
+theorem holdsTab_getD (cs : Array CaseView) (ss : Array StreamFacts) (s : Nat) :
+    (holdsTab cs ss).getD s false = holds cs ss s := by
+  have hout : ∀ f s, ss.size ≤ s → streamHolds cs ss f s = false := by
+    intro f s h
+    simp [streamHolds, Array.getElem?_eq_none h]
+  rw [holdsTab, tabulate_getD hout, holds, established_eq_rounds]
+
+/-- `rta-check`'s releases for a system are `systemRel`'s. -/
+theorem relOf_holdsTab (cs : Array CaseView) (ss : Array StreamFacts) :
+    relOf cs ss (fun s => (holdsTab cs ss).getD s false) = systemRel cs ss := by
+  funext ci m
+  have : (fun s => (holdsTab cs ss).getD s false) = holds cs ss := funext (holdsTab_getD cs ss)
+  rw [this, systemRel]
+
 /-! ## What holds -/
 
 theorem relOf_mono {cs : Array CaseView} {ss : Array StreamFacts} {e e' : Nat → Bool}

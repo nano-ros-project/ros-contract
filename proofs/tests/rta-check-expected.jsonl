@@ -480,3 +480,15 @@
 {"error":"facts.tasks[1].set_late.section: more urgent task 0 bursts, so its arrivals in a window are not stated","id":"set-late-burst"}
 {"error":"facts.tasks[1].set_late: read from format 5","id":"set-late-format4"}
 {"error":"facts.tasks[1].np: np, requests and nests are read only in formats 15 and 16","id":"nests-err-format12"}
+{"answer":"bounded","id":"system-line-12-c","task":0}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":1}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":2}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":3}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":4}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":5}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":6}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":7}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":8}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":9}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":10}
+{"answer":{"unanalysable":"releases"},"id":"system-line-12-c","task":11}

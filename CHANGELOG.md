@@ -6,6 +6,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.91 - (unreleased)
+
+- **`rta-check` answers a system in polynomial time.** The streams that
+  hold were computed round by round, but each round re-read the one before
+  at every look-up, so a system whose streams do not all hold took time
+  exponential in its tasks: five tasks in a line did not finish. Each round
+  is now kept once (`holdsTab`, `jointOkTab`), and a stream asks its
+  producer's claim alone instead of every claim of the case. The answers are
+  the same, proved (`relOf_holdsTab`, `jointOkTab_eq`); every golden answers
+  as before, and a new one has twelve tasks in a line, the first stream short.
+
 ## v0.3.90 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.90; the workspace version stays 0.51.0, since

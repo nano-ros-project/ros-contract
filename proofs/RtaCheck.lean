@@ -581,8 +581,13 @@ where
     -- Format 13 (rlm #206): the streams judged jointly (`Check/SystemJoint.lean`,
     -- `joint_sound_rules`). Where the joint check fails, the system is
     -- answered as format 6, whose answers stay sound (`system_sound`).
-    let joint := fmt == 13 && streamsOk cs5 streams && jointOk (views cs5) streams
-    let rel := if joint then jointRel (views cs5) streams else systemRel (views cs5) streams
+    -- Each round of streams is computed once (`holdsTab`, `jointOkTab`); they
+    -- answer as `holds` and `jointOk` (`relOf_holdsTab`, `jointOkTab_eq`), and
+    -- evaluating those as written takes time exponential in the streams.
+    let tab := holdsTab (views cs5) streams
+    let est : Nat → Bool := fun s => tab.getD s false
+    let joint := fmt == 13 && streamsOk cs5 streams && jointOkTab (views cs5) streams
+    let rel := if joint then jointRel (views cs5) streams else relOf (views cs5) streams est
     let mut out := #[]
     if fmt == 13 then
       out := out.push (Json.mkObj [("id", id), ("joint", if joint then "holds" else "not_shown")])
@@ -593,7 +598,7 @@ where
     -- What a stream that holds takes on trust: the producer's best case
     -- (where above 0) and the delivery range. Nothing checks them, and one
     -- overstated makes the consumer's jitter too small.
-    let held : Nat → Bool := if joint then fun _ => true else holds (views cs5) streams
+    let held : Nat → Bool := if joint then fun _ => true else est
     for h : k in [0:streams.size] do
       if held k then
         let st := streams[k]

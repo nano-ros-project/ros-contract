@@ -171,6 +171,35 @@ anchored. -/
 def jointOk (cs : Array CaseView) (ss : Array StreamFacts) : Bool :=
   (List.range ss.size).all fun s => hopJoint cs ss s && anchored cs ss ss.size s
 
+/-- One round of `anchored`. -/
+def anchorStep (cs : Array CaseView) (ss : Array StreamFacts) (g : Nat → Bool) (s : Nat) : Bool :=
+  match ss[s]? with
+  | none => false
+  | some st =>
+    ((cs[st.producer.1]?).map (·.stated st.producer.2)).getD false ||
+      (List.range ss.size).any fun s' => g s' && (ss[s']?).any (·.consumer == st.producer)
+
+theorem anchored_eq_rounds (cs : Array CaseView) (ss : Array StreamFacts) :
+    ∀ k, anchored cs ss k = rounds (anchorStep cs ss) k
+  | 0 => rfl
+  | k + 1 => by
+    funext s
+    rw [anchored, rounds, ← anchored_eq_rounds cs ss k]
+    rfl
+
+/-- **The joint check, each round computed once** (`tabulate`), as `rta-check`
+runs it; `jointOkTab_eq` shows it answers as `jointOk`. -/
+def jointOkTab (cs : Array CaseView) (ss : Array StreamFacts) : Bool :=
+  let a := tabulate ss.size (anchorStep cs ss) ss.size
+  (List.range ss.size).all fun s => hopJoint cs ss s && a.getD s false
+
+theorem jointOkTab_eq (cs : Array CaseView) (ss : Array StreamFacts) :
+    jointOkTab cs ss = jointOk cs ss := by
+  have hout : ∀ f s, ss.size ≤ s → anchorStep cs ss f s = false := by
+    intro f s h
+    simp [anchorStep, Array.getElem?_eq_none h]
+  simp only [jointOkTab, jointOk, tabulate_getD hout, anchored_eq_rounds]
+
 /-! ## A run of the system -/
 
 /-- **What a run keeps** for the joint check: each core's executor rules, the
