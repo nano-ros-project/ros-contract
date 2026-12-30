@@ -6,7 +6,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.90 - (unreleased)
+## v0.3.90 - 2026-12-30
+
+GRAMMAR_VERSION moves to 0.3.90; the workspace version stays 0.51.0, since
+the new crate adds API and breaks none.
 
 - **A crate for the certificate format, `ros-launch-manifest-cert`.**
   Typed `rta-check` cases for formats 1 to 16 (`CoreCase`, `TwcaCase`,
