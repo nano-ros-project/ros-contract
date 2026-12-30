@@ -6,6 +6,22 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.96 (unreleased)
+
+- **A route can cross a sampled hop (#225 (A), the Lean half of format 19).**
+  A sampled hop is a stream into a cache, read by a timer task. Cache
+  streams are kept apart from the system's streams. The reader states a
+  maximum tick gap `Tmax`, and arrivals in emission order are derived from
+  the case facts. The hop is charged `R + dmax + Tmax + J`.
+  - Freshness is proved on job indices along the whole route, so a timer
+    hop needs no premise about later messages.
+  - `sampledCheck` and `sampledEntryCheck` check the route, sound by
+    `sampled_route_sound` and `sampled_entry_sound`.
+  - The proofs run on the system trace with its caches, which equals
+    today's trace when no cache stream is used.
+
+  The decoder and goldens follow separately.
+
 ## v0.3.95 - 2026-12-31
 
 GRAMMAR_VERSION moves to 0.3.95; the workspace version stays 0.51.0.
