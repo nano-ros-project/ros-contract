@@ -90,6 +90,12 @@ as `"ceiling"` at `l`. That rests on a premise the realizer monitors
 to a job of the same level while holding, and no mutex shared with another
 process (`meta.middleware_env` is the evidence for the last). A plain lock with
 takers on two levels or more, or with none, stays `unanalysable lock`.
+Since v0.3.93, `"nested": true` is judged too when every lock of the core is
+plain with all its takers on one level: no taker ever waits for such a lock,
+whatever it already holds, so a nested section only lengthens the section
+around it, and each stated section must include the sections nested inside
+it. With any other lock, `nested: true` stays `unanalysable lock`. An older
+binary answers those cases `unanalysable lock`, which is sound.
 Otherwise `locks: true` stays `unanalysable lock`, as in formats 1 and 2. A
 format 1 or 2 case that names `lock_facts` or `nested` is a decode error.
 Every format 1 and 2 case has the same answer under format 3. A format 3 to

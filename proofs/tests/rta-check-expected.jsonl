@@ -510,3 +510,12 @@
 {"error":"facts.cluster.locks[0].protocol: pi is read only in format 17","id":"pi-err-format16"}
 {"error":"facts.cluster.locks: a pi lock and a fifo_suspend lock in one cluster are not analysed together","id":"pi-err-with-suspend"}
 {"error":"facts.cluster.locks[0].implementation: missing","id":"pi-err-implementation"}
+{"answer":"bounded","id":"lock1-plain-one-level-nested","task":0}
+{"answer":"bounded","id":"lock1-plain-one-level-nested","task":1}
+{"answer":"bounded","id":"lock1-plain-one-level-nested","task":2}
+{"answer":{"unanalysable":"lock"},"id":"lock1-nested-with-ceiling-refused","task":0}
+{"answer":{"unanalysable":"lock"},"id":"lock1-nested-with-ceiling-refused","task":1}
+{"answer":{"unanalysable":"lock"},"id":"lock1-nested-with-ceiling-refused","task":2}
+{"answer":{"unanalysable":"lock"},"id":"lock1-plain-two-levels-nested-refused","task":0}
+{"answer":{"unanalysable":"lock"},"id":"lock1-plain-two-levels-nested-refused","task":1}
+{"answer":{"unanalysable":"lock"},"id":"lock1-plain-two-levels-nested-refused","task":2}

@@ -677,6 +677,23 @@ theorem LockFacts.Easier.ceilingIn (hf : f'.Easier f) {L' L : LockFacts n} (hL :
   unfold LockFacts.ceilingIn
   rw [hL.protocol, hL.oneLevel hf, hL.ceiling]
 
+theorem CoreFacts.Easier.allPlainOneLevel (hf : f'.Easier f) (h : Check.allPlainOneLevel f = true) :
+    Check.allPlainOneLevel f' = true := by
+  unfold Check.allPlainOneLevel at h ⊢
+  refine Pw.all_of (fun L' L hL hq => ?_) hf.lockFacts h
+  rw [hL.protocol, hL.oneLevel hf]
+  exact hq
+
+theorem CoreFacts.Easier.nestedOk (hf : f'.Easier f)
+    (h : f.nested = some false ∨ f.nested = some true ∧ Check.allPlainOneLevel f = true) :
+    f'.nested = some false ∨ f'.nested = some true ∧ Check.allPlainOneLevel f' = true := by
+  rcases hf.nested with he | he
+  · rw [he]
+    rcases h with h | ⟨h, hp⟩
+    · exact .inl h
+    · exact .inr ⟨h, hf.allPlainOneLevel hp⟩
+  · exact .inl he
+
 include hf
 
 theorem CoreFacts.Easier.locksOk (h : Check.locksOk f = true) : Check.locksOk f' = true := by
@@ -688,7 +705,7 @@ theorem CoreFacts.Easier.locksOk (h : Check.locksOk f = true) : Check.locksOk f'
       simp only [Check.locksJudged, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h ⊢
       obtain ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩ := h
       refine ⟨⟨⟨by rw [hl]; exact h₁, by rw [hf.lockFacts.isEmpty_eq]; exact h₂⟩,
-        hf.nested.some_false h₃⟩, ?_⟩
+        by simpa using hf.nestedOk (by simpa using h₃)⟩, ?_⟩
       refine Pw.all_of (fun L' L hL hq => ?_) hf.lockFacts h₄
       simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at hq ⊢
       obtain ⟨hp, hq⟩ := hq

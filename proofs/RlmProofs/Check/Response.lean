@@ -226,12 +226,20 @@ def LockFacts.ceilingIn (task : Fin n → Task) (L : LockFacts n) : Nat :=
   | .plain, some l => l
   | _, _ => L.ceiling
 
-/-- The locks are judged (rlm #124): stated, none nested, each under a ceiling
-protocol or priority inheritance with a ceiling at least as urgent as every
-taker, or plain with every taker on one level (rlm #138, `LockFacts.ceilingIn`),
-and every taker's section stated. -/
+/-- Every lock is plain with all its takers on one level (rlm #138). -/
+def allPlainOneLevel (f : CoreFacts n) : Bool :=
+  f.lockFacts.all fun L => decide (L.protocol = .plain) && (L.oneLevel f.task).isSome
+
+/-- The locks are judged (rlm #124): stated, each under a ceiling protocol or
+priority inheritance with a ceiling at least as urgent as every taker, or
+plain with every taker on one level (rlm #138, `LockFacts.ceilingIn`), and
+every taker's section stated; none nested, unless every lock is plain on one
+level. There no taker ever waits for a lock (`SingleLevelPlain.never_waits`),
+whatever it holds while it asks, so a nested section only lengthens the
+section around it, which the stated section must then include. -/
 def locksJudged (f : CoreFacts n) : Bool :=
-  decide (f.locks = some true) && !f.lockFacts.isEmpty && decide (f.nested = some false) &&
+  decide (f.locks = some true) && !f.lockFacts.isEmpty &&
+    (decide (f.nested = some false) || decide (f.nested = some true) && allPlainOneLevel f) &&
     f.lockFacts.all fun L => (decide (L.protocol = .ceiling ∨ L.protocol = .inherit) ||
         decide (L.protocol = .plain) && (L.oneLevel f.task).isSome) &&
       L.takers.all fun p => p.2.isSome && decide (L.ceilingIn f.task ≤ (f.task p.1).level)

@@ -6,6 +6,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.93 - (unreleased)
+
+- **Nested sections on single-level plain locks are judged.** A core whose
+  locks are all plain, each with every taker on one level, may now state
+  `"nested": true`: no taker ever waits for such a lock whatever it already
+  holds (`SingleLevelPlain.never_waits`), so a nested section only lengthens
+  the section around it, which the stated section must include. The proof
+  never read `nested`; only the check's gate changes (`locksJudged`,
+  `allPlainOneLevel`), and monotonicity is re-proved. With any other lock,
+  `nested: true` stays `unanalysable lock`. Three new goldens.
+
 ## v0.3.92 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.92; the workspace version stays 0.51.0.
