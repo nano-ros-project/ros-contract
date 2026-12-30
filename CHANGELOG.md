@@ -6,6 +6,23 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.92 (unreleased)
+
+- **Priority-inheritance mutexes on a global-FP cluster are proved (#151,
+  P2).** A pthread `PTHREAD_PRIO_INHERIT` mutex or Linux `rt_mutex` holder
+  can be preempted by work above the priority it inherits, so its holds are
+  bounded by service, not by wall-clock time. A claim is now charged its
+  held charge plus:
+  - the instants within the dispatch lag of each lock request and grant;
+  - one less urgent hold per request;
+  - the holds of more urgent tasks on locks it uses;
+  - the holds of less urgent tasks on locks with a user above it, undivided.
+
+  Each is bounded by stated per-hold service (`global_pi_sound`). The check
+  is `answerPi`, sound by `answer_pi_sound`; with no locks it answers as
+  format 16 does. The `rta-check` decoder for format 17 (locks of protocol
+  `pi`) follows separately.
+
 ## v0.3.91 - 2026-12-30
 
 GRAMMAR_VERSION moves to 0.3.91; the workspace version stays 0.51.0.
