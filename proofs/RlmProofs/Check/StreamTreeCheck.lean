@@ -189,8 +189,10 @@ soundness argument handles. A tree that is not covered is not shown, and its
 members are charged as tasks in no tree.
 * every member's level is orderly (`orderly`: no bursts, no waits, no shared
   queue), so no behind count from passes and no extra jobs from a burst;
-* every member is stated not to suspend, so a pending member keeps the CPU
-  working;
+* every task of the case is stated not to suspend and not to be budgeted,
+  its locks are as format 5 asks (`locksOk`) and it states no tail, the
+  conditions under which the executor's rules give `ObeysCut` (`RunsCut`);
+  in particular a pending member keeps the CPU working;
 * no lock of the case is priority-inheriting (`inheritOf`), so blocking is
   one section per path member;
 * a job is done when it completes (not `r_ends: "callback"`) and there is no
@@ -204,11 +206,11 @@ def treeCovered (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Bool
   | none => false
   | some k =>
     k.f.core?.isSome && !inheritOf k.f && !k.toCallback && k.tc.isNone &&
+      (List.finRange k.n).all (fun m => k.f.budgeted m == some false && k.f.suspends m == some false) &&
+      locksOk k.f && k.f.tail == some false &&
       (treeMembers ss tr).all fun m =>
         m.1 == tr.1.1 &&
-          if h : m.2 < k.n then
-            orderly k.f (k.f.task ⟨m.2, h⟩).level && k.f.suspends ⟨m.2, h⟩ == some false
-          else false
+          if h : m.2 < k.n then orderly k.f (k.f.task ⟨m.2, h⟩).level else false
 
 /-- The spec of a tree, read off its case. -/
 def treeSpec (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Option TreeSpec := do
@@ -230,8 +232,9 @@ bound `R_m` of each member (root first), or `none`.
 
 The trees of one case are solved together. A case's trees all get `none` when
 a non-tree task they charge has no bound in `rTau`, when a tree cannot be read
-off its case, or when the vector does not settle within `horizon ci` in
-`fuel` rounds: one tree's bound enters every other's equation on the core, so
+off its case, when the vector does not settle within `horizon ci` in `fuel`
+rounds, or when a bound it settles at is 0 (the soundness theorem asks
+`0 < R_m`): one tree's bound enters every other's equation on the core, so
 none of them is shown without all of them. -/
 def treeCheck (cs : Array Case5) (ss : Array StreamFacts) (trees : Array TreeIn)
     (rTau : Nat × Nat → Option Nat) (horizon : Nat → Nat) (fuel : Nat) :
@@ -253,6 +256,7 @@ def treeCheck (cs : Array Case5) (ss : Array StreamFacts) (trees : Array TreeIn)
         some (some ⟨task.period, task.jitter, task.cost, R, task.level⟩)
       else some none
     let v ← treeFix specs others (horizon ci) fuel
+    if v.any (fun l => l.any (· == 0)) then none else
     let pos ← mine.idxOf? i
     let bounds := v.getD pos []
     some ((treeMembers ss tr).zip bounds).toArray
