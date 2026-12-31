@@ -762,6 +762,134 @@ theorem shapesDataOf_checks {n : Nat} {ss : Array StreamFacts} {trees : Array Tr
       obtain ⟨mem, hmemR, heq⟩ := List.any_eq_true.mp hany
       exact hno j hj mem (List.mem_range.mp hmemR) (beq_iff_eq.mp heq)
 
+/-! ## What `treeCovered` gives -/
+
+/-- `treeCovered`, read as facts about the tree's case `k`. -/
+structure Covered (k : Case5) (ss : Array StreamFacts) (tr : TreeIn) : Prop where
+  core : k.f.core?.isSome = true
+  inherit : inheritOf k.f = false
+  callback : k.toCallback = false
+  tc : k.tc = none
+  stated : k.stated tr.1.2 = true
+  streams : ∀ s ∈ tr.2.toList, ∀ st, ss[s]? = some st →
+    st.consumer ≠ tr.1 ∧ st.producer.1 = tr.1.1 ∧ st.consumer.1 = tr.1.1 ∧
+      ∃ (hp : st.producer.2 < k.n) (hc : st.consumer.2 < k.n),
+        (k.f.task ⟨st.consumer.2, hc⟩).period = (k.f.task ⟨st.producer.2, hp⟩).period
+  reaches : ∀ m ∈ treeMembers ss tr, reachesRoot ss tr (ss.size + 1) m = true
+  budgeted : ∀ m, k.f.budgeted m = some false
+  suspends : ∀ m, k.f.suspends m = some false
+  locks : locksOk k.f = true
+  tail : k.f.tail = some false
+  members : ∀ m ∈ treeMembers ss tr, m.1 = tr.1.1 ∧ m.2 < k.n
+
+theorem covered_of {cs : Array Case5} {ss : Array StreamFacts} {tr : TreeIn} {k : Case5}
+    (hk : cs[tr.1.1]? = some k) (h : treeCovered cs ss tr = true) : Covered k ss tr := by
+  unfold treeCovered at h
+  rw [hk] at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, beq_iff_eq,
+    Option.isNone_iff_eq_none, List.mem_finRange, true_implies] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hcore, hinh⟩, hcb⟩, htc⟩, hst⟩, hstr⟩, hre⟩, hbs⟩, hlk⟩, htl⟩, hmem⟩ := h
+  refine ⟨hcore, hinh, hcb, htc, hst, fun s hs st hss => ?_, hre, fun m => (hbs m).1,
+    fun m => (hbs m).2, hlk, htl, fun m hm => ?_⟩
+  · have := hstr s hs
+    rw [hss] at this
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at this
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := this
+    refine ⟨h1, h2, h3, ?_⟩
+    split at h4
+    · rename_i hp
+      split at h4
+      · rename_i hc
+        exact ⟨hp, hc, beq_iff_eq.mp h4⟩
+      · exact absurd h4 (by simp)
+    · exact absurd h4 (by simp)
+  · have := hmem m hm
+    refine ⟨this.1, ?_⟩
+    have h2 := this.2
+    split at h2
+    · assumption
+    · exact absurd h2 (by simp)
+
+/-! ## Releases a covered tree's members keep -/
+
+theorem mapM_some {α : Type} {f : α → Option Nat} {d : α} :
+    ∀ {l : List α} {Rs : List Nat}, l.mapM f = some Rs →
+      ∀ i < l.length, f (l.getD i d) = some (Rs.getD i 0)
+  | [], _, _, i, hi => absurd hi (by simp)
+  | x :: l, Rs, h, i, hi => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at h
+    obtain ⟨y, hy, ys, hys, rfl⟩ := h
+    cases i with
+    | zero => simpa using hy
+    | succ i => simpa using mapM_some hys i (by simp at hi; omega)
+
+theorem mapM_mem {α : Type} {f : α → Option Nat} :
+    ∀ {l : List α} {Rs : List Nat}, l.mapM f = some Rs → ∀ x ∈ l, ∃ R, f x = some R
+  | [], _, _, x, hx => absurd hx (by simp)
+  | y :: l, Rs, h, x, hx => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at h
+    obtain ⟨z, hz, zs, hzs, rfl⟩ := h
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨z, hz⟩
+    · exact mapM_mem hzs x hx
+
+theorem keptBy_zero_of_part {T J : Nat} {nom rel : Nat → Nat} (h : Part T nom rel) :
+    ReleasesBy T J nom rel 0 := ⟨h.apart, h.not_early, fun _ hk => by omega⟩
+
+/-- **Every member of a covered tree keeps the bound-free half of its
+releases** at its own period: the root, a timer, keeps all of them, and each
+link carries them to its consumer at the producer's period, which is the
+consumer's (`part_of_link`). -/
+theorem member_part {cs : Array Case5}
+    {RulesH : ∀ ci (h : ci < cs.size), CoreRun (cs[ci]'h).n → Prop}
+    {ss : Array StreamFacts} {run : SystemRun cs} (hk : JointKeeps cs RulesH ss run)
+    {tr : TreeIn} {ci : Nat} (h : ci < cs.size) (hci : tr.1.1 = ci)
+    (hcov : Covered (cs[ci]'h) ss tr) (d : Fin (cs[ci]'h).n) :
+    ∀ D mem, (shapeDataOf ss tr d).depth mem ≤ D → mem < (treeMembers ss tr).length →
+      Part ((cs[ci]'h).f.task ((shapeDataOf ss tr d).task mem)).period
+        ((run ci h).nominal ((shapeDataOf ss tr d).task mem))
+        ((run ci h).release ((shapeDataOf ss tr d).task mem)) := by
+  have ho : ShapeOk ss tr := ⟨fun s hs st hst => (hcov.streams s hs st hst).1, hcov.reaches⟩
+  have hroot : (shapeDataOf ss tr d).task 0 = ⟨tr.1.2, (hcov.members tr.1 List.mem_cons_self).2⟩ := by
+    show toFin ((treeMembers ss tr).getD 0 (0, 0)).2 d = _
+    rw [treeMembers_zero]; exact toFin_val _ d
+  intro D
+  induction D with
+  | zero =>
+    intro mem hD hM
+    have hm0 : mem = 0 := by
+      apply Classical.byContradiction
+      intro hne
+      have := (ho.shape_parent (Nat.pos_of_ne_zero hne) hM d).choose_spec.choose_spec.2.2.2.2.2.1
+      omega
+    subst hm0
+    rw [hroot]
+    exact Case5.part_of_kept (hk.stated ci h _ (by
+      show (cs[ci]'h).stated tr.1.2 = true; exact hcov.stated))
+  | succ D ih =>
+    intro mem hD hM
+    by_cases hm0 : mem = 0
+    · subst hm0
+      exact ih 0 (by rw [ShapeOk.shape_depth_zero]; omega) hM
+    · obtain ⟨s, st, hs, hst, hc, hplt, hpget, hdep, _⟩ :=
+        ho.shape_parent (Nat.pos_of_ne_zero hm0) hM d
+      have hpart := ih _ (by omega) hplt
+      obtain ⟨hsl, _⟩ := parentStream_spec hs
+      obtain ⟨_, hp1, hc1, hpm, hcm, hper⟩ := hcov.streams s hsl st hst
+      rw [hci] at hp1 hc1
+      obtain ⟨σ, e, dl, hl⟩ := link_on_case hk hst h hp1 hc1 hpm hcm
+      have htp : (shapeDataOf ss tr d).task ((shapeDataOf ss tr d).parent mem) = ⟨st.producer.2, hpm⟩ := by
+        show toFin ((treeMembers ss tr).getD ((shapeDataOf ss tr d).parent mem) (0, 0)).2 d = _
+        rw [hpget]; exact toFin_val hpm d
+      have htm : (shapeDataOf ss tr d).task mem = ⟨st.consumer.2, hcm⟩ := by
+        show toFin ((treeMembers ss tr).getD mem (0, 0)).2 d = _
+        rw [← hc]; exact toFin_val hcm d
+      rw [htp] at hpart
+      rw [htm, hper]
+      exact part_of_link hpart hl
+
 /-! ## One run model for both of format 13's paths -/
 
 /-- **The executor's rules at every horizon give them whole** (rlm #230):
