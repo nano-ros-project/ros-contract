@@ -890,6 +890,55 @@ theorem member_part {cs : Array Case5}
       rw [htm, hper]
       exact part_of_link hpart hl
 
+/-! ## The executor's rules on a covered tree's case -/
+
+theorem idxOf?_spec {l : List Nat} {a i : Nat} (h : l.idxOf? a = some i) :
+    i < l.length ∧ l.getD i 0 = a := by
+  obtain ⟨hi, he, _⟩ := List.idxOf?_eq_some_iff.mp h
+  refine ⟨hi, ?_⟩
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, he]
+  rfl
+
+theorem mem_zip_getD {l : List (Nat × Nat)} {l' : List Nat} {m : Nat × Nat} {R : Nat}
+    (h : (m, R) ∈ l.zip l') : ∃ i < l.length, l.getD i (0, 0) = m ∧ l'.getD i 0 = R := by
+  obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.mp h
+  rw [List.getElem_zip] at he
+  have hl : i < l.length := by rw [List.length_zip] at hi; omega
+  have hl' : i < l'.length := by rw [List.length_zip] at hi; omega
+  refine ⟨i, hl, ?_, ?_⟩
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl]
+    exact congrArg Prod.fst he
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl']
+    exact congrArg Prod.snd he
+
+theorem core?_spec {n : Nat} {f : CoreFacts n} {c : Core n} (h : f.core? = some c) :
+    c.task = f.task ∧ c.inherit = inheritOf f := by
+  unfold CoreFacts.core? at h
+  split at h
+  · cases Option.some.inj h; exact ⟨rfl, rfl⟩
+  · exact absurd h (by simp)
+
+theorem effectiveTask_none {n : Nat} (f : CoreFacts n) : effectiveTask f none = f := by
+  unfold effectiveTask; split <;> simp_all
+
+/-- **The executor's rules on a covered tree's case**: format 13's run model
+at cut 0 and horizon 0, where only the tasks of level 0 must keep the
+bound-free half of their releases. -/
+theorem obeys_of_case {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRun cs}
+    (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run) {ci : Nat} (h : ci < cs.size)
+    {c : Core (cs[ci]'h).n} (hcore : (cs[ci]'h).f.core? = some c) (htc : (cs[ci]'h).tc = none)
+    (hb : ∀ m, (cs[ci]'h).f.budgeted m = some false) (hs : ∀ m, (cs[ci]'h).f.suspends m = some false)
+    (hl : locksOk (cs[ci]'h).f = true) (ht : (cs[ci]'h).f.tail = some false)
+    (hkept : ∀ i, ((cs[ci]'h).f.task i).level ≤ 0 → (cs[ci]'h).KeptBy (run ci h) i 0) :
+    ObeysCutBy c (run ci h) 0 0 := by
+  have hct := (core?_spec hcore).1
+  have hra := hk.rules ci h 0 0 hkept c (by rw [htc, effectiveTask_none]; exact hct)
+  unfold Case5.RunsAtBy at hra
+  rw [htc, effectiveTask_none] at hra
+  split at hra
+  · exact hra.rules hb hs hl ht
+  · exact hra.rules hb hs hl ht
+
 /-! ## One run model for both of format 13's paths -/
 
 /-- **The executor's rules at every horizon give them whole** (rlm #230):
