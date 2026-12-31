@@ -363,8 +363,9 @@ chain's root job is released at `a`, and `m`'s job of that chain finishes at
 
 The core's executor rules give the classification; the counts are what the
 format-21 equation charges. Only the instants before `a + R` are asked
-about, the window the equation is solved over: within it, with `R + J ≤ T`,
-no later chain of the tree is released yet. -/
+about, the window the equation is solved over. Later chains of the same tree
+may be released inside it (chains overlap); their work is in the own-tree
+budget `C`, with chain `k`'s. -/
 structure MemberWindow where
   a : Nat
   R : Nat
