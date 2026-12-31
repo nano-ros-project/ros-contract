@@ -234,7 +234,7 @@ fn ids_in(v: &Value, out: &mut std::collections::BTreeSet<String>) {
 /// The golden cases both refuse to decode, where the port's message is its
 /// own: the id, and why the wording differs. Only the text may differ; the
 /// port must refuse the line too, with one error line under the same id.
-const OWN_WORDING: [(&str, &str); 6] = [
+const OWN_WORDING: [(&str, &str); 7] = [
     (
         "dup",
         "the port names the second claim, the checker the task's first",
@@ -254,6 +254,10 @@ const OWN_WORDING: [(&str, &str); 6] = [
     (
         "route-format-6",
         "the port reads no `routes` key (format 7), so serde refuses it as unknown",
+    ),
+    (
+        "tree-in-format-13",
+        "the port reads no `trees` key (format 21), so serde refuses it as unknown",
     ),
     (
         "twca-format-5",

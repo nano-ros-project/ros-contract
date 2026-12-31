@@ -1253,4 +1253,21 @@ theorem treeCheck_system_sound {cs : Array Case5} {ss : Array StreamFacts} {tree
       (run m.1 h).schedule.completed_by ⟨⟨m.2, hm⟩, j⟩ ((run m.1 h).release ⟨m.2, hm⟩ j + R) :=
   treeCheck_sound hk hcov (fun _ h t R hcb hR => treeRTau_sound hk hw h t R hcb hR) htr hans hmR
 
+/-- **`treeRTau`, each round computed once** (rlm #230): the joint check and
+the rounds of streams that hold, tabulated (`jointOkTab`, `holdsTab`), as
+`rta-check` runs it. Evaluating `treeRTau` as written takes time exponential
+in the streams. -/
+def treeRTauTab (cs : Array Case5) (ss : Array StreamFacts) : Nat × Nat → Option Nat :=
+  let ok := jointOkTab (views cs) ss
+  let tab := holdsTab (views cs) ss
+  fun p => (cs[p.1]?).bind fun k =>
+    k.bound (if ok then jointRel (views cs) ss p.1
+      else relOf (views cs) ss (fun s => tab.getD s false) p.1) p.2
+
+theorem treeRTauTab_eq (cs : Array Case5) (ss : Array StreamFacts) :
+    treeRTauTab cs ss = treeRTau cs ss := by
+  funext p
+  simp only [treeRTauTab, treeRTau, answerRel, jointOkTab_eq, relOf_holdsTab]
+
+
 end RlmProofs.Check

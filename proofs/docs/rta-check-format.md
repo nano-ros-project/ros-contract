@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96; format 21 (stream trees) from v0.3.99.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), and routes that start at a silence (format 20). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), routes that start at a silence (format 20), and chains of message-released callbacks on one core counted per root release (format 21). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -791,6 +791,123 @@ system. Its subscription (task 2) is fed by its 50 Hz timer (task 1, period
 parameter and lifecycle service request streams, are stated `"proved"` here
 (nano-ros enforces their rate). All 26 tasks answer `bounded`.
 
+**Format 21** (rlm #230) is format 13 plus **stream trees**: chains of
+message-released callbacks on one core, counted per release of the timer
+that starts them instead of per callback. Format 13 charges each callback
+of a chain with the jitter every hop adds, and where callbacks of one level
+feed each other that jitter compounds and need not settle. A tree charges
+the chain once per root release.
+
+```json
+{"format": 21, "id": "...", "producer": {...},
+ "cases": [ <format 5 case>, ... ], "streams": [ ... ],
+ "trees": [ {"root": {"case": 0, "task": 0}, "streams": [0, 1],
+             "one_message_per_job": true} ]}
+```
+
+- A tree names its root and the streams that carry its chains. Its
+  **members** are the root and each listed stream's consumer.
+- Decode errors:
+  - a root not stated `"proved"`;
+  - `one_message_per_job` absent or not `true`;
+  - a listed stream out of range, listed twice, or in two trees;
+  - a listed stream that leaves the root's case: a tree is on one core;
+  - a listed stream whose producer is not the root or a member reached from
+    it: a tree is connected from its root, without cycles;
+  - a task that is a member of two trees;
+  - `trees` in any format but 21.
+
+  Each consumer has one stream (format 6), so a member's only input is its
+  parent's stream: no member joins two inputs.
+- `one_message_per_job` is stated, never checked: each member job sends at
+  most one message to each child, so one root job releases at most one job
+  of each member (`OneJobPerMember`, `Rta/StreamTree.lean`). It is echoed
+  in the tree's `assumed`.
+- **The bound.** For member `m` of tree `T` (root `ρ` with period `P_ρ` and
+  jitter `J_ρ`; `C_T` the sum of the members' `cost`; `R_T` the largest of
+  its members' bounds), with `D` the sum of `dmax` on the streams from `ρ`
+  to `m` and `Bpath` the sum of the path members' blocking terms (root and
+  `m` included), each computed from the case's tasks and locks
+  (`blockingOf`, the term `Blocking` asks for), never read from a claim:
+
+  ```
+  R_m = D + Bpath + η_ρ(R_m + R_T)·C_T
+          + Σ_{T' ≠ T} η_ρ'(R_m + R_T')·C_T'
+          + Σ_τ η_τ(R_m + R_τ)·cost_τ
+  ```
+
+  where `η(Δ) = ⌈(Δ + J)/P⌉` with each source's own period and jitter
+  (`Arrivals.eta`). The first sum runs over the case's other trees. The
+  second runs over the case's tasks in no tree at or above the tree's own
+  least urgent member level, each with `R_τ` its claimed `R` where its claim
+  is answered `bounded`. Each term counts the jobs released in a
+  window that reaches back by the source's own bound, so a job released
+  before the root and still pending is charged. Chains of one tree may
+  overlap: no `R_T + J_ρ ≤ P_ρ` is asked.
+- **The trees it covers.** A tree is not shown, and is not solved with the
+  case's other trees, when a member is on a level that is not orderly (a
+  task of the level that bursts or waits a pass, or two tasks sharing a
+  queue), when any task of the case is budgeted or suspends, when the case's
+  locks are not judged (`locksOk`) or one inherits priority, when it states
+  a tail, `r_ends: "callback"` or a tail cost, when a listed stream's
+  consumer and producer differ in period (`treeCovered`), or when a
+  member's bound settles at 0. The per-member window's construction rests on a pending member
+  keeping the CPU busy, on one blocking per path member after its release,
+  on no extra jobs behind it, and on whole jobs (a link emits by a job's
+  completion), which those break. Such a tree's members
+  are charged to the case's other trees as tasks in no tree.
+- **The check** (`treeCheck`, `Check/StreamTreeCheck.lean`). Every tree of
+  a case is solved together, iterating the vector of all their members'
+  bounds from 0. The case's trees are not shown when a charged task's claim
+  is not answered `bounded`, when a bound passes the case's largest claimed
+  `R`, or past the iteration's rounds. An answer is a fixed point of the
+  equations (`ShapesData.fix_fixed`), and a fixed point solves each
+  member's equation (`ShapesData.eq_of_fixed`).
+- **Lines.** Each case is answered as format 13, with one change: a member
+  of a tree that holds, whose claim's `R` is at least its `R_m`, on a case
+  with `origin: "actual"`, is answered `bounded`: every job of it ends
+  within `R_m` of its own release. A claim measured from the nominal
+  release, which may be earlier, keeps its format 13 answer. Then, under the system's `id`, one line per
+  tree, and one per member of a tree that holds:
+
+  ```
+  {"id": ..., "tree": 0, "holds": true, "R": R_T, "assumed": {"one_message_per_job": true}}
+  {"id": ..., "tree": 0, "member": {"case": 0, "task": 1}, "R": R_m}
+  {"id": ..., "tree": 1, "holds": false}
+  ```
+
+  A member line's `R` bounds that member's job of root job `k` from root
+  job `k`'s release, which is what a route through the tree reads.
+- **What `holds` means** (`Check/StreamTreeCheck.lean`,
+  `treeCheck_system_sound`): in every run that keeps format 13's run model
+  (each case's executor rules, the stated releases and each stream's link,
+  `JointKeeps` with `RulesBy`), where the system's streams are well formed
+  (`streamsOk`; otherwise no tree is shown) and `one_message_per_job` holds,
+  every job of a member of a tree that holds ends within its `R_m` of its
+  own release, and within `R_m` of its chain's root release. Each task in no
+  tree that a tree charges is bounded by the case's own answer (`treeRTau`,
+  `treeRTau_sound`, through `joint_sound_rules` or `system_sound`). The
+  proof is an earliest-violation induction over time on every chain of every
+  tree of the case (`trees_done_within`); `tree_work_le_overlap` bounds one
+  tree's work in a window by the chains released in it or within `R_T`
+  before it, and `member_done_within` bounds one member's window.
+- With `trees: []` format 21 answers as format 13, plus no tree lines.
+
+The `tree-` cases show a two-hop chain that holds, the same chain overloaded,
+two trees on one core charging each other, a task in no tree whose claim
+fails (its core's tree is not shown), a member that bursts, a member that
+suspends, a task in no tree that suspends, a priority-inheriting lock, a
+case whose responses end at the
+callback and one with a tail cost (each not shown), a tree that holds on a
+case measured from the nominal release (its members' claims keep their
+format 13 answers), and each decode error.
+`tree-seed-2741` is play_launch #659's seed 2741: one tree of six callbacks
+on three threads at one priority, rooted at a timer of period 7000 and
+jitter 3922, under a load with two arrival curves and a 608 section,
+stated as a less urgent callback that cannot be preempted. Format 13 does
+not show it. Format 21 bounds its chain at 14552, its deepest member being
+`t2/c0`.
+
 **Format 12** (rlm #151) is format 9 plus the cluster's **interrupt
 sources**, `facts.cluster.irq` (required, a list, possibly empty):
 
@@ -1032,7 +1149,7 @@ unit-free. A negative or fractional number is a decode error.
 | `facts.slot` | `CoreFacts.slot` | list of `n` naturals, or absent |
 | `facts.lock_facts[k].protocol`, `ceiling`, `takers` | `CoreFacts.lockFacts : List LockFacts` | formats 3 to 5; `protocol` is `"ceiling"`, `"inherit"` or `"plain"`; `takers` a list of `{ "task", "section" }`, `section` a natural or absent / `null` (not stated); absent means no lock facts; since v0.3.78 a non-empty list beside `"locks": false` is a decode error |
 | `facts.nested` | `CoreFacts.nested` | formats 3 to 5; `bool` or absent |
-| `format` | none | `1` to `20`; required |
+| `format` | none | `1` to `21`; required |
 | `facts.tail_lock.lock`, `hold`, `handoff` | `TailLock` of `answerTaskTail` / `answerOwnTail` (`Check/OwnTail.lean`) | formats 4 and 5; `lock` a place in `lock_facts`; `hold` `"per_piece"` or `"whole_tail"`, `handoff` a `bool`, each absent / `null` when not stated; absent means the tails hold their own level |
 | `r_ends` | which checker | formats 4 and 5, and required there: `"tail"` or `"callback"` |
 | `reduction` (or `facts.reduction`) | none | reserved for a multi-threaded executor's serialised core, `{ "pooled", "set", "wake" }` (rlm #172); any case that names it is refused until that reduction is proved, so a serialised core is never read as an ordinary one |

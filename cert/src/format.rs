@@ -327,6 +327,23 @@ pub struct SystemCase {
     /// Format 19: streams into a cache, each read by a timer task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_streams: Option<Vec<CacheStream>>,
+    /// Format 21: stream trees, chains of message-released tasks on one
+    /// core counted per root release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trees: Option<Vec<Tree>>,
+}
+
+/// A stream tree (format 21): a root task stated `"proved"` and the streams
+/// that carry its chains. Its members are the root and each listed
+/// stream's consumer, all on one case, each released only by its parent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tree {
+    pub root: TaskRef,
+    pub streams: Vec<u64>,
+    /// Stated, never checked: each member job sends at most one message to
+    /// each child. Must be `true`; absent reads `false` and is refused.
+    #[serde(default)]
+    pub one_message_per_job: bool,
 }
 
 /// A stream into a cache that a timer task reads (format 19). It releases

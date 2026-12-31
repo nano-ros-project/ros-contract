@@ -6,6 +6,34 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.99 - (unreleased)
+
+- **rta-check reads format 21, stream trees** (#230). A tree is a timer
+  stated `"proved"` and the streams that carry its chains of
+  message-released callbacks on one core. Its members are bounded per root
+  release: each member's job of root job `k` ends by that release plus its
+  `R_m`, charging every tree's chains, the jobs still pending at the root's
+  release, and the core's other tasks at or above the members' levels.
+  Chains of one tree may overlap. Where format 13 lets the jitter of each
+  hop compound, a tree charges the chain once per root release: play_launch
+  #659's seed 2741, which format 13 does not show, is bounded at 14552. A
+  tree is shown only on the shapes the proof covers: members on orderly
+  levels, no task of the core budgeted or suspending, locks the checker
+  judges and none inheriting priority, whole jobs, and no tail. Members of a tree that holds are answered `bounded` where their
+  claims cover `R_m` on a case measured from the actual release, and one
+  line per tree and per member reports the bounds. The proofs are
+  `Rta/StreamTree.lean` (`trees_done_within`, `tree_work_le_overlap`),
+  `Rta/StreamTreeRun.lean` and `Check/StreamTreeCheck.lean` (`treeCheck`,
+  `treeCheck_system_sound`: every job of a member answered at `R_m` ends
+  within `R_m` of its own release, in every run keeping format 13's run
+  model). The certificate crate reads and writes format 21 and its answer
+  lines.
+- **Guarantees ledger: P2b's runtime half.** FreeRTOS and Zephyr images
+  check their executor levels against the transport band at boot. A safety
+  image refuses a level at or above the band, or an unstated band; other
+  images report it. The evidence is unit-level, with no booted image yet,
+  so P2b stays partial.
+
 ## v0.3.98 - 2026-12-31
 
 GRAMMAR_VERSION moves to 0.3.98; the workspace version stays 0.51.0.

@@ -3,7 +3,7 @@
 //! prints.
 //!
 //! - [`format`](mod@crate::format): one struct per case shape of `proofs/docs/rta-check-format.md`
-//!   (formats 1 to 20), field names as the document spells its keys.
+//!   (formats 1 to 21), field names as the document spells its keys.
 //! - [`Line`]: one input line, the case and its format number;
 //!   [`Line::to_line`] writes it and [`Line::parse`] reads it back.
 //! - [`answer`]: the checker's output lines, read by [`Answers::parse`].

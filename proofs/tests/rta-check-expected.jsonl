@@ -578,3 +578,97 @@
 {"error":"routes[0].silence: a route starts at a silence or at an entry, not both","id":"silence-err-with-entry"}
 {"error":"routes[0].silence: read only in format 20","id":"silence-err-format19"}
 {"error":"routes[0].silence.clock: missing","id":"silence-err-no-clock"}
+{"error":"trees[0].root: a tree's root is stated \"proved\"","id":"tree-root-stream"}
+{"error":"trees[0].one_message_per_job: a tree states one_message_per_job: true","id":"tree-no-premise"}
+{"error":"trees[0].one_message_per_job: a tree states one_message_per_job: true","id":"tree-premise-false"}
+{"error":"trees[0].streams[1]: stream 0 is in two trees, or twice in one","id":"tree-stream-twice"}
+{"error":"trees[0].streams[1]: 5 is not < 2","id":"tree-stream-range"}
+{"error":"trees[0].streams: stream 1's producer is not the root or a member reached from it (a tree is connected from its root, without cycles)","id":"tree-not-connected"}
+{"error":"trees[1].streams: case 0 task 0 is a member of two trees","id":"tree-root-twice"}
+{"error":"trees: read only in format 21","id":"tree-in-format-13"}
+{"error":"trees[0].streams[1]: stream 1 leaves case 0: a tree is on one core","id":"tree-two-cores"}
+{"id":"tree-pass","joint":"not_shown"}
+{"answer":"bounded","id":"tree-pass-c0","task":0}
+{"answer":"bounded","id":"tree-pass-c0","task":1}
+{"answer":"bounded","id":"tree-pass-c0","task":2}
+{"R":19,"assumed":{"one_message_per_job":true},"holds":true,"id":"tree-pass","tree":0}
+{"R":15,"id":"tree-pass","member":{"case":0,"task":0},"tree":0}
+{"R":17,"id":"tree-pass","member":{"case":0,"task":1},"tree":0}
+{"R":19,"id":"tree-pass","member":{"case":0,"task":2},"tree":0}
+{"id":"tree-overload","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-overload-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-overload-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-overload-c0","task":2}
+{"holds":false,"id":"tree-overload","tree":0}
+{"id":"tree-two","joint":"not_shown"}
+{"answer":"bounded","id":"tree-two-c0","task":0}
+{"answer":"bounded","id":"tree-two-c0","task":1}
+{"answer":"bounded","id":"tree-two-c0","task":2}
+{"answer":"bounded","id":"tree-two-c0","task":3}
+{"R":9,"assumed":{"one_message_per_job":true},"holds":true,"id":"tree-two","tree":0}
+{"R":8,"id":"tree-two","member":{"case":0,"task":0},"tree":0}
+{"R":9,"id":"tree-two","member":{"case":0,"task":1},"tree":0}
+{"R":9,"assumed":{"one_message_per_job":true},"holds":true,"id":"tree-two","tree":1}
+{"R":8,"id":"tree-two","member":{"case":0,"task":2},"tree":1}
+{"R":9,"id":"tree-two","member":{"case":0,"task":3},"tree":1}
+{"id":"tree-other-unbounded","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-unbounded-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-unbounded-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-unbounded-c0","task":2}
+{"holds":false,"id":"tree-other-unbounded","tree":0}
+{"id":"tree-seed-2741","joint":"not_shown"}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":0}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":1}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":2}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":3}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":4}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":5}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":6}
+{"answer":"bounded","id":"tree-seed-2741-c0","task":7}
+{"answer":{"unanalysable":"releases"},"id":"tree-seed-2741-c0","task":8}
+{"R":14552,"assumed":{"one_message_per_job":true},"holds":true,"id":"tree-seed-2741","tree":0}
+{"R":9222,"id":"tree-seed-2741","member":{"case":0,"task":0},"tree":0}
+{"R":11881,"id":"tree-seed-2741","member":{"case":0,"task":1},"tree":0}
+{"R":12691,"id":"tree-seed-2741","member":{"case":0,"task":2},"tree":0}
+{"R":14552,"id":"tree-seed-2741","member":{"case":0,"task":3},"tree":0}
+{"R":12407,"id":"tree-seed-2741","member":{"case":0,"task":4},"tree":0}
+{"R":13299,"id":"tree-seed-2741","member":{"case":0,"task":5},"tree":0}
+{"id":"tree-member-bursts","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-member-bursts-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-member-bursts-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-member-bursts-c0","task":2}
+{"holds":false,"id":"tree-member-bursts","tree":0}
+{"id":"tree-member-suspends","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-member-suspends-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-member-suspends-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-member-suspends-c0","task":2}
+{"holds":false,"id":"tree-member-suspends","tree":0}
+{"id":"tree-inherit","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-inherit-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-inherit-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-inherit-c0","task":2}
+{"holds":false,"id":"tree-inherit","tree":0}
+{"id":"tree-callback-end","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-callback-end-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-callback-end-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-callback-end-c0","task":2}
+{"holds":false,"id":"tree-callback-end","tree":0}
+{"id":"tree-tail-cost","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-tail-cost-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-tail-cost-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-tail-cost-c0","task":2}
+{"holds":false,"id":"tree-tail-cost","tree":0}
+{"id":"tree-other-suspends","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-suspends-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-suspends-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-suspends-c0","task":2}
+{"answer":{"unanalysable":"releases"},"id":"tree-other-suspends-c0","task":3}
+{"holds":false,"id":"tree-other-suspends","tree":0}
+{"id":"tree-nominal-origin","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-nominal-origin-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-nominal-origin-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-nominal-origin-c0","task":2}
+{"R":19,"assumed":{"one_message_per_job":true},"holds":true,"id":"tree-nominal-origin","tree":0}
+{"R":15,"id":"tree-nominal-origin","member":{"case":0,"task":0},"tree":0}
+{"R":17,"id":"tree-nominal-origin","member":{"case":0,"task":1},"tree":0}
+{"R":19,"id":"tree-nominal-origin","member":{"case":0,"task":2},"tree":0}

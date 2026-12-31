@@ -33,13 +33,18 @@ pub enum Answer {
     Route(RouteLine),
     /// A chain (format 10).
     Chain(ChainLine),
+    /// A stream tree's judgement (format 21).
+    Tree(TreeLine),
+    /// A member of a stream tree that holds, and its bound (format 21).
+    TreeMember(TreeMemberLine),
     /// A case that did not decode; its claims are not checked.
     Error(ErrorLine),
 }
 
 impl Answer {
     /// Reads one output line. The shape is picked by the key that only it
-    /// has (`error`, `joint`, `stream`, `route`, `chain`, `job`, `twca`),
+    /// has (`error`, `joint`, `stream`, `route`, `chain`, `job`, `twca`,
+    /// `tree`, and `tree` with `member`),
     /// and otherwise is a claim's.
     pub fn parse(line: &str) -> Result<Answer, ParseError> {
         let v: Value =
@@ -57,6 +62,10 @@ impl Answer {
             Answer::Stream(serde_json::from_value(v).map_err(shape)?)
         } else if has("route") {
             Answer::Route(serde_json::from_value(v).map_err(shape)?)
+        } else if has("tree") && has("member") {
+            Answer::TreeMember(serde_json::from_value(v).map_err(shape)?)
+        } else if has("tree") {
+            Answer::Tree(serde_json::from_value(v).map_err(shape)?)
         } else if has("chain") {
             Answer::Chain(serde_json::from_value(v).map_err(shape)?)
         } else if has("job") {
@@ -79,6 +88,8 @@ impl Answer {
             Answer::Stream(l) => Some(&l.id),
             Answer::Route(l) => Some(&l.id),
             Answer::Chain(l) => Some(&l.id),
+            Answer::Tree(l) => Some(&l.id),
+            Answer::TreeMember(l) => Some(&l.id),
             Answer::Error(l) => l.id.as_deref(),
         }
     }
@@ -388,6 +399,39 @@ pub struct JointLine {
 pub enum JointVerdict {
     Holds,
     NotShown,
+}
+
+/// `{"id", "tree", "holds"}`: a stream tree of a format 21 system. Where
+/// it holds, `R` is the largest member bound and `assumed` echoes the
+/// stated premise.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TreeLine {
+    pub id: String,
+    pub tree: u64,
+    pub holds: bool,
+    #[serde(rename = "R", default, skip_serializing_if = "Option::is_none")]
+    pub r: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumed: Option<TreeAssumed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TreeAssumed {
+    pub one_message_per_job: bool,
+}
+
+/// `{"id", "tree", "member", "R"}`: a member of a tree that holds. Its job
+/// of root job `k` ends by root job `k`'s release plus `R`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TreeMemberLine {
+    pub id: String,
+    pub tree: u64,
+    pub member: TaskRef,
+    #[serde(rename = "R")]
+    pub r: u64,
 }
 
 /// A stream that holds, under the system's `id`.

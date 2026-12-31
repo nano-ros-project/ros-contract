@@ -6,6 +6,7 @@ import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Check.SystemJoint
+import RlmProofs.Check.StreamTreeCheck
 import RlmProofs.Link.RouteChain
 import RlmProofs.Link.RouteEntry
 import RlmProofs.Link.SampledCheck
@@ -139,6 +140,10 @@ def answerJson : Answer → Json
 /-- How many iterations `twcaCheck` may search for a busy period or a
 response; it affects only completeness, never what `certified` means. -/
 def twcaFuel : Nat := 100000
+
+/-- Rounds of format 21's tree iteration (`treeCheck`): past them a core's
+trees are not shown. -/
+def treeFuel : Nat := 100000
 
 /-- A claim's `twca` block (format 8), and its stated `Ω`s as
 `(task, K, value)` for the `assumed` line. -/
@@ -492,8 +497,8 @@ where
   checkSystem (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
     let fmt ← nat j "" "format"
-    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 || fmt == 18 || fmt == 19 || fmt == 20 do
-      throw s!"format: a system is format 6, 7, 10, 13, 18, 19 or 20, not {fmt}"
+    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 || fmt == 18 || fmt == 19 || fmt == 20 || fmt == 21 do
+      throw s!"format: a system is format 6, 7, 10, 13, 18, 19, 20 or 21, not {fmt}"
     let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
     let mut cases : Array Decoded := #[]
     for h : c in [0:cs.size] do
@@ -671,6 +676,54 @@ where
           ext := ext ++ [(from', D)]
           x := x + 2
         chains := chains.push (first, rest, ext, ← nat chs[k] p "bound", ← entryOf chs[k] p)
+    -- Format 21 (rlm #230): stream trees. Each is a root stated "proved" and
+    -- the streams that carry its chains, all on one case; each member's one
+    -- stream is its tree's (`OneJobPerMember`, `Rta/StreamTree.lean`).
+    let mut trees : Array ((Nat × Nat) × Array Nat) := #[]
+    match j.getObjVal? "trees" with
+    | .error _ | .ok .null => pure ()
+    | .ok tv =>
+      unless fmt == 21 do throw s!"trees: read only in format 21"
+      let .ok tl := tv.getArr? | throw "trees: not a list"
+      let mut inTree : Array (Nat × Nat) := #[]
+      let mut listed : Array Nat := #[]
+      for h : i in [0:tl.size] do
+        let p := s!"trees[{i}]."
+        let r ← field tl[i] p "root"
+        let ci ← nat r s!"{p}root." "case"
+        let t ← nat r s!"{p}root." "task"
+        let some d := cases[ci]? | throw s!"{p}root.case: {ci} is not < {cases.size}"
+        unless t < d.size do throw s!"{p}root.task: {t} is not < {d.size}"
+        unless d.stated t && !d.stream t do throw s!"{p}root: a tree's root is stated \"proved\""
+        match tl[i].getObjVal? "one_message_per_job" with
+        | .ok (.bool true) => pure ()
+        | _ => throw s!"{p}one_message_per_job: a tree states one_message_per_job: true"
+        let .ok sl := (← field tl[i] p "streams").getArr? | throw s!"{p}streams: not a list"
+        let mut pending : Array Nat := #[]
+        for h : x in [0:sl.size] do
+          let k ← match sl[x].getNat? with
+            | .ok k => pure k
+            | .error _ => throw s!"{p}streams[{x}]: not a natural number"
+          let some st := streams[k]? | throw s!"{p}streams[{x}]: {k} is not < {streams.size}"
+          if listed.contains k then throw s!"{p}streams[{x}]: stream {k} is in two trees, or twice in one"
+          listed := listed.push k
+          unless st.consumer.1 == ci && st.producer.1 == ci do
+            throw s!"{p}streams[{x}]: stream {k} leaves case {ci}: a tree is on one core"
+          pending := pending.push k
+        let mut members : Array (Nat × Nat) := #[(ci, t)]
+        let mut go := true
+        while go do
+          let ms := members
+          let (now, later) := pending.partition fun k => (streams[k]?).any fun st => ms.contains st.producer
+          members := members ++ now.filterMap fun k => (streams[k]?).map (·.consumer)
+          pending := later
+          go := !now.isEmpty && !later.isEmpty
+        if let some k := pending[0]? then
+          throw s!"{p}streams: stream {k}'s producer is not the root or a member reached from it (a tree is connected from its root, without cycles)"
+        for m in members do
+          if inTree.contains m then throw s!"{p}streams: case {m.1} task {m.2} is a member of two trees"
+          inTree := inTree.push m
+        trees := trees.push ((ci, t), sl.filterMap fun v => v.getNat?.toOption)
     let mut cs5 : Array Case5 := #[]
     for d in cases do
       match d.case5 with
@@ -686,15 +739,63 @@ where
     -- evaluating those as written takes time exponential in the streams.
     let tab := holdsTab (views cs5) streams
     let est : Nat → Bool := fun s => tab.getD s false
-    let joint := fmt == 13 && streamsOk cs5 streams && jointOkTab (views cs5) streams
+    let joint := (fmt == 13 || fmt == 21) && streamsOk cs5 streams && jointOkTab (views cs5) streams
     let rel := if joint then jointRel (views cs5) streams else relOf (views cs5) streams est
     let mut out := #[]
-    if fmt == 13 then
+    if fmt == 13 || fmt == 21 then
       out := out.push (Json.mkObj [("id", id), ("joint", if joint then "holds" else "not_shown")])
+    -- Format 21 (rlm #230): the stream trees, by `treeCheck`
+    -- (`Check/StreamTreeCheck.lean`), from the system's answers. A task in
+    -- no tree is charged with its own answered bound, so one not answered
+    -- `bounded` leaves its core's trees not shown. A case's search stops at
+    -- its largest claimed `R`.
+    let ans : Array (Array (Nat × Answer)) :=
+      (List.range cases.size).toArray.map fun c => (cs5[c]?.map (·.answers (rel c))).getD #[]
+    let rTau := RlmProofs.Check.treeRTauTab cs5 streams
+    let horizon : Nat → Nat := fun c =>
+      ((cases[c]?).map fun d => d.claimed.foldl (fun h (_, r) => max h r) 0).getD 0
+    -- The trees `MemberWindow`'s construction covers (rlm #230): every
+    -- member on an orderly level (no burst, no waiting pass, no shared
+    -- queue), no priority-inheriting lock on the case, no member that
+    -- suspends. A tree outside that is not shown, and is not solved with the
+    -- others: its members are charged to them as tasks in no tree, with their
+    -- own answers.
+    let covered := RlmProofs.Check.treeCovered cs5 streams
+    let solved := (List.range trees.size).filter fun i => (trees[i]?).any covered
+    -- `treeCheck_system_sound` reads each stream's ends as `streamsOk` checks
+    -- them: where they fail, no tree is shown.
+    let solvedAns := if fmt == 21 && streamsOk cs5 streams then
+        RlmProofs.Check.treeCheck cs5 streams (solved.filterMap (trees[·]?)).toArray rTau horizon treeFuel
+      else #[]
+    let treeAns : Array (Option (Array ((Nat × Nat) × Nat))) :=
+      (List.range trees.size).toArray.map fun i =>
+        (solved.idxOf? i).bind fun p => (solvedAns[p]?).join
+    -- A member of a tree that holds, with a claim at or above its bound, is
+    -- answered `bounded` where its case measures from the actual release:
+    -- every job of it ends within `R_m` of its own release
+    -- (`treeCheck_system_sound`). A claim from the nominal release, which
+    -- may be earlier, keeps its format 13 answer.
+    let memberR : Nat × Nat → Option Nat := fun m =>
+      treeAns.findSome? fun o => o.bind fun ms => (ms.find? (·.1 == m)).map (·.2)
     for h : c in [0:cases.size] do
       let d := cases[c]
-      for (m, a) in (cs5[c]?.map (·.answers (rel c))).getD #[] do
-        out := out.push (line d.id m a)
+      for (m, a) in ans.getD c #[] do
+        let actual := (cs5[c]?).any fun k => k.origin == .actual
+        let a' := match memberR (c, m), d.claimed.find? (·.1 == m) with
+          | some rm, some (_, r) => if actual && rm ≤ r then Answer.bounded else a
+          | _, _ => a
+        out := out.push (line d.id m a')
+    for h : i in [0:treeAns.size] do
+      match treeAns[i] with
+      | none => out := out.push (Json.mkObj [("id", id), ("tree", Json.num i), ("holds", false)])
+      | some ms =>
+        let rT : Nat := ms.foldl (fun h (_, r) => max h r) 0
+        out := out.push (Json.mkObj [("id", id), ("tree", Json.num i), ("holds", true),
+          ("R", Json.num rT), ("assumed", Json.mkObj [("one_message_per_job", true)])])
+        for (mb, r) in ms do
+          out := out.push (Json.mkObj [("id", id), ("tree", Json.num i),
+            ("member", Json.mkObj [("case", Json.num mb.1), ("task", Json.num mb.2)]),
+            ("R", Json.num r)])
     -- What a stream that holds takes on trust: the producer's best case
     -- (where above 0) and the delivery range. Nothing checks them, and one
     -- overstated makes the consumer's jitter too small.

@@ -334,15 +334,115 @@ fn twca(b: &TwcaBlock, n: u64, p: &str) -> R {
     Ok(())
 }
 
+/// The scope of format 21's stream trees. Runs after the streams are read,
+/// so every stream's ends are in range and each consumer has one stream.
+fn tree_rules(s: &SystemCase, trees: &[Tree]) -> R {
+    let mut in_tree: HashSet<TaskRef> = HashSet::new();
+    let mut listed: HashSet<u64> = HashSet::new();
+    for (i, t) in trees.iter().enumerate() {
+        let p = format!("trees[{i}].");
+        let Some(case) = usize::try_from(t.root.case)
+            .ok()
+            .and_then(|c| s.cases.get(c))
+        else {
+            return refuse(
+                format!("{p}root.case"),
+                format!("{} is not < {}", t.root.case, s.cases.len()),
+            );
+        };
+        let Some(root) = usize::try_from(t.root.task)
+            .ok()
+            .and_then(|m| case.facts.tasks.get(m))
+        else {
+            return refuse(
+                format!("{p}root.task"),
+                format!("{} is not < {}", t.root.task, case.facts.tasks.len()),
+            );
+        };
+        if root.releases != Some(Releases::Proved) {
+            return refuse(format!("{p}root"), "a tree's root is stated \"proved\"");
+        }
+        if !t.one_message_per_job {
+            return refuse(
+                format!("{p}one_message_per_job"),
+                "a tree states one_message_per_job: true",
+            );
+        }
+        // Members, in the order the streams connect them to the root.
+        let mut members = vec![t.root];
+        let mut pending: Vec<u64> = Vec::new();
+        for (j, &k) in t.streams.iter().enumerate() {
+            let Some(st) = usize::try_from(k).ok().and_then(|k| s.streams.get(k)) else {
+                return refuse(
+                    format!("{p}streams[{j}]"),
+                    format!("{k} is not < {}", s.streams.len()),
+                );
+            };
+            if !listed.insert(k) {
+                return refuse(
+                    format!("{p}streams[{j}]"),
+                    format!("stream {k} is in two trees, or twice in one"),
+                );
+            }
+            if st.consumer.case != t.root.case || st.producer.case != t.root.case {
+                return refuse(
+                    format!("{p}streams[{j}]"),
+                    format!(
+                        "stream {k} leaves case {}: a tree is on one core",
+                        t.root.case
+                    ),
+                );
+            }
+            pending.push(k);
+        }
+        // Connect from the root: a stream joins once its producer is a member.
+        loop {
+            let before = pending.len();
+            pending.retain(|&k| {
+                let st = &s.streams[k as usize];
+                if members.contains(&st.producer) {
+                    members.push(st.consumer);
+                    false
+                } else {
+                    true
+                }
+            });
+            if pending.is_empty() || pending.len() == before {
+                break;
+            }
+        }
+        if let Some(&k) = pending.first() {
+            return refuse(
+                format!("{p}streams"),
+                format!(
+                    "stream {k}'s producer is not the root or a member reached from it (a tree is connected from its root, without cycles)"
+                ),
+            );
+        }
+        if members[1..].contains(&t.root) {
+            return refuse(format!("{p}streams"), "a stream into the root is a cycle");
+        }
+        for m in &members {
+            if !in_tree.insert(*m) {
+                return refuse(
+                    format!("{p}streams"),
+                    format!("case {} task {} is a member of two trees", m.case, m.task),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
-// A system: formats 6, 7, 10, 13 and 18 to 20.
+// A system: formats 6, 7, 10, 13 and 18 to 21.
 
 pub(crate) fn system(s: &SystemCase) -> R {
     let fmt = s.format;
-    if ![6, 7, 10, 13, 18, 19, 20].contains(&fmt) {
+    if ![6, 7, 10, 13, 18, 19, 20, 21].contains(&fmt) {
         return refuse(
             "format",
-            format!("a system is format 6, 7, 10, 13, 18, 19 or 20, not {fmt}"),
+            format!("a system is format 6, 7, 10, 13, 18, 19, 20 or 21, not {fmt}"),
         );
     }
     for (c, case) in s.cases.iter().enumerate() {
@@ -430,6 +530,12 @@ pub(crate) fn system(s: &SystemCase) -> R {
             }
             eps.push((st.consumer, st.endpoint.as_str()));
         }
+    }
+    if let Some(trees) = &s.trees {
+        if fmt != 21 {
+            return refuse("trees", "read only in format 21");
+        }
+        tree_rules(s, trees)?;
     }
     if s.routes.is_some() && !(fmt == 7 || fmt == 10 || (18..=20).contains(&fmt)) {
         return refuse(
