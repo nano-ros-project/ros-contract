@@ -280,8 +280,11 @@ evidence = [
 ]
 [property.runtime]
 status = "partial"
-note = "At boot, nano-ros's FreeRTOS and Zephyr images report every sched task whose priority meets or passes the transport band, naming both numbers. It is a report, not a refusal, since a task may preempt transport on purpose. Nothing watches the bands after boot."
+note = "At boot, nano-ros's FreeRTOS and Zephyr images check every executor level against the transport band (the receive, network-poll and, when built, batch-flush tasks), in the kernel's own priority direction. On a safety image (one whose contract supervises a deadline, declared by the generated entry) a level that meets or passes the band refuses the boot, and so does a band nobody stated. On any other image the check only reports, since a level may preempt transport on purpose. The Rust and C runners share one check. Evidence is unit-level: the verdicts and messages are tested through the board-entry code path, not yet on a booted image. Nothing watches the bands after boot."
 evidence = [
+  { repo = "nano-ros", kind = "symbol", ref = "board::transport_band::check_transport_band" },
+  { repo = "nano-ros", kind = "symbol", ref = "nros_sched_task_transport_band_check" },
+  { repo = "nano-ros", kind = "symbol", ref = "nros_image_declare_safety" },
   { repo = "nano-ros", kind = "symbol", ref = "entry::report_sched_tasks_above_transport" },
   { repo = "nano-ros", kind = "symbol", ref = "entry_sched_tasks::report_sched_tasks_above_transport" },
 ]
