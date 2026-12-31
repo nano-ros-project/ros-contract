@@ -290,7 +290,9 @@ chain's root job is released at `a`, and `m`'s job of that chain finishes at
   (at most `B` per hop's release, so `(hops + 1) * B`).
 
 The core's executor rules give the classification; the counts are what the
-format-21 equation charges. -/
+format-21 equation charges. Only the instants before `a + R` are asked
+about, the window the equation is solved over: within it, with `R + J ≤ T`,
+no later chain of the tree is released yet. -/
 structure MemberWindow where
   a : Nat
   R : Nat
@@ -304,7 +306,7 @@ structure MemberWindow where
   own : Nat → Bool
   other : Nat → Bool
   block : Nat → Bool
-  covers : ∀ t, a ≤ t → t < fin → transit t || own t || other t || block t
+  covers : ∀ t, a ≤ t → t < fin → t < a + R → transit t || own t || other t || block t
   transit_le : winCount transit a R ≤ D
   own_lt : a + R < fin → winCount own a R + 1 ≤ C
   other_le : winCount other a R ≤ I
@@ -318,7 +320,7 @@ theorem MemberWindow.done_within (mw : MemberWindow)
   refine Nat.le_of_not_lt fun hlate => ?_
   let any : Nat → Bool := fun t => mw.transit t || mw.own t || mw.other t || mw.block t
   have hall : winCount any mw.a mw.R = mw.R :=
-    winCount_all mw.R fun t ht => mw.covers (mw.a + t) (by omega) (by omega)
+    winCount_all mw.R fun t ht => mw.covers (mw.a + t) (by omega) (by omega) (by omega)
   have h₁ : winCount any mw.a mw.R ≤
       winCount (fun t => mw.transit t || mw.own t || mw.other t) mw.a mw.R +
         winCount mw.block mw.a mw.R :=
