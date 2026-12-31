@@ -69,6 +69,47 @@ theorem exists_ne_zero_of_sumTo {g : Nat → Nat} :
       exact ⟨t, by omega, hgt⟩
     · exact ⟨Δ, by omega, hg⟩
 
+theorem sumTo_add_fn (f g : Nat → Nat) :
+    ∀ L, sumTo (fun e => f e + g e) L = sumTo f L + sumTo g L
+  | 0 => rfl
+  | L + 1 => by
+    show sumTo (fun e => f e + g e) L + (f L + g L) = sumTo f L + f L + (sumTo g L + g L)
+    rw [sumTo_add_fn f g L]
+    omega
+
+theorem sumTo_congr_lt {f g : Nat → Nat} : ∀ L, (∀ e < L, f e = g e) → sumTo f L = sumTo g L
+  | 0, _ => rfl
+  | L + 1, h => by
+    show sumTo f L + f L = sumTo g L + g L
+    rw [sumTo_congr_lt L fun e he => h e (by omega), h L (by omega)]
+
+/-- Two finite sums swap. -/
+theorem sumTo_comm (f : Nat → Nat → Nat) (A : Nat) :
+    ∀ K, sumTo (fun k => sumTo (f k) A) K = sumTo (fun t => sumTo (fun k => f k t) K) A
+  | 0 => by
+    show 0 = sumTo (fun _ => 0) A
+    induction A with
+    | zero => rfl
+    | succ A ih => show 0 = sumTo (fun _ => 0) A + 0; omega
+  | K + 1 => by
+    show sumTo (fun k => sumTo (f k) A) K + sumTo (f K) A =
+      sumTo (fun t => sumTo (fun k => f k t) K + f K t) A
+    rw [sumTo_comm f A K, sumTo_add_fn]
+
+/-- A sum with one `1`, at `c`. -/
+theorem sumTo_indicator (c : Nat) : ∀ N, sumTo (fun k => if c = k then 1 else 0) N =
+    if c < N then 1 else 0
+  | 0 => by simp [sumTo]
+  | N + 1 => by
+    show sumTo (fun k => if c = k then 1 else 0) N + (if c = N then 1 else 0) = _
+    rw [sumTo_indicator c N]
+    by_cases h₁ : c < N
+    · have : c ≠ N := by omega
+      simp [h₁, this, show c < N + 1 by omega]
+    · by_cases h₂ : c = N
+      · simp [h₂]
+      · simp [h₁, h₂, show ¬ c < N + 1 by omega]
+
 namespace Releases
 
 variable {T J : Nat} {nominal release : Nat → Nat}
@@ -285,9 +326,15 @@ chain's root job is released at `a`, and `m`'s job of that chain finishes at
 * `own`: a job of this chain runs (at most `C`, the chain's cost, and one
   less while `m`'s job is unfinished, since its last unit is still to run);
 * `other`: a task that may delay the path runs: another tree, or a non-tree
-  task at or above the tree's lowest member level (at most `I`);
+  task at or above the tree's lowest member level (at most `I`). The window
+  starts at the root release, not at a quiet instant, so `I` must count
+  carry-in: another tree's chain released before `a` (Lemma A's `+ 1`), and
+  a non-tree task's jobs released before `a` and not yet done, which with
+  that task's own bound `R_τ` are released in `[a - R_τ, a + R)`: at most
+  `eta P_τ J_τ (R + R_τ)` of them;
 * `block`: a less urgent task the path's pending job cannot preempt runs
-  (at most `B` per hop's release, so `(hops + 1) * B`).
+  (at most each path member's own blocking term once, after its job's
+  release: `Bpath`, their sum; `(hops + 1) * B` with one bound `B` for all).
 
 The core's executor rules give the classification; the counts are what the
 format-21 equation charges. Only the instants before `a + R` are asked
@@ -298,8 +345,7 @@ structure MemberWindow where
   R : Nat
   fin : Nat
   D : Nat
-  B : Nat
-  hops : Nat
+  Bpath : Nat
   C : Nat
   I : Nat
   transit : Nat → Bool
@@ -310,13 +356,13 @@ structure MemberWindow where
   transit_le : winCount transit a R ≤ D
   own_lt : a + R < fin → winCount own a R + 1 ≤ C
   other_le : winCount other a R ≤ I
-  block_le : winCount block a R ≤ (hops + 1) * B
+  block_le : winCount block a R ≤ Bpath
 
 /-- **The per-member theorem** (rlm #230): where `R` covers the format-21
-equation `D + (hops + 1) * B + C + I ≤ R`, the member's job is done within
-`R` of its chain's root release. -/
+equation `D + Bpath + C + I ≤ R`, the member's job is done within `R` of its
+chain's root release. -/
 theorem MemberWindow.done_within (mw : MemberWindow)
-    (heq : mw.D + (mw.hops + 1) * mw.B + mw.C + mw.I ≤ mw.R) : mw.fin ≤ mw.a + mw.R := by
+    (heq : mw.D + mw.Bpath + mw.C + mw.I ≤ mw.R) : mw.fin ≤ mw.a + mw.R := by
   refine Nat.le_of_not_lt fun hlate => ?_
   let any : Nat → Bool := fun t => mw.transit t || mw.own t || mw.other t || mw.block t
   have hall : winCount any mw.a mw.R = mw.R :=
@@ -366,7 +412,7 @@ theorem hcore_of_members (tr : Nat → TreeRun) (m i : Nat) (M : Nat)
           (eta (tr j).T (tr j).J (tr i).R + 1) * (tr j).C) →
       (∀ k', k' + 1 = k → (tr i).fin k' ≤ (tr i).release k) →
       ∀ mem < M, ∃ mw : MemberWindow, mw.a = (tr i).release k ∧ mw.fin = finM k mem ∧
-        mw.R = Rm mem ∧ mw.D + (mw.hops + 1) * mw.B + mw.C + mw.I ≤ mw.R) :
+        mw.R = Rm mem ∧ mw.D + mw.Bpath + mw.C + mw.I ≤ mw.R) :
     ∀ k,
       (∀ j < m, j ≠ i → ∀ N,
         sumTo (chainWorkIn (tr j).w ((tr i).release k) (tr i).R) N ≤
