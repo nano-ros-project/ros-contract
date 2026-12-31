@@ -150,6 +150,7 @@ import RlmProofs.Check.GlobalPi
 import RlmProofs.Check.GlobalPiExample
 import RlmProofs.Rta.SetLate
 import RlmProofs.Rta.StreamTree
+import RlmProofs.Rta.StreamTreeRun
 import RlmProofs.Check.StreamTreeCheck
 import RlmProofs.Check.SetLate
 import RlmProofs.Check.SetLateExample
