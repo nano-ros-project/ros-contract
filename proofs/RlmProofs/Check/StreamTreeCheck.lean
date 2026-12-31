@@ -966,4 +966,209 @@ theorem Case5.rules_of_rulesBy {k : Case5} {r : CoreRun k.n} (h : k.RulesBy r) :
     exact ⟨fun h₁ h₂ h₃ h₄ => ObeysCutBy.cut fun H => (hb H).rules h₁ h₂ h₃ h₄,
       (hb 0).in_order, (hb 0).in_passes⟩
 
+/-! ## What an answer of `treeCheck` is made of -/
+
+theorem treeCheck_some {cs : Array Case5} {ss : Array StreamFacts} {trees : Array TreeIn}
+    {rTau : Nat × Nat → Option Nat} {horizon : Nat → Nat} {fuel i : Nat} {tr : TreeIn}
+    (htr : trees[i]? = some tr) {bounds : Array ((Nat × Nat) × Nat)}
+    (hans : (treeCheck cs ss trees rTau horizon fuel)[i]? = some (some bounds)) :
+    ∃ (h : tr.1.1 < cs.size) (c : Core (cs[tr.1.1]'h).n) (hr : tr.1.2 < (cs[tr.1.1]'h).n)
+      (dat : ShapesData (cs[tr.1.1]'h).n) (v : List (List Nat)) (pos : Nat),
+      (cs[tr.1.1]'h).f.core? = some c ∧
+      shapesDataOf ss trees (treesOnCase trees tr.1.1) c ⟨tr.1.2, hr⟩ rTau tr.1.1 = some dat ∧
+      dat.fix c (horizon tr.1.1) fuel = some v ∧
+      v.any (fun l => l.any (· == 0)) = false ∧
+      (treesOnCase trees tr.1.1).idxOf? i = some pos ∧
+      bounds = ((treeMembers ss tr).zip (v.getD pos [])).toArray := by
+  rw [treeCheck, Array.getElem?_mapIdx, htr] at hans
+  simp only [Option.map_some, Option.some.injEq] at hans
+  cases hk : cs[tr.1.1]? with
+  | none => simp [hk] at hans
+  | some k =>
+    have h : tr.1.1 < cs.size := by
+      rcases Nat.lt_or_ge tr.1.1 cs.size with h | h
+      · exact h
+      · rw [Array.getElem?_eq_none h] at hk; exact absurd hk (by simp)
+    have hkeq : cs[tr.1.1]'h = k := by
+      rw [Array.getElem?_eq_getElem h] at hk; exact Option.some.inj hk
+    subst hkeq
+    simp only [hk, Option.bind_eq_bind, Option.bind_some] at hans
+    cases hc : (cs[tr.1.1]'h).f.core? with
+    | none => simp [hc] at hans
+    | some c =>
+      simp only [hc, Option.bind_some] at hans
+      split at hans
+      · rename_i hr
+        cases hd : shapesDataOf ss trees (treesOnCase trees tr.1.1) c ⟨tr.1.2, hr⟩ rTau tr.1.1 with
+        | none => simp [hd] at hans
+        | some dat =>
+          simp only [hd, Option.bind_some] at hans
+          cases hf : dat.fix c (horizon tr.1.1) fuel with
+          | none => simp [hf] at hans
+          | some v =>
+            simp only [hf, Option.bind_some] at hans
+            split at hans
+            · exact absurd hans (by simp)
+            · rename_i hnz
+              cases hp : (treesOnCase trees tr.1.1).idxOf? i with
+              | none => simp [hp] at hans
+              | some pos =>
+                simp only [hp, Option.bind_some, Option.some.injEq] at hans
+                exact ⟨h, c, hr, dat, v, pos, hc, hd, hf, by simpa using hnz, rfl, hans.symm⟩
+      · exact absurd hans (by simp)
+
+theorem shapesDataOf_spec {n : Nat} {ss : Array StreamFacts} {trees : Array TreeIn}
+    {mine : List Nat} {c : Core n} {d : Fin n} {rTau : Nat × Nat → Option Nat} {ci : Nat}
+    {dat : ShapesData n} (hdat : shapesDataOf ss trees mine c d rTau ci = some dat) :
+    dat.T = mine.length ∧
+    (∀ s, dat.sd s = shapeDataOf ss ((trees[mine.getD s 0]?).getD ((0, 0), #[])) d) ∧
+    (∀ i < dat.S', rTau (ci, (dat.τ i).val) = some (dat.Rτ i)) ∧
+    (∀ t : Fin n, (∀ s < dat.T, ∀ mem < (dat.sd s).M, (dat.sd s).task mem ≠ t) →
+      (c.task t).level ≤ listMax ((List.range dat.T).map dat.low) → ∃ R, rTau (ci, t.val) = some R) := by
+  unfold shapesDataOf at hdat
+  dsimp only at hdat
+  split at hdat
+  · exact absurd hdat (by simp)
+  · rename_i Rs hRs
+    cases Option.some.inj hdat
+    refine ⟨rfl, fun _ => rfl, fun i hi => mapM_some (d := d) hRs i hi, fun t hno hl => ?_⟩
+    refine mapM_mem hRs t (List.mem_filter.mpr ⟨List.mem_finRange t, ?_⟩)
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+    refine ⟨?_, hl⟩
+    simp only [List.any_eq_false, List.mem_range]
+    intro j hj hany
+    obtain ⟨mem, hmemR, heq⟩ := List.any_eq_true.mp hany
+    exact hno j hj mem (List.mem_range.mp hmemR) (beq_iff_eq.mp heq)
+
+/-! ## Soundness -/
+
+/-- **Format 21 is sound** (rlm #230). In every run that keeps format 13's
+run model (each case's executor rules, the stated releases and each stream's
+link: `JointKeeps` with `RulesBy`), when every tree the decoder built is
+covered (`treeCovered`) and every task that `rTau` bounds keeps its releases
+and is done within its bound (format 13's answer, which the decoder reads
+`rTau` from): if `treeCheck` answers a tree with member `m` at `R`, then every
+job of `m` is done within `R` of its own release. -/
+theorem treeCheck_sound {cs : Array Case5} {ss : Array StreamFacts} {trees : Array TreeIn}
+    {rTau : Nat × Nat → Option Nat} {horizon : Nat → Nat} {fuel : Nat} {run : SystemRun cs}
+    (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run)
+    (hcov : ∀ (j : Nat) (tr : TreeIn), trees[j]? = some tr → treeCovered cs ss tr = true)
+    (hτ : ∀ ci (h : ci < cs.size) (t : Fin (cs[ci]'h).n) (R : Nat), rTau (ci, t.val) = some R →
+      (cs[ci]'h).Kept (run ci h) t ∧
+        ∀ j, (run ci h).schedule.completed_by ⟨t, j⟩ ((run ci h).release t j + R))
+    {i : Nat} {tr : TreeIn} (htr : trees[i]? = some tr) {bounds : Array ((Nat × Nat) × Nat)}
+    (hans : (treeCheck cs ss trees rTau horizon fuel)[i]? = some (some bounds))
+    {m : Nat × Nat} {R : Nat} (hmR : (m, R) ∈ bounds.toList) :
+    ∃ (h : m.1 < cs.size) (hm : m.2 < (cs[m.1]'h).n), ∀ j,
+      (run m.1 h).schedule.completed_by ⟨⟨m.2, hm⟩, j⟩ ((run m.1 h).release ⟨m.2, hm⟩ j + R) := by
+  obtain ⟨h, c, hr, dat, v, pos, hcore, hdat, hfix, hnz, hpos, rfl⟩ := treeCheck_some htr hans
+  let ci := tr.1.1
+  let k := cs[ci]'h
+  let d : Fin k.n := ⟨tr.1.2, hr⟩
+  let mine := treesOnCase trees ci
+  obtain ⟨hT, hsd, hRτ, hcharged⟩ := shapesDataOf_spec hdat
+  have hv := dat.fix_fixed c hfix
+  have hct := (core?_spec hcore).1
+  have hinh := (core?_spec hcore).2
+  have hcovk := covered_of (Array.getElem?_eq_getElem h) (hcov i tr htr)
+  obtain ⟨hposlt, hposi⟩ := idxOf?_spec hpos
+  -- every tree on the case is covered
+  have htree : ∀ s < dat.T, ∃ trs, trees[mine.getD s 0]? = some trs ∧ trs.1.1 = ci ∧
+      Covered k ss trs ∧ dat.sd s = shapeDataOf ss trs d := by
+    intro s hs
+    rw [hT] at hs
+    have hmem := getD_mem_nat hs
+    have hsds := hsd s
+    generalize hj : mine.getD s 0 = j at hmem hsds ⊢
+    simp only [treesOnCase, List.mem_filter, List.mem_range] at hmem
+    obtain ⟨hlt, hany⟩ := hmem
+    cases htrs : trees[j]? with
+    | none => rw [htrs] at hany; exact absurd hany (by simp)
+    | some trs =>
+      rw [htrs] at hany
+      have hci : trs.1.1 = ci := by simpa using hany
+      refine ⟨trs, rfl, hci, ?_, by rw [hsds, htrs]; rfl⟩
+      have := hcov _ trs htrs
+      have hk' : cs[trs.1.1]? = some k := by rw [hci]; exact Array.getElem?_eq_getElem h
+      exact covered_of hk' this
+  -- the trees' links, chosen
+  have hlinks : ∀ s, ∃ x : (Nat → Nat → Nat) × (Nat → Nat → Nat) × (Nat → Nat → Nat),
+      s < dat.T → ((dat.sd s).toShape x.1 x.2.1 x.2.2).Keeps (run ci h) := by
+    intro s
+    by_cases hs : s < dat.T
+    · obtain ⟨trs, _, hci, hcv, hsds⟩ := htree s hs
+      have ho : ShapeOk ss trs := ⟨fun s hs st hst => (hcv.streams s hs st hst).1, hcv.reaches⟩
+      obtain ⟨σ, e, dl, hks⟩ := shape_keeps hk ho h hcv.callback d fun s' hs' st hst => by
+        obtain ⟨_, hp1, hc1, hpm, hcm, _⟩ := hcv.streams s' hs' st hst
+        exact ⟨by rw [hp1, hci], by rw [hc1, hci], hpm, hcm⟩
+      exact ⟨(σ, e, dl), fun _ => by rw [hsds]; exact hks⟩
+    · exact ⟨(fun _ _ => 0, fun _ _ => 0, fun _ _ => 0), fun hs' => absurd hs' hs⟩
+  let x := fun s => Classical.choose (hlinks s)
+  have hx := fun s => Classical.choose_spec (hlinks s)
+  let σs := fun s => (x s).1
+  let es := fun s => (x s).2.1
+  let ds := fun s => (x s).2.2
+  let nomT := fun s => (run ci h).nominal ((dat.sd s).task 0)
+  let nomS := fun i => (run ci h).nominal (dat.τ i)
+  let sh := dat.toShapes v σs es ds nomT nomS
+  -- the run keeps what the shapes need
+  have hkeeps : sh.Keeps c (run ci h) := by
+    refine ⟨fun s hs => hx s hs, fun s hs => ?_, fun i hi => ?_, fun i hi j => ?_⟩
+    · obtain ⟨trs, _, hci, hcv, hsds⟩ := htree s hs
+      have hroot : (dat.sd s).task 0 = ⟨trs.1.2, (hcv.members trs.1 List.mem_cons_self).2⟩ := by
+        rw [hsds]
+        show toFin ((treeMembers ss trs).getD 0 (0, 0)).2 d = _
+        rw [treeMembers_zero]; exact toFin_val _ d
+      have := hk.stated ci h ⟨trs.1.2, (hcv.members trs.1 List.mem_cons_self).2⟩ hcv.stated
+      show Releases (c.task ((dat.sd s).task 0)).period (c.task ((dat.sd s).task 0)).jitter
+        ((run ci h).nominal ((dat.sd s).task 0)) ((run ci h).release ((dat.sd s).task 0))
+      rw [hroot, hct]
+      exact this
+    · have := (hτ ci h (dat.τ i) (dat.Rτ i) (hRτ i hi)).1
+      show Releases (c.task (dat.τ i)).period (c.task (dat.τ i)).jitter
+        ((run ci h).nominal (dat.τ i)) ((run ci h).release (dat.τ i))
+      rw [hct]; exact this
+    · exact (hτ ci h (dat.τ i) (dat.Rτ i) (hRτ i hi)).2 j
+  have hchecks := shapesDataOf_checks hdat hv hnz σs es ds nomT nomS
+  have heq := dat.eq_of_fixed c hv σs es ds nomT nomS
+  -- the executor's rules
+  have hobey : ObeysCutBy c (run ci h) 0 0 := by
+    refine obeys_of_case hk h hcore hcovk.tc hcovk.budgeted hcovk.suspends hcovk.locks hcovk.tail
+      fun t ht => ?_
+    by_cases hin : ∃ s < dat.T, ∃ mem < (dat.sd s).M, (dat.sd s).task mem = t
+    · obtain ⟨s, hs, mem, hmem, htask⟩ := hin
+      obtain ⟨trs, _, hci, hcv, hsds⟩ := htree s hs
+      rw [hsds] at hmem htask
+      have := member_part hk h hci hcv d _ mem (Nat.le_refl _) hmem
+      rw [htask] at this
+      exact keptBy_zero_of_part this
+    · have hno : ∀ s < dat.T, ∀ mem < (dat.sd s).M, (dat.sd s).task mem ≠ t :=
+        fun s hs mem hmem he => hin ⟨s, hs, mem, hmem, he⟩
+      obtain ⟨R', hR'⟩ := hcharged t hno (by rw [hct]; omega)
+      exact (hτ ci h t R' hR').1.toBy 0
+  -- the member's answer
+  obtain ⟨mem, hmemlt, hmget, hRget⟩ := mem_zip_getD hmR
+  have hmmem : m ∈ treeMembers ss tr := by rw [← hmget]; exact getD_pair_mem hmemlt
+  obtain ⟨hm1, hm2⟩ := hcovk.members m hmmem
+  have hposT : pos < sh.T := by show pos < dat.T; rw [hT]; exact hposlt
+  have hsdpos : dat.sd pos = shapeDataOf ss tr d := by
+    rw [hsd pos]; show shapeDataOf ss ((trees[mine.getD pos 0]?).getD _) d = _; rw [hposi, htr]; rfl
+  have hmemM : mem < (sh.ts pos).M := by
+    show mem < (dat.sd pos).M; rw [hsdpos]; exact hmemlt
+  have hdone := RlmProofs.Rta.Shapes.member_response hobey (by rw [hinh]; exact hcovk.inherit)
+    hkeeps hchecks heq hposT hmemM
+  have htask : (sh.ts pos).task mem = ⟨m.2, hm2⟩ := by
+    show (dat.sd pos).task mem = _
+    rw [hsdpos]
+    show toFin ((treeMembers ss tr).getD mem (0, 0)).2 d = _
+    rw [hmget]; exact toFin_val hm2 d
+  have hRm : sh.Rm pos mem = R := hRget
+  obtain ⟨m1, m2⟩ := m
+  simp only at hm1 hm2 htask ⊢
+  subst hm1
+  refine ⟨h, hm2, fun j => ?_⟩
+  have := hdone j
+  rw [htask, hRm] at this
+  exact this
+
 end RlmProofs.Check
