@@ -9,6 +9,7 @@ import RlmProofs.Check.SystemJoint
 import RlmProofs.Link.RouteChain
 import RlmProofs.Link.RouteEntry
 import RlmProofs.Link.SampledCheck
+import RlmProofs.Link.Silence
 import RlmProofs.Twca.Check
 import RlmProofs.Check.Global
 import RlmProofs.Check.GlobalIrq
@@ -26,7 +27,7 @@ import RlmProofs.Check.PoolBelowAll
 /-!
 # `lake exe rta-check`
 
-Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 19), one
+Reads cases in the format of `docs/rta-check-format.md` (versions 1 to 20), one
 per line on standard input, and prints one line per claim with the answer of
 `RlmProofs.Check.answerTail` (or `answerAllTail`), which are `answer` and
 `answerAll` when no tail cost is stated. Format 4 states each task's own tail
@@ -491,8 +492,8 @@ where
   checkSystem (j : Json) : Decode (Json × Array Json) := do
     let id ← field j "" "id"
     let fmt ← nat j "" "format"
-    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 || fmt == 18 || fmt == 19 do
-      throw s!"format: a system is format 6, 7, 10, 13, 18 or 19, not {fmt}"
+    unless fmt == 6 || fmt == 7 || fmt == 10 || fmt == 13 || fmt == 18 || fmt == 19 || fmt == 20 do
+      throw s!"format: a system is format 6, 7, 10, 13, 18, 19 or 20, not {fmt}"
     let .ok cs := (← field j "" "cases").getArr? | throw "cases: not a list"
     let mut cases : Array Decoded := #[]
     for h : c in [0:cs.size] do
@@ -533,7 +534,7 @@ where
     match j.getObjVal? "cache_streams" with
     | .error _ | .ok .null => pure ()
     | .ok cv =>
-      unless fmt == 19 do throw s!"cache_streams: read only in format 19"
+      unless fmt == 19 || fmt == 20 do throw s!"cache_streams: read only in formats 19 and 20"
       let .ok cl := cv.getArr? | throw "cache_streams: not a list"
       for h : k in [0:cl.size] do
         let p := s!"cache_streams[{k}]."
@@ -568,7 +569,7 @@ where
           | .error _ | .ok .null => pure ()
           | .ok tv =>
             let q := s!"cases[{c}].facts.tasks[{m}].timer."
-            unless fmt == 19 do throw s!"{q}: read only in format 19"
+            unless fmt == 19 || fmt == 20 do throw s!"{q}: read only in formats 19 and 20"
             gaps := gaps.push ((c, m), ← nat tv q "max_gap")
       | _ => pure ()
     let tmax : RlmProofs.Link.STask → Option Nat := fun g => (gaps.find? (·.1 == g)).map (·.2)
@@ -579,15 +580,17 @@ where
       match o.getObjVal? "entry" with
       | .error _ | .ok .null => pure none
       | .ok v =>
-        unless fmt == 18 || fmt == 19 do throw s!"{p}entry: read only in formats 18 and 19"
+        unless fmt == 18 || fmt == 19 || fmt == 20 do throw s!"{p}entry: read only in formats 18 to 20"
         match v.getNat? with
         | .ok e => pure (some e)
         | .error _ => throw s!"{p}entry: not a natural number"
     let mut routes : Array (Nat × Nat × List Nat × Nat × Option Nat × Option (List RlmProofs.Link.Hop)) := #[]
+    -- Format 20: a route's silence start `(stream, timeout, allowance, ρ, den, g)`, by route index.
+    let mut silences : Array (Nat × (Nat × Nat × Nat × Nat × Nat × Nat)) := #[]
     match j.getObjVal? "routes" with
     | .error _ | .ok .null => pure ()
     | .ok rj =>
-      unless fmt == 7 || fmt == 10 || fmt == 18 || fmt == 19 do throw s!"routes: format {fmt} has no routes; state format 7"
+      unless fmt == 7 || fmt == 10 || fmt == 18 || fmt == 19 || fmt == 20 do throw s!"routes: format {fmt} has no routes; state format 7"
       let .ok rs := rj.getArr? | throw "routes: not a list"
       for h : k in [0:rs.size] do
         let p := s!"routes[{k}]."
@@ -595,13 +598,29 @@ where
         let ci ← nat st s!"{p}start." "case"
         let t ← nat st s!"{p}start." "task"
         let B ← nat rs[k] p "bound"
+        -- Format 20: `silence`, the route starts at its first task, a watchdog,
+        -- detecting that a stream fell silent.
+        match rs[k].getObjVal? "silence" with
+        | .error _ | .ok .null => pure ()
+        | .ok sv =>
+          let q := s!"{p}silence."
+          unless fmt == 20 do throw s!"{p}silence: read only in format 20"
+          if (rs[k].getObjVal? "entry").toOption.any (· != .null) then
+            throw s!"{p}silence: a route starts at a silence or at an entry, not both"
+          let ck ← field sv q "clock"
+          let qc := s!"{q}clock."
+          let A ← match sv.getObjVal? "allowance" with
+            | .error _ | .ok .null => pure 0
+            | .ok _ => nat sv q "allowance"
+          silences := silences.push (k, (← nat sv q "stream", ← nat sv q "timeout", A,
+            ← nat ck qc "drift", ← nat ck qc "per", ← nat ck qc "granularity"))
         -- Format 19: `hops`, each `{"stream": i}` or `{"cache": c}`, in place of `streams`.
         match rs[k].getObjVal? "hops" with
         | .error _ | .ok .null =>
           let ls ← natList (← field rs[k] p "streams") s!"{p}streams"
           routes := routes.push (ci, t, ls, B, ← entryOf rs[k] p, none)
         | .ok hv =>
-          unless fmt == 19 do throw s!"{p}hops: read only in format 19"
+          unless fmt == 19 || fmt == 20 do throw s!"{p}hops: read only in formats 19 and 20"
           if (rs[k].getObjVal? "streams").isOk then throw s!"{p}hops: state hops or streams, not both"
           let .ok hl := hv.getArr? | throw s!"{p}hops: not a list"
           let mut hops : List RlmProofs.Link.Hop := []
@@ -622,7 +641,7 @@ where
     match j.getObjVal? "chains" with
     | .error _ | .ok .null => pure ()
     | .ok cj =>
-      unless fmt == 10 || fmt == 18 || fmt == 19 do throw s!"chains: format {fmt} has no chains; state format 10"
+      unless fmt == 10 || fmt == 18 || fmt == 19 || fmt == 20 do throw s!"chains: format {fmt} has no chains; state format 10"
       let .ok chs := cj.getArr? | throw "chains: not a list"
       for h : k in [0:chs.size] do
         let p := s!"chains[{k}]."
@@ -698,6 +717,17 @@ where
     -- sound by `sampled_route_sound` / `sampled_entry_sound`.
     for h : k in [0:routes.size] do
       let (ci, t, ls, B, en, hs) := routes[k]
+      -- With a silence start (format 20): `silenceCheck`, sound by
+      -- `silence_route_sound`.
+      match silences.find? (·.1 == k) with
+      | some (_, (sl, tB, tA, ρ, den, gr)) =>
+        let hops := hs.getD (ls.map .rel)
+        let cl := hops.filterMap fun | .cache i => some i | .rel _ => none
+        let readers := (ci, t) :: cl.filterMap fun c => (caches[c]?).map (·.consumer)
+        out := out.push (silenceLine id k sl tB tA ρ den gr ls cl readers tmax
+          (RlmProofs.Link.silenceCheck cs5 streams caches tmax sl (ci, t) tB tA ρ den gr hops B))
+        continue
+      | none => pure ()
       match hs with
       | some hops =>
         let cl := hops.filterMap fun | .cache i => some i | .rel _ => none
@@ -1242,6 +1272,29 @@ where
     | .unknownEntry w => Json.mkObj [("id", id), ("route", Json.num k),
         ("answer", Json.mkObj [("unknown", entryWhyJson w)])]
     | .unknown w => sampledLine id k ls cl readers tmax (.unknown w)
+  silenceWhyJson : RlmProofs.Link.SilenceWhy → Json
+    | .noStream s => Json.mkObj [("no_stream", Json.num s)]
+    | .notBounded g => Json.mkObj [("not_bounded", taskJson g)]
+    | .notTimer g => Json.mkObj [("not_timer", taskJson g)]
+    | .badClock => "bad_clock"
+  silenceLine (id : Json) (k sl tB tA ρ den gr : Nat) (ls cl : List Nat) (readers : List (Nat × Nat))
+      (tmax : RlmProofs.Link.STask → Option Nat) : RlmProofs.Link.SilenceAnswer → Json
+    | .certified tot =>
+      let base := match sampledAssumed ls cl readers tmax with
+        | .obj kvs => kvs.toArray.toList
+        | _ => []
+      Json.mkObj [("id", id), ("route", Json.num k), ("answer", "certified"), ("total", Json.num tot),
+        ("assumed", Json.mkObj (base ++ [
+          ("silence", Json.mkObj [("stream", Json.num sl), ("timeout", Json.num tB),
+            ("allowance", Json.num tA)]),
+          ("clock", Json.mkObj [("drift", Json.num ρ), ("per", Json.num den),
+            ("granularity", Json.num gr)])]))]
+    | .exceeds tot => Json.mkObj [("id", id), ("route", Json.num k), ("answer", "exceeds"),
+        ("total", Json.num tot)]
+    | .unknownSilence w => Json.mkObj [("id", id), ("route", Json.num k),
+        ("answer", Json.mkObj [("unknown", Json.mkObj [("silence", silenceWhyJson w)])])]
+    | .unknown w => Json.mkObj [("id", id), ("route", Json.num k),
+        ("answer", Json.mkObj [("unknown", sampledWhyJson w)])]
   routeLine (id : Json) (k : Nat) (ls : List Nat) : RlmProofs.Link.RouteAnswer → Json
     | .certified tot => Json.mkObj [("id", id), ("route", Json.num k), ("answer", "certified"),
         ("total", Json.num tot),

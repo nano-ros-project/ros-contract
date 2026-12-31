@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) from v0.3.96.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), and routes through sampled hops (format 19). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), and routes that start at a silence (format 20). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -398,6 +398,46 @@ watchdog or a controller that samples the newest value on its own tick.
 
 The `sampled-` cases show a certified route through a cache, one over its
 bound, one with an entry, each fault and the decode errors.
+
+**Format 20** is format 19 plus a route that **starts at a silence**: the
+stimulus is an absence. A stream stops, a watchdog notices, and the route
+walks on from the watchdog.
+
+```json
+"routes": [{"start": {"case": 2, "task": 0}, "hops": [], "bound": 100,
+            "silence": {"stream": 0, "timeout": 20, "allowance": 0,
+                        "clock": {"drift": 100, "per": 1000000, "granularity": 1}}}]
+```
+
+- `start` is the watchdog: a timer task stating `timer.max_gap`, proved
+  releases and a positive period. `silence.stream` is the silent stream, an
+  index into `streams`. Its consumer is the callback that records each
+  arrival, and that callback's claimed `R` is the credit lag `κ`.
+- `timeout` is the watchdog's timeout `B` on its own clock, and `allowance`
+  (`A`, absent is 0) the extra time it allows before the first arrival.
+  `clock` is the watchdog clock's drift `drift/per` and its granularity.
+- The detection charge is `dmax + κ + (B + A + ε) + (max_gap + J)` of the
+  watchdog, with `ε = ⌈(B + A + g)·drift/(per − drift)⌉ + g`, then the route's
+  walk from the watchdog (format 19's hops, the watchdog's own `R` first).
+- Faults in the start are `{"unknown": {"silence": {"no_stream": s}}}`,
+  `{"silence": {"not_bounded": task}}` (the recording callback),
+  `{"silence": {"not_timer": task}}` (the watchdog) and
+  `{"silence": "bad_clock"}` (a drift not below one).
+- A certified line echoes format 19's assumptions plus `silence` and
+  `clock`. The silent stream's own facts are a premise of the run: every
+  arrival after the last good publish `t₀` carries a message published by
+  `t₀`, within `dmax`; the watchdog has started by then; and each credit is
+  of a real arrival, within `κ`.
+- **What `certified` means** (`Link/Silence.lean`, `silence_route_sound`):
+  on every run that keeps the system and its streams as stated and in which
+  the silent stream's facts hold, a watchdog job reports, and the route's
+  last output carries, by `t₀ + bound`, a message reflecting the watchdog's
+  emissions from that job on (the alarm is latched).
+- A silence beside an `entry` is a decode error, and so is `silence` before
+  format 20.
+
+The `silence-` cases show a certified start, one over its bound, an
+allowance, each fault and the decode errors.
 
 **Format 8** (rlm #32) is format 5 plus an optional **`twca` block** on any
 claim: a typical worst-case analysis of how many of the claim's jobs can
@@ -992,7 +1032,7 @@ unit-free. A negative or fractional number is a decode error.
 | `facts.slot` | `CoreFacts.slot` | list of `n` naturals, or absent |
 | `facts.lock_facts[k].protocol`, `ceiling`, `takers` | `CoreFacts.lockFacts : List LockFacts` | formats 3 to 5; `protocol` is `"ceiling"`, `"inherit"` or `"plain"`; `takers` a list of `{ "task", "section" }`, `section` a natural or absent / `null` (not stated); absent means no lock facts; since v0.3.78 a non-empty list beside `"locks": false` is a decode error |
 | `facts.nested` | `CoreFacts.nested` | formats 3 to 5; `bool` or absent |
-| `format` | none | `1` to `19`; required |
+| `format` | none | `1` to `20`; required |
 | `facts.tail_lock.lock`, `hold`, `handoff` | `TailLock` of `answerTaskTail` / `answerOwnTail` (`Check/OwnTail.lean`) | formats 4 and 5; `lock` a place in `lock_facts`; `hold` `"per_piece"` or `"whole_tail"`, `handoff` a `bool`, each absent / `null` when not stated; absent means the tails hold their own level |
 | `r_ends` | which checker | formats 4 and 5, and required there: `"tail"` or `"callback"` |
 | `reduction` (or `facts.reduction`) | none | reserved for a multi-threaded executor's serialised core, `{ "pooled", "set", "wake" }` (rlm #172); any case that names it is refused until that reduction is proved, so a serialised core is never read as an ordinary one |

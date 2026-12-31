@@ -455,6 +455,27 @@ pub enum RouteWhy {
     NotTimer(TaskRef),
     /// Format 19: the cache's arrivals are not shown in emission order.
     OutOfOrder(u64),
+    /// Format 20: the route's silence start is at fault.
+    Silence(SilenceWhy),
+}
+
+/// Why a format 20 silence start has no answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SilenceWhy {
+    NoStream(u64),
+    NotBounded(TaskRef),
+    NotTimer(TaskRef),
+    BadClock,
+}
+
+/// A format 20 silence start, echoed under `assumed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SilenceEcho {
+    pub stream: u64,
+    pub timeout: u64,
+    pub allowance: u64,
 }
 
 /// A format 19 cache reader's stated tick gap, echoed under `assumed`.
@@ -495,6 +516,12 @@ pub struct RouteAssumed {
     /// Format 19: `"arrival_before_read"`, the tie premise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tie: Option<String>,
+    /// Format 20: the silence start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silence: Option<SilenceEcho>,
+    /// Format 20: the watchdog's clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock: Option<crate::format::SilenceClock>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

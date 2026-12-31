@@ -335,14 +335,14 @@ fn twca(b: &TwcaBlock, n: u64, p: &str) -> R {
 }
 
 // ---------------------------------------------------------------------------
-// A system: formats 6, 7, 10, 13, 18 and 19.
+// A system: formats 6, 7, 10, 13 and 18 to 20.
 
 pub(crate) fn system(s: &SystemCase) -> R {
     let fmt = s.format;
-    if ![6, 7, 10, 13, 18, 19].contains(&fmt) {
+    if ![6, 7, 10, 13, 18, 19, 20].contains(&fmt) {
         return refuse(
             "format",
-            format!("a system is format 6, 7, 10, 13, 18 or 19, not {fmt}"),
+            format!("a system is format 6, 7, 10, 13, 18, 19 or 20, not {fmt}"),
         );
     }
     for (c, case) in s.cases.iter().enumerate() {
@@ -388,17 +388,17 @@ pub(crate) fn system(s: &SystemCase) -> R {
     }
     for (c, case) in s.cases.iter().enumerate() {
         for (m, t) in case.facts.tasks.iter().enumerate() {
-            if t.timer.is_some() && fmt != 19 {
+            if t.timer.is_some() && fmt != 19 && fmt != 20 {
                 return refuse(
                     format!("cases[{c}].facts.tasks[{m}].timer."),
-                    ": read only in format 19",
+                    ": read only in formats 19 and 20",
                 );
             }
         }
     }
     if let Some(cl) = &s.cache_streams {
-        if fmt != 19 {
-            return refuse("cache_streams", "read only in format 19");
+        if fmt != 19 && fmt != 20 {
+            return refuse("cache_streams", "read only in formats 19 and 20");
         }
         let mut eps: Vec<(TaskRef, &str)> = Vec::new();
         for (k, st) in cl.iter().enumerate() {
@@ -431,25 +431,39 @@ pub(crate) fn system(s: &SystemCase) -> R {
             eps.push((st.consumer, st.endpoint.as_str()));
         }
     }
-    if s.routes.is_some() && !(fmt == 7 || fmt == 10 || fmt == 18 || fmt == 19) {
+    if s.routes.is_some() && !(fmt == 7 || fmt == 10 || (18..=20).contains(&fmt)) {
         return refuse(
             "routes",
             format!("format {fmt} has no routes; state format 7"),
         );
     }
     for (k, r) in s.routes.iter().flatten().enumerate() {
-        if r.entry.is_some() && fmt != 18 && fmt != 19 {
+        if r.entry.is_some() && !(18..=20).contains(&fmt) {
             return refuse(
                 format!("routes[{k}].entry"),
-                "read only in formats 18 and 19",
+                "read only in formats 18 to 20",
             );
         }
-        if r.hops.is_some() && fmt != 19 {
-            return refuse(format!("routes[{k}].hops"), "read only in format 19");
+        if r.hops.is_some() && fmt != 19 && fmt != 20 {
+            return refuse(
+                format!("routes[{k}].hops"),
+                "read only in formats 19 and 20",
+            );
+        }
+        if r.silence.is_some() {
+            if fmt != 20 {
+                return refuse(format!("routes[{k}].silence"), "read only in format 20");
+            }
+            if r.entry.is_some() {
+                return refuse(
+                    format!("routes[{k}].silence"),
+                    "a route starts at a silence or at an entry, not both",
+                );
+            }
         }
     }
     if let Some(chains) = &s.chains {
-        if fmt != 10 && fmt != 18 && fmt != 19 {
+        if fmt != 10 && !(18..=20).contains(&fmt) {
             return refuse(
                 "chains",
                 format!("format {fmt} has no chains; state format 10"),
@@ -457,8 +471,8 @@ pub(crate) fn system(s: &SystemCase) -> R {
         }
         for (k, ch) in chains.iter().enumerate() {
             let p = format!("chains[{k}].");
-            if ch.entry.is_some() && fmt != 18 && fmt != 19 {
-                return refuse(format!("{p}entry"), "read only in formats 18 and 19");
+            if ch.entry.is_some() && !(18..=20).contains(&fmt) {
+                return refuse(format!("{p}entry"), "read only in formats 18 to 20");
             }
             if ch.legs.len() % 2 != 1 {
                 return refuse(

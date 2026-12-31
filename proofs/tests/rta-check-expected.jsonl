@@ -529,7 +529,7 @@
 {"answer":{"unknown":{"entry":{"not_into":{"stream":0,"task":{"case":1,"task":0}}}}},"id":"entry-routes","route":2}
 {"answer":{"unknown":{"entry":{"no_stream":5}}},"id":"entry-routes","route":3}
 {"answer":"certified","assumed":{"lossless":[1,0]},"id":"entry-routes","route":4,"total":8}
-{"error":"routes[0].entry: read only in formats 18 and 19","id":"entry-err-format7"}
+{"error":"routes[0].entry: read only in formats 18 to 20","id":"entry-err-format7"}
 {"error":"routes[0].entry: not a natural number","id":"entry-err-not-nat"}
 {"answer":"bounded","id":"ch-a","task":0}
 {"answer":"bounded","id":"ch-b","task":0}
@@ -564,4 +564,17 @@
 {"answer":{"unknown":{"out_of_order":0}},"id":"sampled-out-of-order","route":0}
 {"error":"cache_streams[1].endpoint: case 2 task 0 already reads /b/out from a cache stream; a cache has one writer","id":"sampled-err-two-writers"}
 {"error":"routes[0].hops: state hops or streams, not both","id":"sampled-err-hops-and-streams"}
-{"error":"cache_streams: read only in format 19","id":"sampled-err-format18"}
+{"error":"cache_streams: read only in formats 19 and 20","id":"sampled-err-format18"}
+{"answer":"bounded","id":"ch-a","task":0}
+{"answer":"bounded","id":"ch-b","task":0}
+{"answer":"bounded","id":"ch-c","task":0}
+{"assumed":{"dmax":1,"dmin":0},"id":"silence-routes","stream":0}
+{"answer":"certified","assumed":{"clock":{"drift":100,"granularity":1,"per":1000000},"lossless":[],"lossless_cache":[],"silence":{"allowance":0,"stream":0,"timeout":20},"tie":"arrival_before_read","timers":[{"case":2,"max_gap":10,"task":0}]},"id":"silence-routes","route":0,"total":46}
+{"answer":"exceeds","id":"silence-routes","route":1,"total":46}
+{"answer":"certified","assumed":{"clock":{"drift":100,"granularity":1,"per":1000000},"lossless":[],"lossless_cache":[],"silence":{"allowance":5,"stream":0,"timeout":20},"tie":"arrival_before_read","timers":[{"case":2,"max_gap":10,"task":0}]},"id":"silence-routes","route":2,"total":51}
+{"answer":{"unknown":{"silence":{"no_stream":7}}},"id":"silence-routes","route":3}
+{"answer":{"unknown":{"silence":{"not_timer":{"case":1,"task":0}}}},"id":"silence-routes","route":4}
+{"answer":{"unknown":{"silence":"bad_clock"}},"id":"silence-routes","route":5}
+{"error":"routes[0].silence: a route starts at a silence or at an entry, not both","id":"silence-err-with-entry"}
+{"error":"routes[0].silence: read only in format 20","id":"silence-err-format19"}
+{"error":"routes[0].silence.clock: missing","id":"silence-err-no-clock"}

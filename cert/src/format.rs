@@ -385,6 +385,31 @@ pub struct Route {
     /// Format 19: the hops, each a releasing stream or a cache stream.
     #[serde(default)]
     pub hops: Option<Vec<Hop>>,
+    /// Format 20: the route starts at its first task, a watchdog, detecting
+    /// that a stream fell silent.
+    #[serde(default)]
+    pub silence: Option<Silence>,
+}
+
+/// A silence start (format 20).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Silence {
+    /// The silent stream, by index in `streams`; its consumer records arrivals.
+    pub stream: u64,
+    /// The watchdog's timeout.
+    pub timeout: u64,
+    /// The allowance before the first arrival; absent is 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowance: Option<u64>,
+    pub clock: SilenceClock,
+}
+
+/// The watchdog's clock: drift `drift/per`, granularity `granularity`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SilenceClock {
+    pub drift: u64,
+    pub per: u64,
+    pub granularity: u64,
 }
 
 impl Serialize for Route {
@@ -399,6 +424,9 @@ impl Serialize for Route {
         m.serialize_entry("bound", &self.bound)?;
         if let Some(e) = self.entry {
             m.serialize_entry("entry", &e)?;
+        }
+        if let Some(sl) = &self.silence {
+            m.serialize_entry("silence", sl)?;
         }
         m.end()
     }

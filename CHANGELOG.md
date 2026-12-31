@@ -18,8 +18,16 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   - `silenceCheck` checks the route, sound by `silence_route_sound`.
   - The silent stream is not delivered, so its facts are a run premise of
     their own (`SilenceRun`).
-
-  The decoder and goldens follow separately.
+- **`rta-check` reads format 20**: format 19 plus a route's `silence:
+  {stream, timeout, allowance, clock: {drift, per, granularity}}`. The
+  route's `start` is the watchdog, a timer task with `timer.max_gap`; the
+  silent stream's consumer records arrivals, and its `R` is the credit lag.
+  Answered by `silenceCheck`, sound by `silence_route_sound`. A certified
+  line echoes the silence and the clock beside format 19's assumptions; a
+  fault in the start is `{"unknown": {"silence": ...}}` (`no_stream`,
+  `not_bounded`, `not_timer`, `bad_clock`). A silence beside an `entry`, and
+  a silence before format 20, are decode errors. The certificate crate
+  reads and writes it. Nine goldens.
 
 - **A route can cross a sampled hop (#225 (A), the Lean half of format 19).**
   A sampled hop is a stream into a cache, read by a timer task. Cache
