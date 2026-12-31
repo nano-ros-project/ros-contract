@@ -971,4 +971,231 @@ theorem path_facts (hk : ts.Keeps r) {m k j : Nat} (hM : m < ts.M) (hj : ts.job 
 
 end TreeShape
 
+/-! ## A core's trees and charged tasks, as `CoreTrees` -/
+
+/-- **A core's stream trees and the tasks outside them it charges** (rlm
+#230): `T` trees (`TreeShape`s with their links), `S'` tasks `τ i` outside the
+trees, and the check's numbers: each member's bound `Rm`, each tree's `R` and
+lowest member level, each charged task's own bound `Rτ`. -/
+structure Shapes (n : Nat) where
+  T : Nat
+  ts : Nat → TreeShape n
+  nomT : Nat → Nat → Nat
+  RT : Nat → Nat
+  Rm : Nat → Nat → Nat
+  low : Nat → Nat
+  S' : Nat
+  τ : Nat → Fin n
+  nomS : Nat → Nat → Nat
+  Rτ : Nat → Nat
+
+namespace Shapes
+
+variable (sh : Shapes n)
+
+/-- The sources tree `s` charges: the other trees, then the tasks outside the
+trees on its lowest member level or a more urgent one. -/
+def otherList (c : Core n) (s : Nat) : List Nat :=
+  ((List.range sh.T).filter (· ≠ s)) ++
+    ((List.range sh.S').filter (fun i => decide ((c.task (sh.τ i)).level ≤ sh.low s))).map (sh.T + ·)
+
+/-- The sources, as the joint theorem reads them. -/
+noncomputable def core (c : Core n) : CoreTrees n where
+  S := sh.T + sh.S'
+  src s := if s < sh.T then (sh.ts s).onRun else TreeOnRun.single (sh.τ (s - sh.T))
+  R s := if s < sh.T then sh.RT s else sh.Rτ (s - sh.T)
+  nominal s := if s < sh.T then sh.nomT s else sh.nomS (s - sh.T)
+  isTree s := decide (s < sh.T)
+  Rm := sh.Rm
+  low := sh.low
+  nO s := (sh.otherList c s).length
+  other s i := (sh.otherList c s).getD i 0
+  hops s m := (sh.ts s).depth m
+  pathMem s m i := (sh.ts s).pathMem m i
+  D s m := (sh.ts s).pathD m
+
+variable {sh} {c : Core n}
+
+theorem src_tree {s : Nat} (hs : s < sh.T) : (sh.core c).src s = (sh.ts s).onRun := by
+  simp [core, hs]
+theorem src_single {s : Nat} (hs : ¬ s < sh.T) :
+    (sh.core c).src s = TreeOnRun.single (sh.τ (s - sh.T)) := by
+  simp [core, hs]
+theorem R_tree {s : Nat} (hs : s < sh.T) : (sh.core c).R s = sh.RT s := by simp [core, hs]
+theorem R_single {s : Nat} (hs : ¬ s < sh.T) : (sh.core c).R s = sh.Rτ (s - sh.T) := by
+  simp [core, hs]
+theorem nominal_tree {s : Nat} (hs : s < sh.T) : (sh.core c).nominal s = sh.nomT s := by
+  simp [core, hs]
+theorem nominal_single {s : Nat} (hs : ¬ s < sh.T) :
+    (sh.core c).nominal s = sh.nomS (s - sh.T) := by simp [core, hs]
+
+/-- What the run keeps of the trees' links and of the charged tasks. -/
+structure Keeps (sh : Shapes n) (c : Core n) (r : CoreRun n) : Prop where
+  trees : ∀ s < sh.T, (sh.ts s).Keeps r
+  relT : ∀ s < sh.T, Releases (c.task ((sh.ts s).task 0)).period (c.task ((sh.ts s).task 0)).jitter
+    (sh.nomT s) (r.release ((sh.ts s).task 0))
+  relS : ∀ i < sh.S', Releases (c.task (sh.τ i)).period (c.task (sh.τ i)).jitter (sh.nomS i)
+    (r.release (sh.τ i))
+  /-- A charged task's job is done within its own bound of its release. -/
+  endsS : ∀ i < sh.S', ∀ j, r.schedule.completed_by ⟨sh.τ i, j⟩ (r.release (sh.τ i) j + sh.Rτ i)
+
+theorem facts (h : ObeysCutBy c r U H) (hk : sh.Keeps c r) : (sh.core c).Facts c r where
+  releases s hs := by
+    by_cases ht : s < sh.T
+    · rw [src_tree ht, nominal_tree ht]; exact hk.relT s ht
+    · rw [src_single ht, nominal_single ht]
+      exact hk.relS (s - sh.T) (by simp [core] at hs; omega)
+  after_root s hs k mem j hmem hj := by
+    by_cases ht : s < sh.T
+    · rw [src_tree ht] at hmem hj ⊢
+      exact TreeShape.job_after_root (hk.trees s ht) _ mem (Nat.le_refl _) hmem k j hj
+    · rw [src_single ht] at hmem hj ⊢
+      simp only [TreeOnRun.single] at hj
+      rw [← Option.some.inj hj]
+      exact Nat.le_refl _
+  single_ends s hs htree k t hw := by
+    have ht : ¬ s < sh.T := by simpa [core] using htree
+    rw [src_single ht] at hw ⊢
+    rw [R_single ht]
+    obtain ⟨x, hx, mem, hmem, htask, hjob⟩ := CoreTrees.w_ne_zero_iff.mp hw
+    simp only [TreeOnRun.single] at hmem htask hjob
+    have hpend := h.only_pending x t hx
+    have hidx : x.index = k := (Option.some.inj hjob).symm
+    have hc := hk.endsS (s - sh.T) (by simp [core] at hs; omega) k
+    apply Nat.lt_of_not_le
+    intro hle
+    apply hpend.2
+    have hx' : x = ⟨sh.τ (s - sh.T), k⟩ := by cases x; simp_all
+    rw [hx']
+    exact completed_mono hle hc
+  path s hs htree mem hmem k j hj := by
+    have ht : s < sh.T := by simpa [core] using htree
+    rw [src_tree ht] at hmem hj ⊢
+    exact TreeShape.path_facts (hk.trees s ht) hmem hj
+
+theorem exists_getD_of_mem {a : Nat} : ∀ {l : List Nat}, a ∈ l → ∃ i < l.length, l.getD i 0 = a
+  | x :: l, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨0, by simp, rfl⟩
+    · obtain ⟨i, hi, he⟩ := exists_getD_of_mem h
+      exact ⟨i + 1, by simp; omega, by simpa using he⟩
+
+theorem getD_mem : ∀ {l : List Nat} {i : Nat}, i < l.length → l.getD i 0 ∈ l
+  | x :: l, 0, _ => List.mem_cons_self
+  | x :: l, i + 1, hi => List.mem_cons_of_mem x (getD_mem (l := l) (by simp at hi; omega))
+
+theorem otherList_lt {s x : Nat} (hx : x ∈ sh.otherList c s) : x < sh.T + sh.S' := by
+  simp only [otherList, List.mem_append, List.mem_filter, List.mem_range, List.mem_map] at hx
+  rcases hx with ⟨h₁, _⟩ | ⟨i', ⟨h₁, _⟩, h₂⟩ <;> omega
+
+/-- What the check states of the trees and the charged tasks, besides the
+equation. -/
+structure Checks (sh : Shapes n) (c : Core n) : Prop where
+  posT : ∀ s < sh.T, 0 < (c.task ((sh.ts s).task 0)).period
+  posS : ∀ i < sh.S', 0 < (c.task (sh.τ i)).period
+  low_le : ∀ s < sh.T, ∀ mem < (sh.ts s).M, (c.task ((sh.ts s).task mem)).level ≤ sh.low s
+  Rm_pos : ∀ s < sh.T, ∀ mem < (sh.ts s).M, 0 < sh.Rm s mem
+  Rm_le : ∀ s < sh.T, ∀ mem < (sh.ts s).M, sh.Rm s mem ≤ sh.RT s
+  /-- Every task in no tree, of a tree's lowest member level or a more urgent
+  one, is charged. -/
+  coverS : ∀ s < sh.T, ∀ t : Fin n, (∀ j < sh.T, ∀ mem < (sh.ts j).M, (sh.ts j).task mem ≠ t) →
+    (c.task t).level ≤ sh.low s → ∃ i < sh.S', sh.τ i = t
+
+theorem checked (hk : sh.Keeps c r) (hc : sh.Checks c) (heq : ∀ s < sh.T, ∀ mem < (sh.ts s).M,
+      (sh.core c).D s mem +
+        sumTo (fun i => RlmProofs.Twca.blockingOf c ((sh.ts s).task ((sh.ts s).pathMem mem i)))
+          ((sh.ts s).depth mem + 1) +
+        eta (c.task ((sh.ts s).task 0)).period (c.task ((sh.ts s).task 0)).jitter
+          (sh.Rm s mem + sh.RT s) * (sh.ts s).onRun.cost c +
+        sumTo (fun i => eta (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).period
+          (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).jitter
+          (sh.Rm s mem + (sh.core c).R ((sh.core c).other s i)) *
+            ((sh.core c).src ((sh.core c).other s i)).cost c) ((sh.core c).nO s) ≤ sh.Rm s mem) :
+    (sh.core c).Checked c where
+  pos s hs := by
+    by_cases ht : s < sh.T
+    · rw [src_tree ht]; exact hc.posT s ht
+    · rw [src_single ht]; exact hc.posS (s - sh.T) (by simp [core] at hs; omega)
+  low_le s hs htree mem hmem := by
+    have ht : s < sh.T := by simpa [core] using htree
+    rw [src_tree ht] at hmem ⊢
+    exact hc.low_le s ht mem hmem
+  other_lt s hs htree i hi := otherList_lt (getD_mem hi)
+  cover s hs htree x hl hnin := by
+    have ht : s < sh.T := by simpa [core] using htree
+    have hl : (c.task x.task).level ≤ sh.low s := hl
+    rw [src_tree ht] at hnin
+    by_cases hex : ∃ j < sh.T, ∃ mem < (sh.ts j).M, (sh.ts j).task mem = x.task
+    · obtain ⟨j, hj, mem, hmem, htask⟩ := hex
+      obtain ⟨k, hkj⟩ := TreeShape.job_cover (hk.trees j hj) _ mem (Nat.le_refl _) hmem x.index
+      have hin : (sh.ts j).onRun.InTree x := ⟨k, mem, hmem, htask.symm, hkj⟩
+      have hjs : j ≠ s := fun h => by subst h; exact hnin hin
+      have hmemL : j ∈ sh.otherList c s := by
+        simp only [otherList, List.mem_append, List.mem_filter, List.mem_range]
+        exact Or.inl ⟨hj, by simpa using hjs⟩
+      obtain ⟨i, hi, hgi⟩ := exists_getD_of_mem hmemL
+      refine ⟨i, hi, ?_⟩
+      show ((sh.core c).src ((sh.otherList c s).getD i 0)).InTree x
+      rw [hgi, src_tree hj]
+      exact hin
+    · have hno : ∀ j < sh.T, ∀ mem < (sh.ts j).M, (sh.ts j).task mem ≠ x.task :=
+        fun j hj mem hmem he => hex ⟨j, hj, mem, hmem, he⟩
+      obtain ⟨i, hi, hτ⟩ := hc.coverS s ht x.task hno hl
+      have hmemL : sh.T + i ∈ sh.otherList c s := by
+        simp only [otherList, List.mem_append, List.mem_filter, List.mem_range, List.mem_map]
+        exact Or.inr ⟨i, ⟨hi, by rw [hτ]; simpa using hl⟩, rfl⟩
+      obtain ⟨i', hi', hgi⟩ := exists_getD_of_mem hmemL
+      refine ⟨i', hi', ?_⟩
+      show ((sh.core c).src ((sh.otherList c s).getD i' 0)).InTree x
+      rw [hgi, src_single (by omega), show sh.T + i - sh.T = i by omega]
+      exact ⟨x.index, 0, Nat.zero_lt_one, by simp [TreeOnRun.single, hτ], rfl⟩
+  Rm_pos s hs htree mem hmem := by
+    have ht : s < sh.T := by simpa [core] using htree
+    rw [src_tree ht] at hmem
+    exact hc.Rm_pos s ht mem hmem
+  Rm_le s hs htree mem hmem := by
+    have ht : s < sh.T := by simpa [core] using htree
+    rw [src_tree ht] at hmem
+    rw [R_tree ht]
+    exact hc.Rm_le s ht mem hmem
+  eq s hs htree mem hmem := by
+    have ht : s < sh.T := by simpa [core] using htree
+    rw [src_tree ht] at hmem
+    have := heq s ht mem hmem
+    rw [src_tree ht, R_tree ht]
+    exact this
+
+/-- **Every job of a tree member is done within its `R_m` of its own
+release** (rlm #230): in a run that keeps the executor's rules, the trees'
+links and the charged tasks' bounds, when the check's numbers solve the
+format-21 equation. -/
+theorem member_response (h : ObeysCutBy c r U H) (hinh : c.inherit = false)
+    (hk : sh.Keeps c r) (hc : sh.Checks c) (heq : ∀ s < sh.T, ∀ mem < (sh.ts s).M,
+      (sh.core c).D s mem +
+        sumTo (fun i => RlmProofs.Twca.blockingOf c ((sh.ts s).task ((sh.ts s).pathMem mem i)))
+          ((sh.ts s).depth mem + 1) +
+        eta (c.task ((sh.ts s).task 0)).period (c.task ((sh.ts s).task 0)).jitter
+          (sh.Rm s mem + sh.RT s) * (sh.ts s).onRun.cost c +
+        sumTo (fun i => eta (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).period
+          (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).jitter
+          (sh.Rm s mem + (sh.core c).R ((sh.core c).other s i)) *
+            ((sh.core c).src ((sh.core c).other s i)).cost c) ((sh.core c).nO s) ≤ sh.Rm s mem)
+    {s : Nat} (hs : s < sh.T) {mem : Nat} (hmem : mem < (sh.ts s).M) (j : Nat) :
+    r.schedule.completed_by ⟨(sh.ts s).task mem, j⟩
+      (r.release ((sh.ts s).task mem) j + sh.Rm s mem) := by
+  have hts := hk.trees s hs
+  obtain ⟨k, hkj⟩ := TreeShape.job_cover hts _ mem (Nat.le_refl _) hmem j
+  have hS : s < (sh.core c).S := by simp [core]; omega
+  have htree : (sh.core c).isTree s = true := by simp [core, hs]
+  have hmem' : mem < ((sh.core c).src s).M := by rw [src_tree hs]; exact hmem
+  have hjob : ((sh.core c).src s).job k mem = some j := by rw [src_tree hs]; exact hkj
+  have hd := CoreTrees.member_done h hinh (facts h hk) (checked hk hc heq) hS htree k mem hmem' j hjob
+  rw [src_tree hs] at hd
+  have ha := TreeShape.job_after_root hts _ mem (Nat.le_refl _) hmem k j hkj
+  exact completed_mono (by
+    show r.release ((sh.ts s).task 0) k + (sh.core c).Rm s mem ≤ _
+    simp only [core]; omega) hd
+
+end Shapes
+
 end RlmProofs.Rta
