@@ -510,29 +510,31 @@ theorem MemberWindow.response_within (mw : MemberWindow) {relm : Nat} (hrel : mw
 /-! ## Transit along a path -/
 
 /-- **An instant with no path job pending is in transit** (rlm #230). Along a
-path of `h` hops, job `i` released at `rel i` and done at `fin i`, where hop
-`i + 1`'s message is emitted at `e (i + 1)`, no later than job `i` is done,
-and delivered `d (i + 1)` later: an instant from the root's release on, before
-the last job is done, at which no job of the path is pending lies in some
-hop's delivery `[e (i + 1), e (i + 1) + d (i + 1))`. -/
-theorem in_transit {a t : Nat} {rel fin e d : Nat → Nat}
+path of `h` hops, job `i` released at `rel i` and done from some instant on
+(`done i`), where hop `i + 1`'s message is emitted at `e (i + 1)`, no later
+than any instant job `i` is done at, and delivered `d (i + 1)` later: an
+instant from the root's release on, at which the last job is not done and no
+job of the path is pending, lies in some hop's delivery
+`[e (i + 1), e (i + 1) + d (i + 1))`. -/
+theorem in_transit {a t : Nat} {rel e d : Nat → Nat} {done : Nat → Nat → Prop}
     (hroot : rel 0 = a) (hat : a ≤ t) :
-    ∀ h, (∀ i < h, e (i + 1) ≤ fin i) →
+    ∀ h, (∀ i < h, ∀ u, done i u → e (i + 1) ≤ u) →
       (∀ i < h, rel (i + 1) = e (i + 1) + d (i + 1)) →
-      t < fin h → (∀ i ≤ h, ¬ (rel i ≤ t ∧ t < fin i)) →
+      ¬ done h t → (∀ i ≤ h, ¬ (rel i ≤ t ∧ ¬ done i t)) →
       ∃ i < h, e (i + 1) ≤ t ∧ t < e (i + 1) + d (i + 1)
   | 0, _, _, hfin, hnone => absurd ⟨by omega, hfin⟩ (hnone 0 (Nat.le_refl 0))
   | h + 1, hemit, hdel, hfin, hnone => by
     -- the last job is not released yet: it would be pending
     have hlast : t < rel (h + 1) := by
-      have := hnone (h + 1) (Nat.le_refl _)
-      omega
-    by_cases hdone : fin h ≤ t
-    · refine ⟨h, Nat.lt_succ_self h, Nat.le_trans (hemit h (Nat.lt_succ_self h)) hdone, ?_⟩
+      apply Nat.lt_of_not_le
+      intro hle
+      exact hnone (h + 1) (Nat.le_refl _) ⟨hle, hfin⟩
+    by_cases hdone : done h t
+    · refine ⟨h, Nat.lt_succ_self h, hemit h (Nat.lt_succ_self h) t hdone, ?_⟩
       rw [← hdel h (Nat.lt_succ_self h)]
       exact hlast
     · obtain ⟨i, hi, hin⟩ := in_transit hroot hat h (fun i hi => hemit i (by omega))
-        (fun i hi => hdel i (by omega)) (by omega) (fun i hi => hnone i (by omega))
+        (fun i hi => hdel i (by omega)) hdone (fun i hi => hnone i (by omega))
       exact ⟨i, by omega, hin⟩
 
 /-- A count of instants each in one of `h` windows is at most their lengths

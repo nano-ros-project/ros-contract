@@ -245,4 +245,127 @@ theorem less_urgent_while_pending_le (h : ObeysCutBy c r U H) (hc : c.inherit = 
       · exact absurd ⟨a + e, by omega, by omega, hPe⟩ hnone
     rw [this]; exact Nat.zero_le _
 
+/-! ## One member's window, read off the run -/
+
+/-- A count of instants at each of which one of `m` predicates holds is at
+most their counts summed. -/
+theorem winCount_exists_le {p : Nat → Bool} {Q : Nat → Nat → Bool} (a Δ : Nat) :
+    ∀ m, (∀ t, a ≤ t → t < a + Δ → p t = true → ∃ i < m, Q i t = true) →
+      winCount p a Δ ≤ sumTo (fun i => winCount (Q i) a Δ) m
+  | 0, hp => by
+    have := countTo_le_or (p := fun t => p (a + t)) (q := fun _ => false) (q' := fun _ => false) Δ
+      fun t ht hpt => by
+        obtain ⟨i, hi, _⟩ := hp (a + t) (by omega) (by omega) hpt
+        omega
+    have h0 := countTo_false Δ
+    show countTo _ Δ ≤ 0
+    omega
+  | m + 1, hp => by
+    let p' : Nat → Bool := fun t => p t && !Q m t
+    have hsplit := countTo_le_or (p := fun t => p (a + t)) (q := fun t => p' (a + t))
+      (q' := fun t => Q m (a + t)) Δ fun t _ hpt => by
+        cases hq : Q m (a + t)
+        · exact Or.inl (by simp [p', hpt, hq])
+        · exact Or.inr rfl
+    have ih := winCount_exists_le (p := p') (Q := Q) a Δ m fun t h₁ h₂ hpt => by
+      simp only [p', Bool.and_eq_true, Bool.not_eq_true'] at hpt
+      obtain ⟨i, hi, hQ⟩ := hp t h₁ h₂ hpt.1
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hlt | heq
+      · exact ⟨i, hlt, hQ⟩
+      · subst heq; rw [hpt.2] at hQ; exact absurd hQ (by decide)
+    show countTo _ Δ ≤ sumTo (fun i => winCount (Q i) a Δ) m + winCount (Q m) a Δ
+    unfold winCount at ih ⊢
+    omega
+
+/-- Some job of the path, job `i` being `⟨p i, q i⟩`, is pending at `t`. -/
+def pathPending (r : CoreRun n) (p : Nat → Fin n) (q : Nat → Nat) (hops t : Nat) : Prop :=
+  ∃ i ≤ hops, r.pending ⟨p i, q i⟩ t
+
+/-- A job of the tree runs while the path waits. -/
+noncomputable def ownAt (r : CoreRun n) (p : Nat → Fin n) (q : Nat → Nat) (hops : Nat) (inTree : Job n → Prop)
+    (t : Nat) : Bool :=
+  decide (pathPending r p q hops t ∧ ∃ x, r.runs t = some x ∧ inTree x)
+
+/-- A job outside the tree, of the tree's lowest member level `low` or a more
+urgent one, runs while the path waits. -/
+noncomputable def otherAt (c : Core n) (r : CoreRun n) (p : Nat → Fin n) (q : Nat → Nat) (hops : Nat)
+    (inTree : Job n → Prop) (low t : Nat) : Bool :=
+  decide (pathPending r p q hops t ∧
+    ∃ x, r.runs t = some x ∧ ¬ inTree x ∧ (c.task x.task).level ≤ low)
+
+/-- **One member's bound, read off the run** (rlm #230). Along a path of
+`hops` hops from a chain's root job, released at `a`, to a member's job, job
+`i` being `⟨p i, q i⟩` on levels no less urgent than `low`, each hop's message
+emitted no later than its producer's job is done and delivered `d` later: if
+`R` covers the summed deliveries `D`, the path members' blocking terms, the
+tree's own work `C` and the others' `I`, the member's job is done by `a + R`.
+
+What the tree and the others may run in the window (`hown`, `hother`) is the
+part the joint theorem bounds with Lemma A; here it is assumed. Everything
+else is the executor's rules: an instant of the window is either one at which
+no path job is pending, which is in some hop's delivery (`in_transit`), or one
+at which the CPU runs something (`never_idle`), which is a job of the tree, a
+job outside it of level `low` or more urgent, or one of a less urgent level,
+which blocks (`less_urgent_while_pending_le`). -/
+theorem member_done_within (h : ObeysCutBy c r U H) (hc : c.inherit = false)
+    (hops : Nat) (p : Nat → Fin n) (q : Nat → Nat) (e d : Nat → Nat)
+    (inTree : Job n → Prop) (a R low D C I : Nat)
+    (hroot : r.release (p 0) (q 0) = a)
+    (hemit : ∀ i < hops, ∀ u, r.schedule.completed_by ⟨p i, q i⟩ u → e (i + 1) ≤ u)
+    (hdel : ∀ i < hops, r.release (p (i + 1)) (q (i + 1)) = e (i + 1) + d (i + 1))
+    (hD : sumTo (fun i => d (i + 1)) hops ≤ D)
+    (hlow : ∀ i ≤ hops, (c.task (p i)).level ≤ low)
+    (hown : ¬ r.schedule.completed_by ⟨p hops, q hops⟩ (a + R) →
+      winCount (ownAt r p q hops inTree) a R + 1 ≤ C)
+    (hother : winCount (otherAt c r p q hops inTree low) a R ≤ I)
+    (heq : D + sumTo (fun i => RlmProofs.Twca.blockingOf c (p i)) (hops + 1) + C + I ≤ R) :
+    r.schedule.completed_by ⟨p hops, q hops⟩ (a + R) := by
+  apply Classical.byContradiction
+  intro hnc
+  have hnc' : ∀ t, t ≤ a + R → ¬ r.schedule.completed_by ⟨p hops, q hops⟩ t :=
+    fun t ht hct => hnc (completed_mono ht hct)
+  let transit : Nat → Bool := fun t =>
+    decide (¬ pathPending r p q hops t ∧ ¬ r.schedule.completed_by ⟨p hops, q hops⟩ t)
+  let Q : Nat → Nat → Bool := fun i t => decide (r.pending ⟨p i, q i⟩ t ∧
+    ∃ x, r.runs t = some x ∧ (c.task (p i)).level < (c.task x.task).level)
+  let block : Nat → Bool := fun t => decide (pathPending r p q hops t ∧
+    ∃ x, r.runs t = some x ∧ ¬ inTree x ∧ low < (c.task x.task).level)
+  have hcov : ∀ t, a ≤ t → t < a + R + 1 → t < a + R →
+      transit t || ownAt r p q hops inTree t || otherAt c r p q hops inTree low t || block t := by
+    intro t _ _ ht
+    by_cases hpend : pathPending r p q hops t
+    · obtain ⟨i, _, hpi⟩ := hpend
+      obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp (h.never_idle _ t hpi)
+      by_cases hin : inTree x
+      · have : ownAt r p q hops inTree t = true := decide_eq_true ⟨⟨i, by omega, hpi⟩, x, hx, hin⟩
+        simp [this]
+      · by_cases hl : (c.task x.task).level ≤ low
+        · have : otherAt c r p q hops inTree low t = true :=
+            decide_eq_true ⟨⟨i, by omega, hpi⟩, x, hx, hin, hl⟩
+          simp [this]
+        · have : block t = true := decide_eq_true ⟨⟨i, by omega, hpi⟩, x, hx, hin, by omega⟩
+          simp [this]
+    · have : transit t = true := decide_eq_true ⟨hpend, hnc' t (by omega)⟩
+      simp [this]
+  have htransit : winCount transit a R ≤ D := by
+    refine Nat.le_trans (winCount_le_windows (e := e) (d := d) a R hops fun t h₁ _ htr => ?_) hD
+    have htr := of_decide_eq_true htr
+    exact in_transit (done := fun i u => r.schedule.completed_by ⟨p i, q i⟩ u) hroot h₁ hops
+      hemit hdel htr.2 fun i hi hp => htr.1 ⟨i, hi, hp⟩
+  have hblock : winCount block a R ≤ sumTo (fun i => RlmProofs.Twca.blockingOf c (p i)) (hops + 1) := by
+    refine Nat.le_trans (winCount_exists_le (Q := Q) a R (hops + 1) fun t _ _ hb => ?_)
+      (sumTo_le_pt _ fun i _ => less_urgent_while_pending_le h hc ⟨p i, q i⟩ a R)
+    obtain ⟨⟨i, hi, hpi⟩, x, hx, _, hl⟩ := of_decide_eq_true hb
+    exact ⟨i, by omega, decide_eq_true ⟨hpi, x, hx, by have := hlow i hi; omega⟩⟩
+  let mw : MemberWindow := {
+    a := a, R := R, fin := a + R + 1, D := D,
+    Bpath := sumTo (fun i => RlmProofs.Twca.blockingOf c (p i)) (hops + 1), C := C, I := I,
+    transit := transit, own := ownAt r p q hops inTree,
+    other := otherAt c r p q hops inTree low, block := block,
+    covers := hcov, transit_le := htransit, own_lt := fun _ => hown hnc,
+    other_le := hother, block_le := hblock }
+  have := mw.done_within heq
+  simp only [mw] at this
+  omega
+
 end RlmProofs.Rta
