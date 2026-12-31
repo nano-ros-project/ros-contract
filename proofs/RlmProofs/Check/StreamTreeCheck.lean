@@ -598,6 +598,128 @@ theorem depthOf_parent {ss : Array StreamFacts} {tr : TreeIn} {f : Nat} {m : Nat
     simp only [depthOf, beq_iff_eq, hm, ite_false, hs, hst]
   rw [e1, depthOf_fuel f (f + 1) st.producer hr (by omega)]
 
+/-! ## Where a decoded tree's members come from -/
+
+theorem getD_pair_mem {l : List (Nat × Nat)} {i : Nat} (hi : i < l.length) :
+    l.getD i (0, 0) ∈ l := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
+  exact List.getElem_mem hi
+
+theorem idxOf_getD {l : List (Nat × Nat)} {x : Nat × Nat} (hx : x ∈ l) :
+    l.idxOf x < l.length ∧ l.getD (l.idxOf x) (0, 0) = x := by
+  have hlt := List.idxOf_lt_length_of_mem hx
+  refine ⟨hlt, ?_⟩
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, List.getElem_idxOf hlt]
+  rfl
+
+theorem treeMembers_zero (ss : Array StreamFacts) (tr : TreeIn) :
+    (treeMembers ss tr).getD 0 (0, 0) = tr.1 := rfl
+
+theorem consumer_mem {ss : Array StreamFacts} {tr : TreeIn} {s : Nat} {st : StreamFacts}
+    (hs : s ∈ tr.2.toList) (hst : ss[s]? = some st) : st.consumer ∈ treeMembers ss tr :=
+  List.mem_cons_of_mem _ (List.mem_filterMap.mpr ⟨s, hs, by rw [hst]; rfl⟩)
+
+/-- A member other than the first is the consumer of a listed stream. -/
+theorem member_consumer {ss : Array StreamFacts} {tr : TreeIn} {mem : Nat} (h₀ : 0 < mem)
+    (hM : mem < (treeMembers ss tr).length) :
+    ∃ s ∈ tr.2.toList, ∃ st, ss[s]? = some st ∧ st.consumer = (treeMembers ss tr).getD mem (0, 0) := by
+  obtain ⟨m', rfl⟩ : ∃ m', mem = m' + 1 := ⟨mem - 1, by omega⟩
+  have hM' : m' < (tr.2.toList.filterMap fun s => (ss[s]?).map (·.consumer)).length := by
+    simp only [treeMembers, List.length_cons] at hM; omega
+  have hmem := getD_pair_mem hM'
+  obtain ⟨s, hs, he⟩ := List.mem_filterMap.mp hmem
+  cases hst : ss[s]? with
+  | none => rw [hst] at he; exact absurd he (by simp)
+  | some st =>
+    rw [hst] at he
+    exact ⟨s, hs, st, hst, Option.some.inj he⟩
+
+theorem parentStream_spec {ss : Array StreamFacts} {tr : TreeIn} {m : Nat × Nat} {s : Nat}
+    (h : parentStream ss tr m = some s) :
+    s ∈ tr.2.toList ∧ ∃ st, ss[s]? = some st ∧ st.consumer = m := by
+  refine ⟨List.mem_of_find?_eq_some h, ?_⟩
+  have hp := List.find?_some h
+  cases hst : ss[s]? with
+  | none => rw [hst] at hp; exact absurd hp (by simp)
+  | some st =>
+    rw [hst] at hp
+    simp only [Option.any_some, beq_iff_eq] at hp
+    exact ⟨st, rfl, hp⟩
+
+/-- What reaches the root is a member. -/
+theorem mem_of_reaches {ss : Array StreamFacts} {tr : TreeIn} :
+    ∀ f m, reachesRoot ss tr f m = true → m ∈ treeMembers ss tr
+  | 0, m, h => by rw [reachesRoot_zero] at h; exact absurd h (by simp)
+  | f + 1, m, h => by
+    by_cases hm : m = tr.1
+    · rw [hm]; exact List.mem_cons_self
+    · obtain ⟨s, st, hs, hst, _⟩ := reachesRoot_step h hm
+      obtain ⟨hsl, st', hst', hc⟩ := parentStream_spec hs
+      rw [← hc]
+      exact consumer_mem hsl hst'
+
+/-- What `treeCovered` checks of a tree's shape, as the proof reads it. -/
+structure ShapeOk (ss : Array StreamFacts) (tr : TreeIn) : Prop where
+  consumer_ne : ∀ s ∈ tr.2.toList, ∀ st, ss[s]? = some st → st.consumer ≠ tr.1
+  reaches : ∀ m ∈ treeMembers ss tr, reachesRoot ss tr (ss.size + 1) m = true
+
+namespace ShapeOk
+
+variable {ss : Array StreamFacts} {tr : TreeIn} (ho : ShapeOk ss tr)
+include ho
+
+theorem member_ne_root {mem : Nat} (h₀ : 0 < mem) (hM : mem < (treeMembers ss tr).length) :
+    (treeMembers ss tr).getD mem (0, 0) ≠ tr.1 := by
+  obtain ⟨s, hs, st, hst, hc⟩ := member_consumer h₀ hM
+  rw [← hc]
+  exact ho.consumer_ne s hs st hst
+
+/-- A non-root member's parent: the producer of its first listed stream in, a
+member, one hop nearer the root. -/
+theorem parent_spec {mem : Nat} (h₀ : 0 < mem) (hM : mem < (treeMembers ss tr).length) :
+    ∃ s st, parentStream ss tr ((treeMembers ss tr).getD mem (0, 0)) = some s ∧ ss[s]? = some st ∧
+      st.consumer = (treeMembers ss tr).getD mem (0, 0) ∧
+      st.producer ∈ treeMembers ss tr ∧
+      depthOf ss tr (ss.size + 1) ((treeMembers ss tr).getD mem (0, 0)) =
+        depthOf ss tr (ss.size + 1) st.producer + 1 := by
+  have hr := ho.reaches _ (getD_pair_mem hM)
+  obtain ⟨s, st, hs, hst, hrp, hd⟩ := depthOf_parent hr (ho.member_ne_root h₀ hM)
+  obtain ⟨_, st', hst', hc⟩ := parentStream_spec hs
+  rw [hst] at hst'
+  cases Option.some.inj hst'
+  exact ⟨s, st, hs, hst, hc, mem_of_reaches _ _ hrp, hd⟩
+
+theorem shape_parent {mem : Nat} (h₀ : 0 < mem) (hM : mem < (treeMembers ss tr).length) (d : Fin n) :
+    ∃ s st, parentStream ss tr ((treeMembers ss tr).getD mem (0, 0)) = some s ∧ ss[s]? = some st ∧
+      st.consumer = (treeMembers ss tr).getD mem (0, 0) ∧
+      (shapeDataOf ss tr d).parent mem < (treeMembers ss tr).length ∧
+      (treeMembers ss tr).getD ((shapeDataOf ss tr d).parent mem) (0, 0) = st.producer ∧
+      (shapeDataOf ss tr d).depth mem = (shapeDataOf ss tr d).depth ((shapeDataOf ss tr d).parent mem) + 1 ∧
+      (shapeDataOf ss tr d).dmax mem = st.dmax := by
+  obtain ⟨s, st, hs, hst, hc, hpm, hd⟩ := ho.parent_spec h₀ hM
+  obtain ⟨hlt, hget⟩ := idxOf_getD hpm
+  have hpar : (shapeDataOf ss tr d).parent mem = (treeMembers ss tr).idxOf st.producer := by
+    show (match parentOf ss tr ((treeMembers ss tr).getD mem (0, 0)) with
+      | some p => (treeMembers ss tr).idxOf p | none => 0) = _
+    have hpo : parentOf ss tr ((treeMembers ss tr).getD mem (0, 0)) = some st.producer := by
+      unfold parentOf; rw [hs]; simp [hst]
+    rw [hpo]
+  refine ⟨s, st, hs, hst, hc, by rw [hpar]; exact hlt, by rw [hpar]; exact hget, ?_, ?_⟩
+  · show depthOf ss tr (ss.size + 1) ((treeMembers ss tr).getD mem (0, 0)) =
+      depthOf ss tr (ss.size + 1) ((treeMembers ss tr).getD ((shapeDataOf ss tr d).parent mem) (0, 0)) + 1
+    rw [hpar, hget, hd]
+  · show ((parentStream ss tr ((treeMembers ss tr).getD mem (0, 0))).bind
+      fun s => (ss[s]?).map (·.dmax)).getD 0 = _
+    rw [hs]; simp [hst]
+
+omit ho in
+theorem shape_depth_zero (d : Fin n) : (shapeDataOf ss tr d).depth 0 = 0 := by
+  show depthOf ss tr (ss.size + 1) ((treeMembers ss tr).getD 0 (0, 0)) = 0
+  rw [treeMembers_zero]
+  simp [depthOf]
+
+end ShapeOk
+
 /-! ## One run model for both of format 13's paths -/
 
 /-- **The executor's rules at every horizon give them whole** (rlm #230):
