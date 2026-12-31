@@ -167,6 +167,11 @@ abbrev TreeIn := (Nat × Nat) × Array Nat
 def treeMembers (ss : Array StreamFacts) (tr : TreeIn) : List (Nat × Nat) :=
   tr.1 :: tr.2.toList.filterMap fun s => (ss[s]?).map (·.consumer)
 
+/-- The listed stream a member is released by: the first whose consumer it
+is, as `pathOf` and the chains follow it. -/
+def parentStream (ss : Array StreamFacts) (tr : TreeIn) (m : Nat × Nat) : Option Nat :=
+  tr.2.toList.find? (fun s => (ss[s]?).any (·.consumer == m))
+
 /-- A member's path from the root, `fuel` hops at most: its summed `dmax`
 and the summed blocking terms of the path's members. -/
 def pathOf (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) :
@@ -176,7 +181,7 @@ def pathOf (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) :
     let b := ((cs[m.1]?).map fun k => blockingAt k m.2).getD 0
     if m == tr.1 then (0, b)
     else
-      match tr.2.toList.find? (fun s => (ss[s]?).any (·.consumer == m)) with
+      match parentStream ss tr m with
       | none => (0, b)
       | some s =>
         match ss[s]? with
@@ -184,6 +189,18 @@ def pathOf (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) :
         | some st =>
           let (d, bp) := pathOf cs ss tr fuel st.producer
           (d + st.dmax, bp + b)
+
+/-- Member `m`'s path reaches the root in at most `fuel` hops. -/
+def reachesRoot (ss : Array StreamFacts) (tr : TreeIn) : Nat → Nat × Nat → Bool
+  | 0, _ => false
+  | fuel + 1, m =>
+    m == tr.1 ||
+      match parentStream ss tr m with
+      | none => false
+      | some s =>
+        match ss[s]? with
+        | none => false
+        | some st => reachesRoot ss tr fuel st.producer
 
 /-- **Whether format 21 covers a tree** (rlm #230): the shapes its
 soundness argument handles. A tree that is not covered is not shown, and its
@@ -199,6 +216,10 @@ members are charged as tasks in no tree.
 * a job is done when it completes (not `r_ends: "callback"`) and there is no
   tail lock, so a chain's work is its members' whole jobs and a message is
   sent by a job's completion at the latest.
+* the root's releases are stated (a timer), each listed stream's consumer is
+  not the root and has its producer's period, and every member's path, each
+  hop its first listed stream in, reaches the root (`reachesRoot`): chain `k`
+  is then the jobs the root's job `k` releases along the paths.
 A root or member outside its case's tasks is not covered either, nor is a
 tree on a case whose facts make no core (`CoreFacts.core?`), since its
 blocking terms are computed from that core. -/
@@ -207,6 +228,17 @@ def treeCovered (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Bool
   | none => false
   | some k =>
     k.f.core?.isSome && !inheritOf k.f && !k.toCallback && k.tc.isNone &&
+      k.stated tr.1.2 &&
+      tr.2.toList.all (fun s => match ss[s]? with
+        | none => false
+        | some st =>
+          st.consumer != tr.1 && st.producer.1 == tr.1.1 && st.consumer.1 == tr.1.1 &&
+            if hp : st.producer.2 < k.n then
+              if hc : st.consumer.2 < k.n then
+                (k.f.task ⟨st.consumer.2, hc⟩).period == (k.f.task ⟨st.producer.2, hp⟩).period
+              else false
+            else false) &&
+      (treeMembers ss tr).all (reachesRoot ss tr (ss.size + 1)) &&
       (List.finRange k.n).all (fun m => k.f.budgeted m == some false && k.f.suspends m == some false) &&
       locksOk k.f && k.f.tail == some false &&
       (treeMembers ss tr).all fun m =>
