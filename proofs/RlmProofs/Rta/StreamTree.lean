@@ -421,6 +421,17 @@ callback), a join, or a parent that may publish several messages per job.
 def OneJobPerMember (members : Nat) (released : Nat → Nat → Nat) : Prop :=
   ∀ k, ∀ m < members, released k m ≤ 1
 
+/-- **A member's own response** (rlm #230): a member's job is released no
+earlier than its chain's root job (it is released by a message its producer
+sends after its own release, back to the root), so its response from its own
+release is within `R_m` too. This is what lets the check answer a member's own
+claim `bounded` with any `R ≥ R_m`, given that every job of the member belongs
+to some chain: a member consumes one listed stream and nothing else. -/
+theorem MemberWindow.response_within (mw : MemberWindow) {relm : Nat} (hrel : mw.a ≤ relm)
+    (heq : mw.D + mw.Bpath + mw.C + mw.I ≤ mw.R) : mw.fin ≤ relm + mw.R := by
+  have := mw.done_within heq
+  omega
+
 /-- **`hcore` from the members' windows** (rlm #230). For tree `i` of a core
 with `M` members: if, whenever every tree is within `TreesWithin` over chain
 `k`'s window, the core gives each member a `MemberWindow` for chain `k` whose
