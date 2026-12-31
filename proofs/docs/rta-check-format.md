@@ -902,7 +902,10 @@ callback and one with a tail cost (each not shown), a tree that holds on a
 case measured from the nominal release (its members' claims keep their
 format 13 answers), and each decode error.
 `tree-seed-2741` is play_launch #659's seed 2741: one tree of six callbacks
-on three threads at one priority, rooted at a timer of period 7000 and
+on three threads at one priority, stated as one level with one rank (on one
+CPU under SCHED_FIFO the threads take turns, so no order between their
+callbacks is claimed, not even the ranked thread's own), rooted at a timer
+of period 7000 and
 jitter 3922, under a load with two arrival curves and a 608 section,
 stated as a less urgent callback that cannot be preempted. Format 13 does
 not show it. Format 21 bounds its chain at 14552, its deepest member being
