@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.97 - (unreleased)
+## v0.3.97 - 2026-12-31
+
+GRAMMAR_VERSION moves to 0.3.97; the workspace version stays 0.51.0.
 
 - **The cert crate checks a case in Rust (feature `check`).**
   `ros_launch_manifest_cert::check` is a line-by-line port of the Lean
