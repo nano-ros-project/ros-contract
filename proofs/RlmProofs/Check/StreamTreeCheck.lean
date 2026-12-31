@@ -1,5 +1,6 @@
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Rta.StreamTree
+import RlmProofs.Twca.Check
 
 /-!
 # The format-21 tree check (rlm #230)
@@ -17,7 +18,7 @@ R_m = D + Bpath + eta_ρ(R_m + R_T) * C_T
 over the vector of every member of every tree on a core, with
 `R_T = max_m R_m`. `D` is the summed `dmax` along the member's path from the
 root, `Bpath` the summed blocking terms of the path's members, root and member
-included, `C_T` the tree's summed member costs, and `R_τ` a non-tree task's
+included, each computed from the case's core (`blockingAt`), `C_T` the tree's summed member costs, and `R_τ` a non-tree task's
 own bound (format 13's answer). The theorems this check rests on are in
 `Rta/StreamTree.lean`: `MemberWindow.done_within` per member, and
 `trees_done_within` for all trees of a core jointly.
@@ -147,9 +148,15 @@ example : treeFix [⟨6, 0, 5, 1, [⟨0, 0⟩, ⟨4, 0⟩]⟩] [] 100 50 = none 
 def taskAt (k : Case5) (t : Nat) : Option Task :=
   if h : t < k.n then some (k.f.task ⟨t, h⟩) else none
 
-/-- Task `t`'s blocking term in case `k`, the one its own claim states. -/
+/-- Task `t`'s blocking term in case `k`, computed from the case's core
+(`blockingOf`, which `blocking_of` proves covers every task that may block
+it), not read from its claim: a claim's stated blocking is checked only inside
+`solves`, together with inequalities that fail for a member whose own claim
+is not shown, so for such a member it is a number nothing has checked. -/
 def blockingAt (k : Case5) (t : Nat) : Nat :=
-  if h : t < k.n then (k.w ⟨t, h⟩).blocking else 0
+  match k.f.core? with
+  | some c => if h : t < k.n then RlmProofs.Twca.blockingOf c ⟨t, h⟩ else 0
+  | none => 0
 
 /-- A tree as the decoder builds it: its root, and the indices of its
 streams. Its members are the root and each stream's consumer. -/
@@ -185,13 +192,18 @@ members are charged as tasks in no tree.
 * every member is stated not to suspend, so a pending member keeps the CPU
   working;
 * no lock of the case is priority-inheriting (`inheritOf`), so blocking is
-  one section per path member, as the claims' blocking term charges.
-A root or member outside its case's tasks is not covered either. -/
+  one section per path member;
+* a job is done when it completes (not `r_ends: "callback"`) and there is no
+  tail lock, so a chain's work is its members' whole jobs and a message is
+  sent by a job's completion at the latest.
+A root or member outside its case's tasks is not covered either, nor is a
+tree on a case whose facts make no core (`CoreFacts.core?`), since its
+blocking terms are computed from that core. -/
 def treeCovered (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Bool :=
   match cs[tr.1.1]? with
   | none => false
   | some k =>
-    !inheritOf k.f &&
+    k.f.core?.isSome && !inheritOf k.f && !k.toCallback && k.tc.isNone &&
       (treeMembers ss tr).all fun m =>
         m.1 == tr.1.1 &&
           if h : m.2 < k.n then
