@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.98 - (unreleased)
+## v0.3.98 - 2026-12-31
+
+GRAMMAR_VERSION moves to 0.3.98; the workspace version stays 0.51.0.
 
 - **The model carries the resolve target's silence-detection facts.**
   `Meta::silence` (optional) holds `SilenceFacts` (credit lag, check
