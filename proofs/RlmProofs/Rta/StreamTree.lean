@@ -351,29 +351,35 @@ structure TreeRun.Kept (tr : TreeRun) : Prop where
 def TreeRun.Ends (tr : TreeRun) (k : Nat) : Prop :=
   ∀ t, tr.w k t ≠ 0 → t < tr.release k + tr.R
 
-/-- `hcore`'s premise for chain `k` of tree `i`: over the chain's window
-`[release k, release k + R_i)`, every tree `j` of the core (tree `i`
-included, chain `k` among its chains) did at most
-`eta T_j J_j (R_i + R_j) * C_j` work. -/
+/-- `hcore`'s premise for chain `k` of tree `i`: every chain of every tree of
+the core (tree `i` included) released before chain `k`'s root job ends within
+its tree's `R`. Lemma A turns it into a bound on each tree's work over chain
+`k`'s window (`TreesWithin.work_le`), and `tree_work_le_overlap_but` into the
+own tree's, with chain `k`'s unfinished part held back. -/
 def TreesWithin (tr : Nat → TreeRun) (m i k : Nat) : Prop :=
-  ∀ j < m, ∀ N,
-    sumTo (chainWorkIn (tr j).w ((tr i).release k) (tr i).R) N ≤
-      eta (tr j).T (tr j).J ((tr i).R + (tr j).R) * (tr j).C
+  ∀ j < m, ∀ k', (tr j).release k' < (tr i).release k → (tr j).Ends k'
+
+/-- Under `TreesWithin`, each tree's work over any window from chain `k`'s
+root release is at most Lemma A's bound. -/
+theorem TreesWithin.work_le {tr : Nat → TreeRun} {m i k : Nat} (hw : TreesWithin tr m i k)
+    {j : Nat} (hj : j < m) (hkept : (tr j).Kept) (Δ N : Nat) :
+    sumTo (chainWorkIn (tr j).w ((tr i).release k) Δ) N ≤
+      eta (tr j).T (tr j).J (Δ + (tr j).R) * (tr j).C :=
+  tree_work_le_overlap hkept.releases hkept.pos hkept.after ((tr i).release k)
+    (fun k' t hk' hwk => hw j hj k' hk' t hwk) hkept.cost Δ N
 
 /-- **Theorem B** (rlm #230): every chain of every tree of a core ends within
 its tree's `R` of its root release, jointly.
 
-`hcore` is the core's busy-window analysis for one chain, the part the
-format-21 check computes as a fixed point: chain `k` of tree `i` ends within
-`R_i` whenever every tree is within `TreesWithin` over its window.
+`hcore` is the core's analysis for one chain, the part the format-21 check
+computes as a fixed point: chain `k` of tree `i` ends within `R_i` whenever
+every earlier chain does (`TreesWithin`), which with Lemma A bounds every
+tree's work over its window.
 
-Proof by the earliest violation on global time. Suppose every chain released
-before `H` ends within its bound. For a chain released at `H`, every tree's
-chains released before `H` meet Lemma A's premise, so Lemma A bounds that
-tree's work over the chain's window, `hcore` applies, and it ends within its
-bound too. -/
+Proof by the earliest violation on global time: suppose every chain released
+before `H` ends within its bound; then a chain released at `H` has its
+premise, and ends within its bound too. -/
 theorem trees_done_within (tr : Nat → TreeRun) (m : Nat)
-    (hkept : ∀ i < m, (tr i).Kept)
     (hcore : ∀ i < m, ∀ k, TreesWithin tr m i k → (tr i).Ends k) :
     ∀ i < m, ∀ k, (tr i).Ends k := by
   have step : ∀ H, ∀ i < m, ∀ k, (tr i).release k < H → (tr i).Ends k := by
@@ -384,11 +390,7 @@ theorem trees_done_within (tr : Nat → TreeRun) (m : Nat)
       intro i hi k hk
       by_cases hlt : (tr i).release k < H
       · exact ih i hi k hlt
-      have hH : (tr i).release k = H := by omega
-      refine hcore i hi k fun j hj N => ?_
-      have htj := hkept j hj
-      exact tree_work_le_overlap htj.releases htj.pos htj.after
-        ((tr i).release k) (fun k' t hk' hw => ih j hj k' (by omega) t hw) htj.cost (tr i).R N
+      exact hcore i hi k fun j hj k' hk' => ih j hj k' (by omega)
   intro i hi k
   exact step ((tr i).release k + 1) i hi k (Nat.lt_succ_self _)
 

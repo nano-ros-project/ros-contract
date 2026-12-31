@@ -368,4 +368,137 @@ theorem member_done_within (h : ObeysCutBy c r U H) (hc : c.inherit = false)
   simp only [mw] at this
   omega
 
+/-! ## A tree's chains in the run -/
+
+/-- **A stream tree's chains in a run** (rlm #230): its `M` members' tasks,
+the root first, and which job of each member chain `k` holds, if any. Chain
+`k` is the root's job `k`, and one job per member at most
+(`OneJobPerMember`). A task outside every tree is the one-member tree of its
+own jobs (`single`), so the joint theorem treats both alike. -/
+structure TreeOnRun (n : Nat) where
+  M : Nat
+  task : Nat → Fin n
+  job : Nat → Nat → Option Nat
+  root_job : ∀ k, job k 0 = some k
+
+namespace TreeOnRun
+
+/-- Task `τ` as a tree of one member: chain `k` is its job `k`. -/
+def single (τ : Fin n) : TreeOnRun n := ⟨1, fun _ => τ, fun k _ => some k, fun _ => rfl⟩
+
+/-- `x` is chain `k`'s job of some member. -/
+def InChain (T : TreeOnRun n) (k : Nat) (x : Job n) : Prop :=
+  ∃ mem < T.M, x.task = T.task mem ∧ T.job k mem = some x.index
+
+/-- `x` is a job of the tree. -/
+def InTree (T : TreeOnRun n) (x : Job n) : Prop := ∃ k, T.InChain k x
+
+/-- The work of chain `k` at instant `t`: 1 when a job of it runs. -/
+noncomputable def w (T : TreeOnRun n) (r : CoreRun n) (k t : Nat) : Nat :=
+  (decide (∃ x, r.runs t = some x ∧ T.InChain k x)).toNat
+
+/-- The tree's cost: its members' costs summed. -/
+def cost (T : TreeOnRun n) (c : Core n) : Nat := sumTo (fun mem => (c.task (T.task mem)).cost) T.M
+
+/-- Chain `k`'s job of member `mem`, if it has one, runs at `t`. -/
+noncomputable def runsMember (T : TreeOnRun n) (r : CoreRun n) (k mem t : Nat) : Bool :=
+  match T.job k mem with
+  | some j => isRun r ⟨T.task mem, j⟩ t
+  | none => false
+
+theorem chainWorkIn_eq (T : TreeOnRun n) (r : CoreRun n) (a Δ k : Nat) :
+    chainWorkIn (T.w r) a Δ k =
+      winCount (fun t => decide (∃ x, r.runs t = some x ∧ T.InChain k x)) a Δ := rfl
+
+theorem runsMember_of {T : TreeOnRun n} {r : CoreRun n} {k t : Nat} {x : Job n}
+    (hx : r.runs t = some x) {mem : Nat} (htask : x.task = T.task mem)
+    (hjob : T.job k mem = some x.index) : T.runsMember r k mem t = true := by
+  unfold runsMember
+  rw [hjob]
+  exact decide_eq_true (by rw [hx]; cases x; simp_all)
+
+theorem chain_cover {T : TreeOnRun n} {r : CoreRun n} {k : Nat} (a Δ : Nat) :
+    ∀ t, a ≤ t → t < a + Δ → decide (∃ x, r.runs t = some x ∧ T.InChain k x) = true →
+      ∃ mem < T.M, T.runsMember r k mem t = true := by
+  intro t _ _ ht
+  obtain ⟨x, hx, mem, hmem, htask, hjob⟩ := of_decide_eq_true ht
+  exact ⟨mem, hmem, runsMember_of hx htask hjob⟩
+
+theorem runsMember_le (h : ObeysCutBy c r U H) (T : TreeOnRun n) (k mem a Δ : Nat) :
+    winCount (T.runsMember r k mem) a Δ ≤ (c.task (T.task mem)).cost := by
+  unfold runsMember
+  cases hj : T.job k mem with
+  | none =>
+    show winCount (fun _ => false) a Δ ≤ _
+    have h0 : cnt (fun _ : Nat => false) a Δ = 0 := cnt_none (p := fun _ => false) Δ fun _ _ => rfl
+    exact Nat.le_trans (Nat.le_of_eq h0) (Nat.zero_le _)
+  | some j => exact cnt_isRun_le_cost_at h ⟨T.task mem, j⟩ a Δ
+
+/-- **A chain does at most the tree's cost in any window.** -/
+theorem chainWork_le_cost (h : ObeysCutBy c r U H) (T : TreeOnRun n) (k a Δ : Nat) :
+    chainWorkIn (T.w r) a Δ k ≤ T.cost c := by
+  rw [chainWorkIn_eq]
+  exact Nat.le_trans (winCount_exists_le a Δ T.M (chain_cover a Δ))
+    (sumTo_le_pt _ fun mem _ => runsMember_le h T k mem a Δ)
+
+/-- **A chain with a member's job unfinished at the window's end** does at
+least one unit less than the tree's cost in the window. -/
+theorem chainWork_held (h : ObeysCutBy c r U H) (T : TreeOnRun n) {k mem0 j0 a Δ : Nat}
+    (hmem0 : mem0 < T.M) (hj0 : T.job k mem0 = some j0)
+    (hnc : ¬ r.schedule.completed_by ⟨T.task mem0, j0⟩ (a + Δ)) :
+    chainWorkIn (T.w r) a Δ k + 1 ≤ T.cost c := by
+  rw [chainWorkIn_eq]
+  refine Nat.le_trans (Nat.add_le_add_right (winCount_exists_le a Δ T.M (chain_cover a Δ)) 1) ?_
+  refine sumTo_add_le_of_le T.M hmem0 (fun mem _ => runsMember_le h T k mem a Δ) ?_
+  have hrun : winCount (T.runsMember r k mem0) a Δ = cnt (isRun r ⟨T.task mem0, j0⟩) a Δ := by
+    unfold runsMember; rw [hj0]; rfl
+  rw [hrun]
+  have h₁ := cnt_isRun_add_service (r := r) ⟨T.task mem0, j0⟩ a Δ
+  have h₂ : r.schedule.service ⟨T.task mem0, j0⟩ (a + Δ) < r.cost ⟨T.task mem0, j0⟩ :=
+    Nat.lt_of_not_le hnc
+  have h₃ : r.cost ⟨T.task mem0, j0⟩ ≤ (c.task (T.task mem0)).cost := h.cost_le _
+  omega
+
+/-- A chain works only from its root's release on, when each member's job is
+released no earlier than the root's. -/
+theorem w_after (h : ObeysCutBy c r U H) (T : TreeOnRun n)
+    (hrel : ∀ k mem j, mem < T.M → T.job k mem = some j →
+      r.release (T.task 0) k ≤ r.release (T.task mem) j)
+    {k t : Nat} (hw : T.w r k t ≠ 0) : r.release (T.task 0) k ≤ t := by
+  have hd : decide (∃ x, r.runs t = some x ∧ T.InChain k x) = true := by
+    unfold w at hw
+    cases hd : decide (∃ x, r.runs t = some x ∧ T.InChain k x) <;> simp_all
+  obtain ⟨x, hx, mem, hmem, htask, hjob⟩ := of_decide_eq_true hd
+  have hp := (h.only_pending x t hx).1
+  have := hrel k mem x.index hmem hjob
+  rw [← htask] at this
+  omega
+
+/-- **A chain ends once its members' jobs are done**: no job of it runs from
+then on. -/
+theorem w_zero_of_done (h : ObeysCutBy c r U H) (T : TreeOnRun n) {k E : Nat}
+    (hdone : ∀ mem j, mem < T.M → T.job k mem = some j →
+      r.schedule.completed_by ⟨T.task mem, j⟩ E)
+    {t : Nat} (ht : E ≤ t) : T.w r k t = 0 := by
+  unfold w
+  cases hd : decide (∃ x, r.runs t = some x ∧ T.InChain k x) with
+  | false => rfl
+  | true =>
+    obtain ⟨x, hx, mem, hmem, htask, hjob⟩ := of_decide_eq_true hd
+    have hc := hdone mem x.index hmem hjob
+    rw [← htask] at hc
+    exact absurd (completed_mono ht hc) (h.only_pending x t hx).2
+
+/-- **What the tree runs while a path waits**, counted over chains: when every
+chain with a job running in the window has index below `N`. -/
+theorem own_le_chains (T : TreeOnRun n) (p : Nat → Fin n) (q : Nat → Nat) (hops a Δ N : Nat)
+    (hN : ∀ t, a ≤ t → t < a + Δ → ∀ x k, r.runs t = some x → T.InChain k x → k < N) :
+    winCount (ownAt r p q hops T.InTree) a Δ ≤ sumTo (chainWorkIn (T.w r) a Δ) N := by
+  refine Nat.le_trans (winCount_exists_le (Q := fun k t =>
+    decide (∃ x, r.runs t = some x ∧ T.InChain k x)) a Δ N fun t h₁ h₂ ho => ?_) (Nat.le_refl _)
+  obtain ⟨_, x, hx, k, hk⟩ := of_decide_eq_true ho
+  exact ⟨k, hN t h₁ h₂ x k hx hk, decide_eq_true ⟨x, hx, hk⟩⟩
+
+end TreeOnRun
+
 end RlmProofs.Rta
