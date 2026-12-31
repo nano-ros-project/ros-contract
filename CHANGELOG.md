@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.100 - (unreleased)
+## v0.3.100 - 2026-12-31
+
+GRAMMAR_VERSION moves to 0.3.100; the workspace version stays 0.51.0.
 
 - **Format 21 covers levels whose callbacks wait a pass or burst** (#232).
   A stock rclcpp executor of several callbacks serves a wait-set snapshot,
