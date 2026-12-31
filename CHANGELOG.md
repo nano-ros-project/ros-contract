@@ -6,6 +6,18 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.98 - (unreleased)
+
+- **The model carries the resolve target's silence-detection facts.**
+  `Meta::silence` (optional) holds `SilenceFacts` (credit lag, check
+  latency, clock drift, granularity) from `measured.<target>.monitor` and
+  `.clock` of the resolve target's platform file, folded the way
+  `discovery_allowance_ms` is and holding for `Meta::target` only. A
+  realizer holding only the model can charge a silence's detection without
+  re-reading the platform file. `SilenceFacts` is now serializable; each
+  field is omitted when unstated. Absent in older models, which read as
+  unstated.
+
 ## v0.3.97 - 2026-12-31
 
 GRAMMAR_VERSION moves to 0.3.97; the workspace version stays 0.51.0.

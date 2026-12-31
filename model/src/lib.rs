@@ -357,6 +357,14 @@ pub struct Meta {
     /// judged from creation, strictly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discovery_allowance_ms: Option<f64>,
+    /// The resolve target's silence-detection facts (since v0.3.98): its
+    /// monitor's credit lag and check latency and its clock's drift and
+    /// granularity, from `measured.<target>.monitor` and `.clock` in its
+    /// platform file (`HostTerms::silence_facts`). Like every folded fact
+    /// they hold for [`Meta::target`] only. Absent, or a field absent:
+    /// unstated, and a silence's detection charge stays unbounded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silence: Option<ros_launch_manifest_types::consequence::SilenceFacts>,
     /// The middleware environment the model was resolved under, by variable
     /// name (since v0.3.70): `RMW_IMPLEMENTATION` and
     /// `FASTDDS_BUILTIN_TRANSPORTS` at least, the variables a plan may depend
@@ -3274,6 +3282,29 @@ mod order_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn meta_silence_round_trips_and_absent_reads_none() {
+        use ros_launch_manifest_types::consequence::SilenceFacts;
+        let m = Meta {
+            silence: Some(SilenceFacts {
+                drift_ms_per_s: Some(0.061),
+                granularity_ms: Some(0.000125),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let text = serde_yaml_ng::to_string(&m).unwrap();
+        assert!(text.contains("drift_ms_per_s: 0.061"), "{text}");
+        assert!(!text.contains("credit_lag_ms"), "{text}");
+        let back: Meta = serde_yaml_ng::from_str(&text).unwrap();
+        assert_eq!(back.silence, m.silence);
+        let mut old = serde_yaml_ng::to_string(&Meta::default()).unwrap();
+        assert!(!old.contains("silence"), "{old}");
+        old.push('\n');
+        let old: Meta = serde_yaml_ng::from_str(&old).unwrap();
+        assert_eq!(old.silence, None);
+    }
+
     /// nano-ros #8081: wiring states its provenance; absent is `contract`
     /// (every older model), `observed` round-trips, and `contract` is not
     /// written.

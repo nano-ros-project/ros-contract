@@ -544,18 +544,29 @@ pub struct Detectors {
 /// realizer may fill `credit_lag_ms` and `check_latency_ms` from its own
 /// analysis instead (nano-ros: the core's longest pass, plus the wake
 /// latency).
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct SilenceFacts {
     /// κ: from an on-time take to the monitor crediting it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credit_lag_ms: Option<f64>,
     /// λ: from the window closing to the check running; 0 for a detector
     /// that is a polled path of the node, whose wait the reaction hop
     /// charges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_latency_ms: Option<f64>,
     /// r = ρ/den as ms gained or lost per second of real time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drift_ms_per_s: Option<f64>,
     /// g: the clock's reading step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub granularity_ms: Option<f64>,
+}
+
+impl SilenceFacts {
+    /// Whether no fact is stated.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// ε (rlm #177): the most real time beyond `bound_ms` before a drifting,
