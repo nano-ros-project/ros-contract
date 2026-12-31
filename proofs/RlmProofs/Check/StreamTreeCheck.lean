@@ -516,6 +516,88 @@ theorem eq_of_fixed {v : List (List Nat)} (hv : dat.step c v = v) (σ e d : Nat 
 
 end ShapesData
 
+/-! ## A decoded tree's shape -/
+
+/-- Member `m`'s hops to the root, following each one's first listed stream
+in, `fuel` hops at most. -/
+def depthOf (ss : Array StreamFacts) (tr : TreeIn) : Nat → Nat × Nat → Nat
+  | 0, _ => 0
+  | fuel + 1, m =>
+    if m == tr.1 then 0
+    else
+      match parentStream ss tr m with
+      | none => 0
+      | some s =>
+        match ss[s]? with
+        | none => 0
+        | some st => depthOf ss tr fuel st.producer + 1
+
+/-- The producer of member `m`'s first listed stream in, if any. -/
+def parentOf (ss : Array StreamFacts) (tr : TreeIn) (m : Nat × Nat) : Option (Nat × Nat) :=
+  (parentStream ss tr m).bind fun s => (ss[s]?).map (·.producer)
+
+/-- Task `t` of a core of `n` tasks, or `d` when out of range. -/
+def toFin {n : Nat} (t : Nat) (d : Fin n) : Fin n := if h : t < n then ⟨t, h⟩ else d
+
+/-- **A decoded tree's shape** (rlm #230), on a case of `n` tasks whose task
+`d` stands in for one out of range: its members (`treeMembers`), each one's
+parent (the producer of its first listed stream in), depth, and that
+stream's `dmax`. -/
+def shapeDataOf {n : Nat} (ss : Array StreamFacts) (tr : TreeIn) (d : Fin n) : ShapeData n :=
+  let ms := treeMembers ss tr
+  { M := ms.length
+    task := fun mem => toFin (ms.getD mem (0, 0)).2 d
+    parent := fun mem => match parentOf ss tr (ms.getD mem (0, 0)) with
+      | some p => ms.idxOf p
+      | none => 0
+    depth := fun mem => depthOf ss tr (ss.size + 1) (ms.getD mem (0, 0))
+    dmax := fun mem =>
+      ((parentStream ss tr (ms.getD mem (0, 0))).bind fun s => (ss[s]?).map (·.dmax)).getD 0 }
+
+theorem reachesRoot_zero (ss : Array StreamFacts) (tr : TreeIn) (m : Nat × Nat) :
+    reachesRoot ss tr 0 m = false := rfl
+
+/-- What `reachesRoot` says of a member that is not the root. -/
+theorem reachesRoot_step {ss : Array StreamFacts} {tr : TreeIn} {f : Nat} {m : Nat × Nat}
+    (h : reachesRoot ss tr (f + 1) m = true) (hm : m ≠ tr.1) :
+    ∃ s st, parentStream ss tr m = some s ∧ ss[s]? = some st ∧ reachesRoot ss tr f st.producer = true := by
+  simp only [reachesRoot, Bool.or_eq_true, beq_iff_eq] at h
+  rcases h with h | h
+  · exact absurd h hm
+  · split at h
+    · exact absurd h (by simp)
+    · rename_i s hs
+      split at h
+      · exact absurd h (by simp)
+      · rename_i st hst
+        exact ⟨s, st, hs, hst, h⟩
+
+/-- **Enough fuel gives the same depth**. -/
+theorem depthOf_fuel {ss : Array StreamFacts} {tr : TreeIn} :
+    ∀ f f' m, reachesRoot ss tr f m = true → f ≤ f' → depthOf ss tr f m = depthOf ss tr f' m
+  | 0, _, m, h, _ => by rw [reachesRoot_zero] at h; exact absurd h (by simp)
+  | f + 1, 0, _, _, h => absurd h (by omega)
+  | f + 1, f' + 1, m, h, hle => by
+    by_cases hm : m = tr.1
+    · simp [depthOf, hm]
+    · obtain ⟨s, st, hs, hst, hr⟩ := reachesRoot_step h hm
+      have ih := depthOf_fuel f f' st.producer hr (by omega)
+      simp only [depthOf, beq_iff_eq, hm, ite_false, hs, hst]
+      rw [ih]
+
+/-- The producer of a member's first listed stream reaches the root with one
+hop less, and its depth is one less. -/
+theorem depthOf_parent {ss : Array StreamFacts} {tr : TreeIn} {f : Nat} {m : Nat × Nat}
+    (h : reachesRoot ss tr (f + 1) m = true) (hm : m ≠ tr.1) :
+    ∃ s st, parentStream ss tr m = some s ∧ ss[s]? = some st ∧
+      reachesRoot ss tr f st.producer = true ∧
+      depthOf ss tr (f + 1) m = depthOf ss tr (f + 1) st.producer + 1 := by
+  obtain ⟨s, st, hs, hst, hr⟩ := reachesRoot_step h hm
+  refine ⟨s, st, hs, hst, hr, ?_⟩
+  have e1 : depthOf ss tr (f + 1) m = depthOf ss tr f st.producer + 1 := by
+    simp only [depthOf, beq_iff_eq, hm, ite_false, hs, hst]
+  rw [e1, depthOf_fuel f (f + 1) st.producer hr (by omega)]
+
 /-! ## One run model for both of format 13's paths -/
 
 /-- **The executor's rules at every horizon give them whole** (rlm #230):
