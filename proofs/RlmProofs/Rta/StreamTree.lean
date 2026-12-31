@@ -204,21 +204,21 @@ theorem tree_work_le {T J C : Nat} {nominal release fin : Nat → Nat}
 /-! ## Lemma A with overlapping chains -/
 
 /-- **Lemma A** (rlm #230, chains may overlap). A tree whose root has period
-`T`, jitter `J` and releases `release`, whose chain `k` works only in
-`[release k, fin k)` and at most `C` in any window, and whose chains released
-before `a` each end within `R` of their root release: its first `N` chains do
-at most `eta T J (Δ + R) * C` work in `[a, a + Δ)`.
+`T`, jitter `J` and releases `release`, whose chain `k` works only from
+`release k` on and at most `C` in any window, and whose chains released
+before `a` each end within `R` of their root release (do no work from
+`release k + R` on): its first `N` chains do at most `eta T J (Δ + R) * C`
+work in `[a, a + Δ)`.
 
 A chain with work in the window either was released in it, or was released
 before `a` and had not ended at `a`, so was released after `a - R`. Either way
 its root job was released in `[a - (R - 1), a + Δ)`, a window of length at most
 `Δ + R`. No order between root releases is needed. -/
-theorem tree_work_le_overlap {T J C R : Nat} {nominal release fin : Nat → Nat}
+theorem tree_work_le_overlap {T J C R : Nat} {nominal release : Nat → Nat}
     {w : Nat → Nat → Nat}
     (hrel : Releases T J nominal release) (hT : 0 < T)
     (hafter : ∀ k t, w k t ≠ 0 → release k ≤ t)
-    (hbefore : ∀ k t, w k t ≠ 0 → t < fin k)
-    (a : Nat) (hprem : ∀ k, release k < a → fin k ≤ release k + R)
+    (a : Nat) (hprem : ∀ k t, release k < a → w k t ≠ 0 → t < release k + R)
     (hC : ∀ k a Δ, chainWorkIn w a Δ k ≤ C)
     (Δ N : Nat) :
     sumTo (chainWorkIn w a Δ) N ≤ eta T J (Δ + R) * C := by
@@ -237,11 +237,10 @@ theorem tree_work_le_overlap {T J C R : Nat} {nominal release fin : Nat → Nat}
       have hk := of_decide_eq_true hk
       obtain ⟨t, ht, hw⟩ := exists_ne_zero_of_sumTo Δ hk
       have h₁ := hafter k (a + t) hw
-      have h₂ := hbefore k (a + t) hw
       refine Or.inl (decide_eq_true ⟨?_, by omega⟩)
       by_cases hs : a ≤ release k
       · omega
-      · have := hprem k (by omega)
+      · have := hprem k (a + t) (by omega) hw
         omega
     have h0 := countTo_false N
     omega
@@ -287,12 +286,11 @@ if chain `k0`, released at the window's start, did at most `C - x` work in the
 window, then all chains together did at most `eta T J (Δ + R) * C - x`. A
 member whose job is still unfinished at the window's end has at least one unit
 of its chain's cost left, so `x = 1` there (`MemberWindow.own_lt`). -/
-theorem tree_work_le_overlap_but {T J C R : Nat} {nominal release fin : Nat → Nat}
+theorem tree_work_le_overlap_but {T J C R : Nat} {nominal release : Nat → Nat}
     {w : Nat → Nat → Nat}
     (hrel : Releases T J nominal release) (hT : 0 < T)
     (hafter : ∀ k t, w k t ≠ 0 → release k ≤ t)
-    (hbefore : ∀ k t, w k t ≠ 0 → t < fin k)
-    (a : Nat) (hprem : ∀ k, release k < a → fin k ≤ release k + R)
+    (a : Nat) (hprem : ∀ k t, release k < a → w k t ≠ 0 → t < release k + R)
     (hC : ∀ k a Δ, chainWorkIn w a Δ k ≤ C)
     (Δ N : Nat) (hΔ : 0 < Δ) {k0 x : Nat} (hk0 : k0 < N) (hk0a : release k0 = a)
     (hx : chainWorkIn w a Δ k0 + x ≤ C) :
@@ -305,12 +303,11 @@ theorem tree_work_le_overlap_but {T J C R : Nat} {nominal release fin : Nat → 
     · rw [hk]; exact Nat.zero_le _
     · obtain ⟨t, ht, hw⟩ := exists_ne_zero_of_sumTo Δ hk
       have h₁ := hafter k (a + t) hw
-      have h₂ := hbefore k (a + t) hw
       have hin : inWin k = true := by
         refine decide_eq_true ⟨?_, by omega⟩
         by_cases hs : a ≤ release k
         · omega
-        · have := hprem k (by omega)
+        · have := hprem k (a + t) (by omega) hw
           omega
       simp only [g, hin, Bool.toNat_true, Nat.mul_one]
       exact hC k a Δ
@@ -330,8 +327,7 @@ theorem tree_work_le_overlap_but {T J C R : Nat} {nominal release fin : Nat → 
 /-! ## The joint premise (Theorem B) -/
 
 /-- One stream tree of a core, as the joint theorem reads it: its root's
-period `T`, jitter `J` and releases, its chains' finish times `fin` and work
-`w`, the most work `C` one chain does (the members' WCETs summed, under
+period `T`, jitter `J` and releases, its chains' work `w`, the most work `C` one chain does (the members' WCETs summed, under
 `OneJobPerMember`), and the bound `R` the check computed for its chains (the
 largest over its members' paths). -/
 structure TreeRun where
@@ -341,7 +337,6 @@ structure TreeRun where
   R : Nat
   nominal : Nat → Nat
   release : Nat → Nat
-  fin : Nat → Nat
   w : Nat → Nat → Nat
 
 /-- What a run gives each tree. -/
@@ -349,8 +344,12 @@ structure TreeRun.Kept (tr : TreeRun) : Prop where
   releases : Releases tr.T tr.J tr.nominal tr.release
   pos : 0 < tr.T
   after : ∀ k t, tr.w k t ≠ 0 → tr.release k ≤ t
-  before : ∀ k t, tr.w k t ≠ 0 → t < tr.fin k
   cost : ∀ k a Δ, chainWorkIn tr.w a Δ k ≤ tr.C
+
+/-- **Chain `k` ends within `R`**: none of its jobs runs from
+`release k + R` on. -/
+def TreeRun.Ends (tr : TreeRun) (k : Nat) : Prop :=
+  ∀ t, tr.w k t ≠ 0 → t < tr.release k + tr.R
 
 /-- `hcore`'s premise for chain `k` of tree `i`: over the chain's window
 `[release k, release k + R_i)`, every tree `j` of the core (tree `i`
@@ -375,14 +374,12 @@ tree's work over the chain's window, `hcore` applies, and it ends within its
 bound too. -/
 theorem trees_done_within (tr : Nat → TreeRun) (m : Nat)
     (hkept : ∀ i < m, (tr i).Kept)
-    (hcore : ∀ i < m, ∀ k, TreesWithin tr m i k →
-      (tr i).fin k ≤ (tr i).release k + (tr i).R) :
-    ∀ i < m, ∀ k, (tr i).fin k ≤ (tr i).release k + (tr i).R := by
-  have step : ∀ H, ∀ i < m, ∀ k, (tr i).release k < H →
-      (tr i).fin k ≤ (tr i).release k + (tr i).R := by
+    (hcore : ∀ i < m, ∀ k, TreesWithin tr m i k → (tr i).Ends k) :
+    ∀ i < m, ∀ k, (tr i).Ends k := by
+  have step : ∀ H, ∀ i < m, ∀ k, (tr i).release k < H → (tr i).Ends k := by
     intro H
     induction H with
-    | zero => intro i _ k hk; omega
+    | zero => intro i _ k hk; exact absurd hk (Nat.not_lt_zero _)
     | succ H ih =>
       intro i hi k hk
       by_cases hlt : (tr i).release k < H
@@ -390,8 +387,8 @@ theorem trees_done_within (tr : Nat → TreeRun) (m : Nat)
       have hH : (tr i).release k = H := by omega
       refine hcore i hi k fun j hj N => ?_
       have htj := hkept j hj
-      exact tree_work_le_overlap htj.releases htj.pos htj.after htj.before
-        ((tr i).release k) (fun k' hk' => ih j hj k' (by omega)) htj.cost (tr i).R N
+      exact tree_work_le_overlap htj.releases htj.pos htj.after
+        ((tr i).release k) (fun k' t hk' hw => ih j hj k' (by omega) t hw) htj.cost (tr i).R N
   intro i hi k
   exact step ((tr i).release k + 1) i hi k (Nat.lt_succ_self _)
 
@@ -575,25 +572,16 @@ theorem winCount_le_windows {p : Nat → Bool} {e d : Nat → Nat} (a R : Nat) :
     unfold winCount at ih
     omega
 
-/-- **`hcore` from the members' windows** (rlm #230). For tree `i` of a core
+/-- **`hcore` from the members' bounds** (rlm #230). For tree `i` of a core
 with `M` members: if, whenever every tree is within `TreesWithin` over chain
-`k`'s window, the core gives each member a `MemberWindow` for chain `k` whose
-`R_m` solves its equation, and the chain ends within the tree's `R` once every
-member ends within its own `R_m` (which holds for `R_T = max_m R_m`), then
-`trees_done_within`'s `hcore` holds for `i`. -/
-theorem hcore_of_members (tr : Nat → TreeRun) (m i : Nat) (M : Nat)
-    (finM : Nat → Nat → Nat) (Rm : Nat → Nat)
-    (hchain : ∀ k, (∀ mem < M, finM k mem ≤ (tr i).release k + Rm mem) →
-      (tr i).fin k ≤ (tr i).release k + (tr i).R)
-    (hwin : ∀ k, TreesWithin tr m i k →
-      ∀ mem < M, ∃ mw : MemberWindow, mw.a = (tr i).release k ∧ mw.fin = finM k mem ∧
-        mw.R = Rm mem ∧ mw.D + mw.Bpath + mw.C + mw.I ≤ mw.R) :
-    ∀ k, TreesWithin tr m i k → (tr i).fin k ≤ (tr i).release k + (tr i).R := by
-  intro k hwithin
-  refine hchain k fun mem hmem => ?_
-  obtain ⟨mw, ha, hf, hR, heq⟩ := hwin k hwithin mem hmem
-  have := mw.done_within heq
-  rw [ha, hf, hR] at this
-  exact this
+`k`'s window, each member's job of chain `k` is done within its own `R_m`
+(`memberDone`, which `member_done_within` gives), and the chain ends within
+the tree's `R` once every member's job is (which holds for `R_T = max_m R_m`),
+then `trees_done_within`'s `hcore` holds for `i`. -/
+theorem hcore_of_members (tr : Nat → TreeRun) (m i M : Nat) (memberDone : Nat → Nat → Prop)
+    (hchain : ∀ k, (∀ mem < M, memberDone k mem) → (tr i).Ends k)
+    (hwin : ∀ k, TreesWithin tr m i k → ∀ mem < M, memberDone k mem) :
+    ∀ k, TreesWithin tr m i k → (tr i).Ends k :=
+  fun k hw => hchain k (hwin k hw)
 
 end RlmProofs.Rta
