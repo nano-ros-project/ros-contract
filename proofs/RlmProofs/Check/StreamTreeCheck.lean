@@ -1045,15 +1045,16 @@ theorem shapesDataOf_spec {n : Nat} {ss : Array StreamFacts} {trees : Array Tree
 /-- **Format 21 is sound** (rlm #230). In every run that keeps format 13's
 run model (each case's executor rules, the stated releases and each stream's
 link: `JointKeeps` with `RulesBy`), when every tree the decoder built is
-covered (`treeCovered`) and every task that `rTau` bounds keeps its releases
-and is done within its bound (format 13's answer, which the decoder reads
+covered (`treeCovered`) and every task that `rTau` bounds, on a case whose
+jobs end when they complete, keeps its releases and is done within its bound (format 13's answer, which the decoder reads
 `rTau` from): if `treeCheck` answers a tree with member `m` at `R`, then every
 job of `m` is done within `R` of its own release. -/
 theorem treeCheck_sound {cs : Array Case5} {ss : Array StreamFacts} {trees : Array TreeIn}
     {rTau : Nat × Nat → Option Nat} {horizon : Nat → Nat} {fuel : Nat} {run : SystemRun cs}
     (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run)
     (hcov : ∀ (j : Nat) (tr : TreeIn), trees[j]? = some tr → treeCovered cs ss tr = true)
-    (hτ : ∀ ci (h : ci < cs.size) (t : Fin (cs[ci]'h).n) (R : Nat), rTau (ci, t.val) = some R →
+    (hτ : ∀ ci (h : ci < cs.size) (t : Fin (cs[ci]'h).n) (R : Nat),
+      (cs[ci]'h).toCallback = false → rTau (ci, t.val) = some R →
       (cs[ci]'h).Kept (run ci h) t ∧
         ∀ j, (run ci h).schedule.completed_by ⟨t, j⟩ ((run ci h).release t j + R))
     {i : Nat} {tr : TreeIn} (htr : trees[i]? = some tr) {bounds : Array ((Nat × Nat) × Nat)}
@@ -1124,11 +1125,11 @@ theorem treeCheck_sound {cs : Array Case5} {ss : Array StreamFacts} {trees : Arr
         ((run ci h).nominal ((dat.sd s).task 0)) ((run ci h).release ((dat.sd s).task 0))
       rw [hroot, hct]
       exact this
-    · have := (hτ ci h (dat.τ i) (dat.Rτ i) (hRτ i hi)).1
+    · have := (hτ ci h (dat.τ i) (dat.Rτ i) hcovk.callback (hRτ i hi)).1
       show Releases (c.task (dat.τ i)).period (c.task (dat.τ i)).jitter
         ((run ci h).nominal (dat.τ i)) ((run ci h).release (dat.τ i))
       rw [hct]; exact this
-    · exact (hτ ci h (dat.τ i) (dat.Rτ i) (hRτ i hi)).2 j
+    · exact (hτ ci h (dat.τ i) (dat.Rτ i) hcovk.callback (hRτ i hi)).2 j
   have hchecks := shapesDataOf_checks hdat hv hnz σs es ds nomT nomS
   have heq := dat.eq_of_fixed c hv σs es ds nomT nomS
   -- the executor's rules
@@ -1145,7 +1146,7 @@ theorem treeCheck_sound {cs : Array Case5} {ss : Array StreamFacts} {trees : Arr
     · have hno : ∀ s < dat.T, ∀ mem < (dat.sd s).M, (dat.sd s).task mem ≠ t :=
         fun s hs mem hmem he => hin ⟨s, hs, mem, hmem, he⟩
       obtain ⟨R', hR'⟩ := hcharged t hno (by rw [hct]; omega)
-      exact (hτ ci h t R' hR').1.toBy 0
+      exact (hτ ci h t R' hcovk.callback hR').1.toBy 0
   -- the member's answer
   obtain ⟨mem, hmemlt, hmget, hRget⟩ := mem_zip_getD hmR
   have hmmem : m ∈ treeMembers ss tr := by rw [← hmget]; exact getD_pair_mem hmemlt
@@ -1170,5 +1171,86 @@ theorem treeCheck_sound {cs : Array Case5} {ss : Array StreamFacts} {trees : Arr
   have := hdone j
   rw [htask, hRm] at this
   exact this
+
+/-! ## The bounds of the tasks outside the trees, discharged -/
+
+/-- The releases the decoder answers a case's claims with: the joint ones
+when the joint check passes (format 13), else format 6's. -/
+def answerRel (cs : Array Case5) (ss : Array StreamFacts) (ci : Nat) : Nat → Bool :=
+  if jointOk (views cs) ss then jointRel (views cs) ss ci else systemRel (views cs) ss ci
+
+/-- **A task's bound as the decoder answers it** (rlm #230): its claim's `R`
+where its case answers it `bounded` under `answerRel`, the `rTau` format 21
+charges a task outside the trees with. -/
+def treeRTau (cs : Array Case5) (ss : Array StreamFacts) : Nat × Nat → Option Nat :=
+  fun p => (cs[p.1]?).bind fun k => k.bound (answerRel cs ss p.1) p.2
+
+/-- Format 13's run model keeps format 6's. -/
+theorem keeps_of_joint {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRun cs}
+    (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run) : Keeps cs ss run where
+  rules ci h := Case5.rules_of_rulesBy (hk.rules ci h)
+  in_order := hk.in_order
+  stated := hk.stated
+  streams s st _ hst hp hc hpm hcm := hk.streams s st hst hp hc hpm hcm
+
+theorem origin_le {k : Case5} {r : CoreRun k.n} {i : Fin k.n} (h : k.Kept r i) (j : Nat) :
+    k.origin.of r i j ≤ r.release i j := by
+  unfold Origin.of
+  split
+  · exact h.not_early j
+  · exact Nat.le_refl _
+
+/-- **A task the decoder bounds keeps its releases and is done within its
+bound** of its own release, in every run of format 13's model, on a case whose
+jobs end when they complete. -/
+theorem treeRTau_sound {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRun cs}
+    (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run) (hw : StreamsWellFormed cs ss)
+    {ci : Nat} (h : ci < cs.size) (t : Fin (cs[ci]'h).n) (R : Nat)
+    (hcb : (cs[ci]'h).toCallback = false) (hR : treeRTau cs ss (ci, t.val) = some R) :
+    (cs[ci]'h).Kept (run ci h) t ∧
+      ∀ j, (run ci h).schedule.completed_by ⟨t, j⟩ ((run ci h).release t j + R) := by
+  have hb : (cs[ci]'h).bound (answerRel cs ss ci) t.val = some R := by
+    simpa [treeRTau, Array.getElem?_eq_getElem h] using hR
+  obtain ⟨hm, hrel, _⟩ := Case5.done_of_bound hb
+  have ht : (⟨t.val, hm⟩ : Fin (cs[ci]'h).n) = t := rfl
+  -- its releases are among those the answer reads, so they are kept
+  have hkept : (cs[ci]'h).Kept (run ci h) t := by
+    have hr := hrel t (Nat.le_refl _)
+    unfold answerRel at hr
+    split at hr
+    · rename_i hok
+      exact ReleasesBy.releases fun v => keptBy_of hk hw hok
+        (late_all hk hw hok (fun ci h => (cs[ci]'h).done_of_bound_by) v) h t hr
+    · have hk' := keeps_of_joint hk
+      exact kept_of_rel hk' (established_meets hk' _ (Nat.le_refl _)) h t hr
+  refine ⟨hkept, fun j => ?_⟩
+  -- done within its bound of the release it counts from, which is no later
+  have hdone : (cs[ci]'h).Done (run ci h) t j ((cs[ci]'h).origin.of (run ci h) t j + R) := by
+    unfold answerRel at hb
+    split at hb
+    · rename_i hok
+      obtain ⟨hm', hd⟩ := joint_sound_rules hk hw hok h hb
+      exact hd j
+    · obtain ⟨hm', hd⟩ := system_sound (keeps_of_joint hk) h hb
+      exact hd j
+  rw [done_of_completed hcb] at hdone
+  exact completed_mono (by have := origin_le hkept j; omega) hdone
+
+/-- **What format 21's answer means** (rlm #230): in every run that keeps
+format 13's model (`JointKeeps` with each case's `RulesBy`) over well-formed
+streams, when every tree the decoder built is covered, and the tasks outside
+the trees are charged with the bounds the decoder answers them with
+(`treeRTau`): every job of a member `treeCheck` answers at `R` is done within
+`R` of its own release. -/
+theorem treeCheck_system_sound {cs : Array Case5} {ss : Array StreamFacts} {trees : Array TreeIn}
+    {horizon : Nat → Nat} {fuel : Nat} {run : SystemRun cs}
+    (hk : JointKeeps cs (fun ci h => (cs[ci]'h).RulesBy) ss run) (hw : StreamsWellFormed cs ss)
+    (hcov : ∀ (j : Nat) (tr : TreeIn), trees[j]? = some tr → treeCovered cs ss tr = true)
+    {i : Nat} {tr : TreeIn} (htr : trees[i]? = some tr) {bounds : Array ((Nat × Nat) × Nat)}
+    (hans : (treeCheck cs ss trees (treeRTau cs ss) horizon fuel)[i]? = some (some bounds))
+    {m : Nat × Nat} {R : Nat} (hmR : (m, R) ∈ bounds.toList) :
+    ∃ (h : m.1 < cs.size) (hm : m.2 < (cs[m.1]'h).n), ∀ j,
+      (run m.1 h).schedule.completed_by ⟨⟨m.2, hm⟩, j⟩ ((run m.1 h).release ⟨m.2, hm⟩ j + R) :=
+  treeCheck_sound hk hcov (fun _ h t R hcb hR => treeRTau_sound hk hw h t R hcb hR) htr hans hmR
 
 end RlmProofs.Check
