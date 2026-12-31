@@ -1,6 +1,7 @@
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Check.SystemJoint
 import RlmProofs.Rta.StreamTree
+import RlmProofs.Rta.StreamTreeRun
 import RlmProofs.Twca.Check
 
 /-!
@@ -293,6 +294,227 @@ def treeCheck (cs : Array Case5) (ss : Array StreamFacts) (trees : Array TreeIn)
     let pos ← mine.idxOf? i
     let bounds := v.getD pos []
     some ((treeMembers ss tr).zip bounds).toArray
+
+/-! ## A tree's shape as data -/
+
+/-- **A stream tree's shape, as the check computes it** (rlm #230): members
+`0 … M - 1`, member 0 the root, each other member's parent, its depth, and
+the `dmax` of the stream from its parent. A run's links make it a
+`TreeShape` (`ofData`). -/
+structure ShapeData (n : Nat) where
+  M : Nat
+  task : Nat → Fin n
+  parent : Nat → Nat
+  depth : Nat → Nat
+  dmax : Nat → Nat
+
+namespace ShapeData
+
+variable {n : Nat} (sd : ShapeData n)
+
+def anc (m : Nat) : Nat → Nat
+  | 0 => m
+  | d + 1 => sd.parent (anc m d)
+
+def pathMem (m i : Nat) : Nat := sd.anc m (sd.depth m - i)
+
+/-- Member `m`'s path's summed `dmax`. -/
+def pathD (m : Nat) : Nat := sumTo (fun i => sd.dmax (sd.pathMem m (i + 1))) (sd.depth m)
+
+/-- Member `m`'s path's summed blocking terms, root and member included. -/
+def pathB (c : Core n) (m : Nat) : Nat :=
+  sumTo (fun i => RlmProofs.Twca.blockingOf c (sd.task (sd.pathMem m i))) (sd.depth m + 1)
+
+/-- The tree's cost, its members' costs summed. -/
+def cost (c : Core n) : Nat := sumTo (fun mem => (c.task (sd.task mem)).cost) sd.M
+
+/-- With a run's links. -/
+def toShape (σ e d : Nat → Nat → Nat) : TreeShape n :=
+  ⟨sd.M, sd.task, sd.parent, sd.depth, σ, e, d, sd.dmax⟩
+
+theorem anc_toShape (σ e d : Nat → Nat → Nat) (m : Nat) :
+    ∀ k, (sd.toShape σ e d).anc m k = sd.anc m k
+  | 0 => rfl
+  | k + 1 => by
+    show sd.parent ((sd.toShape σ e d).anc m k) = sd.parent (sd.anc m k)
+    rw [anc_toShape σ e d m k]
+
+theorem pathMem_toShape (σ e d : Nat → Nat → Nat) (m i : Nat) :
+    (sd.toShape σ e d).pathMem m i = sd.pathMem m i :=
+  anc_toShape sd σ e d m _
+
+theorem pathD_toShape (σ e d : Nat → Nat → Nat) (m : Nat) :
+    (sd.toShape σ e d).pathD m = sd.pathD m := by
+  unfold TreeShape.pathD pathD
+  congr 1
+  funext i
+  rw [pathMem_toShape]
+  rfl
+
+theorem cost_toShape (σ e d : Nat → Nat → Nat) (c : Core n) :
+    (sd.toShape σ e d).onRun.cost c = sd.cost c := rfl
+
+end ShapeData
+
+/-! ## A core's trees as data, and their equations -/
+
+/-- **A core's trees and the tasks outside them it charges, as the check
+computes them** (rlm #230). The bounds are a vector `v`: `v[s][mem]` is
+member `mem` of tree `s`'s `R_m`, and tree `s`'s `R` is the largest. -/
+structure ShapesData (n : Nat) where
+  T : Nat
+  sd : Nat → ShapeData n
+  low : Nat → Nat
+  S' : Nat
+  τ : Nat → Fin n
+  Rτ : Nat → Nat
+
+/-- Tree `s`'s `R` under `v`. -/
+def vecRT (v : List (List Nat)) (s : Nat) : Nat := listMax (v.getD s [])
+
+/-- Member `mem` of tree `s`'s `R_m` under `v`. -/
+def vecRm (v : List (List Nat)) (s mem : Nat) : Nat := (v.getD s []).getD mem 0
+
+namespace ShapesData
+
+variable {n : Nat} (dat : ShapesData n) (c : Core n)
+
+/-- What tree `s` charges besides itself (as `Shapes.otherList`). -/
+def otherList (s : Nat) : List Nat :=
+  ((List.range dat.T).filter (· ≠ s)) ++
+    ((List.range dat.S').filter (fun i => decide ((c.task (dat.τ i)).level ≤ dat.low s))).map
+      (dat.T + ·)
+
+
+/-- What source `o` costs a member whose window is `rm`. -/
+def charge (v : List (List Nat)) (rm o : Nat) : Nat :=
+  if o < dat.T then
+    eta (c.task ((dat.sd o).task 0)).period (c.task ((dat.sd o).task 0)).jitter
+      (rm + vecRT v o) * (dat.sd o).cost c
+  else
+    eta (c.task (dat.τ (o - dat.T))).period (c.task (dat.τ (o - dat.T))).jitter
+      (rm + dat.Rτ (o - dat.T)) * sumTo (fun _ => (c.task (dat.τ (o - dat.T))).cost) 1
+
+/-- The right-hand side of member `mem` of tree `s`'s equation under `v`. -/
+def rhs (v : List (List Nat)) (s mem : Nat) : Nat :=
+  let rm := vecRm v s mem
+  (dat.sd s).pathD mem + (dat.sd s).pathB c mem +
+    eta (c.task ((dat.sd s).task 0)).period (c.task ((dat.sd s).task 0)).jitter
+      (rm + vecRT v s) * (dat.sd s).cost c +
+    sumTo (fun i => dat.charge c v rm ((dat.otherList c s).getD i 0)) (dat.otherList c s).length
+
+/-- One round of every member's equation. -/
+def step (v : List (List Nat)) : List (List Nat) :=
+  (List.range dat.T).map fun s => (List.range (dat.sd s).M).map fun mem => dat.rhs c v s mem
+
+/-- Iterate from `v` until it settles; `none` past the horizon or out of
+fuel. -/
+def iter (horizon : Nat) : Nat → List (List Nat) → Option (List (List Nat))
+  | 0, _ => none
+  | fuel + 1, v =>
+    let v' := dat.step c v
+    if overHorizon horizon v' then none
+    else if v' == v then some v
+    else iter horizon fuel v'
+
+/-- **The least fixed point**, iterated from zero. -/
+def fix (horizon fuel : Nat) : Option (List (List Nat)) :=
+  dat.iter c horizon fuel ((List.range dat.T).map fun s => (List.range (dat.sd s).M).map fun _ => 0)
+
+theorem iter_fixed (horizon : Nat) :
+    ∀ fuel v v', dat.iter c horizon fuel v = some v' → dat.step c v' = v'
+  | 0, _, _, h => by simp [iter] at h
+  | fuel + 1, v, v', h => by
+    simp only [iter] at h
+    split at h
+    · simp at h
+    · split at h
+      · rename_i heq
+        have hv : v = v' := Option.some.inj h
+        subst hv
+        exact beq_iff_eq.mp heq
+      · exact iter_fixed horizon fuel _ v' h
+
+theorem fix_fixed {horizon fuel : Nat} {v : List (List Nat)} (h : dat.fix c horizon fuel = some v) :
+    dat.step c v = v :=
+  dat.iter_fixed c horizon fuel _ v h
+
+/-- At a fixed point, each member's bound is its right-hand side. -/
+theorem Rm_eq_rhs {v : List (List Nat)} (hv : dat.step c v = v) {s mem : Nat} (hs : s < dat.T)
+    (hmem : mem < (dat.sd s).M) : vecRm v s mem = dat.rhs c v s mem := by
+  have h1 : vecRm v s mem = vecRm (dat.step c v) s mem := by rw [hv]
+  rw [h1]
+  simp [vecRm, step, hs, hmem, List.getD_eq_getElem?_getD]
+
+/-- With a run's links and nominal releases. -/
+def toShapes (v : List (List Nat)) (σ e d : Nat → Nat → Nat → Nat) (nomT nomS : Nat → Nat → Nat) :
+    RlmProofs.Rta.Shapes n where
+  T := dat.T
+  ts s := (dat.sd s).toShape (σ s) (e s) (d s)
+  nomT := nomT
+  RT := vecRT v
+  Rm := vecRm v
+  low := dat.low
+  S' := dat.S'
+  τ := dat.τ
+  nomS := nomS
+  Rτ := dat.Rτ
+
+theorem otherList_toShapes (v : List (List Nat)) (σ e d : Nat → Nat → Nat → Nat)
+    (nomT nomS : Nat → Nat → Nat) (s : Nat) :
+    (dat.toShapes v σ e d nomT nomS).otherList c s = dat.otherList c s := rfl
+
+/-- **At a fixed point, the data solve the equation** `Shapes.member_response`
+asks for, with any run's links. -/
+theorem eq_of_fixed {v : List (List Nat)} (hv : dat.step c v = v) (σ e d : Nat → Nat → Nat → Nat)
+    (nomT nomS : Nat → Nat → Nat) :
+    let sh := dat.toShapes v σ e d nomT nomS
+    ∀ s < sh.T, ∀ mem < (sh.ts s).M,
+      (sh.core c).D s mem +
+        sumTo (fun i => RlmProofs.Twca.blockingOf c ((sh.ts s).task ((sh.ts s).pathMem mem i)))
+          ((sh.ts s).depth mem + 1) +
+        eta (c.task ((sh.ts s).task 0)).period (c.task ((sh.ts s).task 0)).jitter
+          (sh.Rm s mem + sh.RT s) * (sh.ts s).onRun.cost c +
+        sumTo (fun i => eta (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).period
+          (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).jitter
+          (sh.Rm s mem + (sh.core c).R ((sh.core c).other s i)) *
+            ((sh.core c).src ((sh.core c).other s i)).cost c) ((sh.core c).nO s) ≤ sh.Rm s mem := by
+  intro sh s hs mem hmem
+  have hRm : sh.Rm s mem = dat.rhs c v s mem := dat.Rm_eq_rhs c hv hs hmem
+  refine Nat.le_of_eq (Eq.trans ?_ hRm.symm)
+  unfold rhs
+  have hD : (sh.core c).D s mem = (dat.sd s).pathD mem := (dat.sd s).pathD_toShape _ _ _ mem
+  have hB : sumTo (fun i => RlmProofs.Twca.blockingOf c ((sh.ts s).task ((sh.ts s).pathMem mem i)))
+      ((sh.ts s).depth mem + 1) = (dat.sd s).pathB c mem := by
+    unfold ShapeData.pathB
+    congr 1
+    funext i
+    show RlmProofs.Twca.blockingOf c ((dat.sd s).task ((((dat.sd s).toShape _ _ _)).pathMem mem i)) = _
+    rw [ShapeData.pathMem_toShape]
+  have hO : ∀ i < (sh.core c).nO s,
+      eta (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).period
+        (c.task (((sh.core c).src ((sh.core c).other s i)).task 0)).jitter
+        (sh.Rm s mem + (sh.core c).R ((sh.core c).other s i)) *
+          ((sh.core c).src ((sh.core c).other s i)).cost c =
+        dat.charge c v (vecRm v s mem) ((dat.otherList c s).getD i 0) := by
+    intro i _
+    show eta (c.task (((sh.core c).src ((dat.otherList c s).getD i 0)).task 0)).period
+        (c.task (((sh.core c).src ((dat.otherList c s).getD i 0)).task 0)).jitter
+        (sh.Rm s mem + (sh.core c).R ((dat.otherList c s).getD i 0)) *
+          ((sh.core c).src ((dat.otherList c s).getD i 0)).cost c = _
+    generalize (dat.otherList c s).getD i 0 = o
+    unfold charge
+    by_cases ho : o < dat.T
+    · rw [ite_eq_left_iff.mpr (fun h => absurd ho h), RlmProofs.Rta.Shapes.src_tree (sh := sh) ho,
+        RlmProofs.Rta.Shapes.R_tree (sh := sh) ho]
+      rfl
+    · rw [ite_eq_right_iff.mpr (fun h => absurd h ho), RlmProofs.Rta.Shapes.src_single (sh := sh) ho,
+        RlmProofs.Rta.Shapes.R_single (sh := sh) ho]
+      rfl
+  rw [hD, hB, sumTo_congr_lt _ hO]
+  rfl
+
+end ShapesData
 
 /-! ## One run model for both of format 13's paths -/
 
