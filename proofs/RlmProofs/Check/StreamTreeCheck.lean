@@ -74,8 +74,11 @@ def reachesRoot (ss : Array StreamFacts) (tr : TreeIn) : Nat → Nat × Nat → 
 /-- **Whether format 21 covers a tree** (rlm #230): the shapes its
 soundness argument handles. A tree that is not covered is not shown, and its
 members are charged as tasks in no tree.
-* every member's level is orderly (`orderly`: no bursts, no waits, no shared
-  queue), so no behind count from passes and no extra jobs from a burst;
+* no member's level has a shared queue (`sharedSlotOn`), whose tasks would
+  not keep one job per release each. A level whose callbacks burst or wait
+  one more pass is covered: the argument reads only the executor's rules
+  (`ObeysCutBy`), which hold there too, and charges every job of the level
+  that is pending, never their order;
 * every task of the case is stated not to suspend and not to be budgeted,
   its locks are as format 5 asks (`locksOk`) and it states no tail, the
   conditions under which the executor's rules give `ObeysCut` (`RunsCut`);
@@ -112,7 +115,7 @@ def treeCovered (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Bool
       locksOk k.f && k.f.tail == some false &&
       (treeMembers ss tr).all fun m =>
         m.1 == tr.1.1 &&
-          if h : m.2 < k.n then orderly k.f (k.f.task ⟨m.2, h⟩).level else false
+          if h : m.2 < k.n then !sharedSlotOn k.f (k.f.task ⟨m.2, h⟩).level else false
 
 /-! ## A tree's shape as data -/
 
