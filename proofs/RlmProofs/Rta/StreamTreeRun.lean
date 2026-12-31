@@ -866,6 +866,109 @@ theorem job_after_root (hk : ts.Keeps r) :
       rw [hσ] at h₁
       omega
 
+/-- Member `m`'s path, root first: step `i` is the ancestor `depth m - i` up. -/
+def pathMem (ts : TreeShape n) (m i : Nat) : Nat := ts.anc m (ts.depth m - i)
+
+/-- Member `m`'s path's summed `dmax`. -/
+def pathD (ts : TreeShape n) (m : Nat) : Nat :=
+  sumTo (fun i => ts.dmax (ts.pathMem m (i + 1))) (ts.depth m)
+
+theorem eq_zero_of_depth (hk : ts.Keeps r) {m : Nat} (hM : m < ts.M) (h : ts.depth m = 0) : m = 0 := by
+  apply Classical.byContradiction
+  intro h0
+  have := hk.depth_parent m (Nat.pos_of_ne_zero h0) hM
+  omega
+
+theorem anc_spec (hk : ts.Keeps r) {m : Nat} (hM : m < ts.M) :
+    ∀ d, d ≤ ts.depth m → ts.anc m d < ts.M ∧ ts.depth (ts.anc m d) = ts.depth m - d
+  | 0, _ => ⟨hM, by simp [anc]⟩
+  | d + 1, hd => by
+    obtain ⟨h₁, h₂⟩ := anc_spec hk hM d (by omega)
+    have hne : ts.anc m d ≠ 0 := fun h0 => by rw [h0, hk.depth_zero] at h₂; omega
+    have hp := hk.depth_parent _ (Nat.pos_of_ne_zero hne) h₁
+    exact ⟨hk.parent_lt _ (Nat.pos_of_ne_zero hne) h₁, by show ts.depth (ts.parent _) = _; omega⟩
+
+theorem pathMem_lt (hk : ts.Keeps r) {m : Nat} (hM : m < ts.M) (i : Nat) :
+    ts.pathMem m i < ts.M := (anc_spec hk hM _ (by omega)).1
+
+theorem pathMem_depth (hk : ts.Keeps r) {m : Nat} (hM : m < ts.M) {i : Nat} (hi : i ≤ ts.depth m) :
+    ts.depth (ts.pathMem m i) = i := by
+  have := (anc_spec hk hM (ts.depth m - i) (by omega)).2
+  unfold pathMem
+  omega
+
+theorem pathMem_last (m : Nat) : ts.pathMem m (ts.depth m) = m := by simp [pathMem, anc]
+
+theorem pathMem_zero (hk : ts.Keeps r) {m : Nat} (hM : m < ts.M) : ts.pathMem m 0 = 0 :=
+  eq_zero_of_depth hk (pathMem_lt hk hM 0) (pathMem_depth hk hM (Nat.zero_le _))
+
+theorem pathMem_parent {m i : Nat} (hi : i < ts.depth m) :
+    ts.parent (ts.pathMem m (i + 1)) = ts.pathMem m i := by
+  unfold pathMem
+  rw [show ts.depth m - i = (ts.depth m - (i + 1)) + 1 by omega]
+  rfl
+
+theorem pathMem_pos (hk : ts.Keeps r) {m : Nat} (hM : m < ts.M) {i : Nat} (hi : i < ts.depth m) :
+    0 < ts.pathMem m (i + 1) := by
+  apply Nat.pos_of_ne_zero
+  intro h0
+  have := pathMem_depth hk hM (show i + 1 ≤ ts.depth m by omega)
+  rw [h0, hk.depth_zero] at this
+  omega
+
+/-- Along member `m`'s path, chain `k` has a job at each step, once it has one
+of `m`. -/
+theorem job_path (hk : ts.Keeps r) {m k j : Nat} (hM : m < ts.M) (hj : ts.job k m = some j) :
+    ∀ d, d ≤ ts.depth m → ∃ x, ts.job k (ts.anc m d) = some x
+  | 0, _ => ⟨j, hj⟩
+  | d + 1, hd => by
+    obtain ⟨x, hx⟩ := job_path hk hM hj d (by omega)
+    have h₁ := (anc_spec hk hM d (by omega)).1
+    have h₂ := (anc_spec hk hM d (by omega)).2
+    have hne : ts.anc m d ≠ 0 := fun h0 => by rw [h0, hk.depth_zero] at h₂; omega
+    rw [job_parent hk (Nat.pos_of_ne_zero hne) h₁] at hx
+    cases hy : ts.job k (ts.parent (ts.anc m d)) with
+    | none => rw [hy] at hx; exact absurd hx (by simp)
+    | some y => exact ⟨y, hy⟩
+
+/-- **The path facts the joint theorem reads** (`CoreTrees.Facts.path`), for
+member `m`'s job of chain `k`. -/
+theorem path_facts (hk : ts.Keeps r) {m k j : Nat} (hM : m < ts.M) (hj : ts.job k m = some j) :
+    ∃ q e d : Nat → Nat,
+      ts.pathMem m (ts.depth m) = m ∧ q (ts.depth m) = j ∧
+      ts.pathMem m 0 = 0 ∧ q 0 = k ∧
+      (∀ i ≤ ts.depth m, ts.pathMem m i < ts.M ∧ ts.job k (ts.pathMem m i) = some (q i)) ∧
+      (∀ i < ts.depth m, ∀ u,
+        r.schedule.completed_by ⟨ts.task (ts.pathMem m i), q i⟩ u → e (i + 1) ≤ u) ∧
+      (∀ i < ts.depth m, r.release (ts.task (ts.pathMem m (i + 1))) (q (i + 1)) =
+        e (i + 1) + d (i + 1)) ∧
+      sumTo (fun i => d (i + 1)) (ts.depth m) ≤ ts.pathD m := by
+  let q : Nat → Nat := fun i => (ts.job k (ts.pathMem m i)).getD 0
+  have hq : ∀ i ≤ ts.depth m, ts.job k (ts.pathMem m i) = some (q i) := fun i hi => by
+    obtain ⟨x, hx⟩ := job_path hk hM hj (ts.depth m - i) (by omega)
+    show ts.job k (ts.anc m (ts.depth m - i)) = some ((ts.job k (ts.anc m (ts.depth m - i))).getD 0)
+    rw [hx]; rfl
+  -- consecutive jobs are linked
+  have hlink : ∀ i < ts.depth m, ts.σ (ts.pathMem m (i + 1)) (q (i + 1)) = q i := fun i hi => by
+    have hc := hq (i + 1) hi
+    have hp := hq i (by omega)
+    rw [job_parent hk (pathMem_pos hk hM hi) (pathMem_lt hk hM _), pathMem_parent hi, hp] at hc
+    exact inv_spec hc
+  refine ⟨q, fun i => ts.e (ts.pathMem m i) (q i), fun i => ts.d (ts.pathMem m i) (q i),
+    pathMem_last m, ?_, pathMem_zero hk hM, ?_, fun i hi => ⟨pathMem_lt hk hM i, hq i hi⟩,
+    fun i hi u hu => ?_, fun i hi => ?_, ?_⟩
+  · have := hq (ts.depth m) (Nat.le_refl _)
+    rw [pathMem_last, hj] at this
+    exact (Option.some.inj this).symm
+  · have := hq 0 (Nat.zero_le _)
+    rw [pathMem_zero hk hM, job_zero] at this
+    exact (Option.some.inj this).symm
+  · have he := hk.emits _ (pathMem_pos hk hM hi) (pathMem_lt hk hM _) (q (i + 1)) u
+    rw [pathMem_parent hi, hlink i hi] at he
+    exact he hu
+  · exact hk.released _ (pathMem_pos hk hM hi) (pathMem_lt hk hM _) (q (i + 1))
+  · exact sumTo_le_pt _ fun i hi => hk.dmax _ (pathMem_pos hk hM hi) (pathMem_lt hk hM _) _
+
 end TreeShape
 
 end RlmProofs.Rta
