@@ -6,6 +6,19 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.100 - (unreleased)
+
+- **Format 21 covers levels whose callbacks wait a pass or burst** (#232).
+  A stock rclcpp executor of several callbacks serves a wait-set snapshot,
+  so its callbacks are stated `waits: true`, and v0.3.99 showed no tree on
+  such a level. The end-to-end proof never used that gate (the member
+  window charges every pending job at or above the members' levels, never
+  their order, and a burst runs jobs already released), so `treeCovered`
+  keeps only the shared-queue refusal of it. An older binary answers those
+  trees `not shown`, which is sound. `tree-seed-2741` now states play_launch
+  #659's seed 2741 as it is, its tied threads on one level at one rank with
+  `waits: true` on the rclcpp thread's callbacks, and is bounded at 14552.
+
 ## v0.3.99 - 2026-12-31
 
 GRAMMAR_VERSION moves to 0.3.99; the workspace version stays 0.51.0.

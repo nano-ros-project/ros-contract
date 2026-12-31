@@ -634,10 +634,13 @@
 {"R":12407,"id":"tree-seed-2741","member":{"case":0,"task":4},"tree":0}
 {"R":13299,"id":"tree-seed-2741","member":{"case":0,"task":5},"tree":0}
 {"id":"tree-member-bursts","joint":"not_shown"}
-{"answer":{"unanalysable":"releases"},"id":"tree-member-bursts-c0","task":0}
-{"answer":{"unanalysable":"releases"},"id":"tree-member-bursts-c0","task":1}
-{"answer":{"unanalysable":"releases"},"id":"tree-member-bursts-c0","task":2}
-{"holds":false,"id":"tree-member-bursts","tree":0}
+{"answer":"bounded","id":"tree-member-bursts-c0","task":0}
+{"answer":"bounded","id":"tree-member-bursts-c0","task":1}
+{"answer":"bounded","id":"tree-member-bursts-c0","task":2}
+{"R":19,"assumed":{"one_message_per_job":true},"holds":true,"id":"tree-member-bursts","tree":0}
+{"R":15,"id":"tree-member-bursts","member":{"case":0,"task":0},"tree":0}
+{"R":17,"id":"tree-member-bursts","member":{"case":0,"task":1},"tree":0}
+{"R":19,"id":"tree-member-bursts","member":{"case":0,"task":2},"tree":0}
 {"id":"tree-member-suspends","joint":"not_shown"}
 {"answer":{"unanalysable":"releases"},"id":"tree-member-suspends-c0","task":0}
 {"answer":{"unanalysable":"releases"},"id":"tree-member-suspends-c0","task":1}
@@ -672,3 +675,8 @@
 {"R":15,"id":"tree-nominal-origin","member":{"case":0,"task":0},"tree":0}
 {"R":17,"id":"tree-nominal-origin","member":{"case":0,"task":1},"tree":0}
 {"R":19,"id":"tree-nominal-origin","member":{"case":0,"task":2},"tree":0}
+{"id":"tree-shared-queue","joint":"not_shown"}
+{"answer":{"unanalysable":"releases"},"id":"tree-shared-queue-c0","task":0}
+{"answer":{"unanalysable":"releases"},"id":"tree-shared-queue-c0","task":1}
+{"answer":{"unanalysable":"releases"},"id":"tree-shared-queue-c0","task":2}
+{"holds":false,"id":"tree-shared-queue","tree":0}

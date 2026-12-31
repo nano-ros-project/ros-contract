@@ -845,17 +845,19 @@ the chain once per root release.
   before the root and still pending is charged. Chains of one tree may
   overlap: no `R_T + J_ρ ≤ P_ρ` is asked.
 - **The trees it covers.** A tree is not shown, and is not solved with the
-  case's other trees, when a member is on a level that is not orderly (a
-  task of the level that bursts or waits a pass, or two tasks sharing a
-  queue), when any task of the case is budgeted or suspends, when the case's
+  case's other trees, when a member is on a level where two tasks share a
+  queue, when any task of the case is budgeted or suspends, when the case's
   locks are not judged (`locksOk`) or one inherits priority, when it states
   a tail, `r_ends: "callback"` or a tail cost, when a listed stream's
   consumer and producer differ in period (`treeCovered`), or when a
-  member's bound settles at 0. The per-member window's construction rests on a pending member
-  keeping the CPU busy, on one blocking per path member after its release,
-  on no extra jobs behind it, and on whole jobs (a link emits by a job's
-  completion), which those break. Such a tree's members
-  are charged to the case's other trees as tasks in no tree.
+  member's bound settles at 0. The per-member window's construction rests
+  on the case's executor rules, which those break, and on whole jobs (a
+  link emits by a job's completion). Such a tree's members are charged to
+  the case's other trees as tasks in no tree. A level whose callbacks wait
+  a pass or burst is covered (since v0.3.100): the window charges every
+  pending job at or above the members' levels, never their order, and a
+  burst runs jobs already released. An older binary answers such a tree
+  `not shown`, which is sound.
 - **The check** (`treeCheck`, `Check/StreamTreeCheck.lean`). Every tree of
   a case is solved together, iterating the vector of all their members'
   bounds from 0. The case's trees are not shown when a charged task's claim
@@ -895,8 +897,8 @@ the chain once per root release.
 
 The `tree-` cases show a two-hop chain that holds, the same chain overloaded,
 two trees on one core charging each other, a task in no tree whose claim
-fails (its core's tree is not shown), a member that bursts, a member that
-suspends, a task in no tree that suspends, a priority-inheriting lock, a
+fails (its core's tree is not shown), a member that bursts (shown), a
+member on a level with a shared queue, a member that suspends, a task in no tree that suspends, a priority-inheriting lock, a
 case whose responses end at the
 callback and one with a tail cost (each not shown), a tree that holds on a
 case measured from the nominal release (its members' claims keep their
@@ -904,8 +906,9 @@ format 13 answers), and each decode error.
 `tree-seed-2741` is play_launch #659's seed 2741: one tree of six callbacks
 on three threads at one priority, stated as one level with one rank (on one
 CPU under SCHED_FIFO the threads take turns, so no order between their
-callbacks is claimed, not even the ranked thread's own), rooted at a timer
-of period 7000 and
+callbacks is claimed, not even the ranked thread's own), with `waits: true`
+on `t0`'s two callbacks (a stock rclcpp executor serves a wait-set
+snapshot), rooted at a timer of period 7000 and
 jitter 3922, under a load with two arrival curves and a 608 section,
 stated as a less urgent callback that cannot be preempted. Format 13 does
 not show it. Format 21 bounds its chain at 14552, its deepest member being
