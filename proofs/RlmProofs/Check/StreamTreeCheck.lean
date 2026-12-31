@@ -177,6 +177,27 @@ def pathOf (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) :
           let (d, bp) := pathOf cs ss tr fuel st.producer
           (d + st.dmax, bp + b)
 
+/-- **Whether format 21 covers a tree** (rlm #230): the shapes its
+soundness argument handles. A tree that is not covered is not shown, and its
+members are charged as tasks in no tree.
+* every member's level is orderly (`orderly`: no bursts, no waits, no shared
+  queue), so no behind count from passes and no extra jobs from a burst;
+* every member is stated not to suspend, so a pending member keeps the CPU
+  working;
+* no lock of the case is priority-inheriting (`inheritOf`), so blocking is
+  one section per path member, as the claims' blocking term charges.
+A root or member outside its case's tasks is not covered either. -/
+def treeCovered (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Bool :=
+  match cs[tr.1.1]? with
+  | none => false
+  | some k =>
+    !inheritOf k.f &&
+      (treeMembers ss tr).all fun m =>
+        m.1 == tr.1.1 &&
+          if h : m.2 < k.n then
+            orderly k.f (k.f.task ⟨m.2, h⟩).level && k.f.suspends ⟨m.2, h⟩ == some false
+          else false
+
 /-- The spec of a tree, read off its case. -/
 def treeSpec (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Option TreeSpec := do
   let k ← cs[tr.1.1]?
