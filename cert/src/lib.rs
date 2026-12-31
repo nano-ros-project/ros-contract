@@ -2,11 +2,14 @@
 //! Rust, with a writer and a reader for them, and the answer lines it
 //! prints.
 //!
-//! - [`format`]: one struct per case shape of `proofs/docs/rta-check-format.md`
+//! - [`format`](mod@crate::format): one struct per case shape of `proofs/docs/rta-check-format.md`
 //!   (formats 1 to 20), field names as the document spells its keys.
 //! - [`Line`]: one input line, the case and its format number;
 //!   [`Line::to_line`] writes it and [`Line::parse`] reads it back.
 //! - [`answer`]: the checker's output lines, read by [`Answers::parse`].
+//! - `check` (feature `check`, off by default): the Rust port of the Lean
+//!   checker for formats 1 to 6 and 13, which answers a case as `rta-check`
+//!   does, and `least_claim`, the least claim a case's check accepts.
 //!
 //! Every number is a unit-free `u64`. The checker never learns the time
 //! unit: the producer chooses one and states it nowhere, so this crate has
@@ -23,6 +26,8 @@
 //! a line the checker would refuse for its shape.
 
 pub mod answer;
+#[cfg(feature = "check")]
+pub mod check;
 mod error;
 pub mod format;
 mod line;

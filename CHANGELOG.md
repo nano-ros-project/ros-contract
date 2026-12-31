@@ -6,6 +6,26 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.97 - (unreleased)
+
+- **The cert crate checks a case in Rust (feature `check`).**
+  `ros_launch_manifest_cert::check` is a line-by-line port of the Lean
+  checker for formats 1 to 6 and 13: `answer`, `answer_all` and their tail
+  variants, `with_releases`, the systems of format 6 and the joint systems
+  of format 13, `check_lines` (an `rta-check` line in, its answer lines out)
+  and `least_claim`, the least claim a case's check accepts. Off by default,
+  and still serde and serde_json only. The port comes from nano-ros, where
+  it was written and kept against each tagged checker; every certificate
+  producer now shares it from here.
+  - The port and the checker now live in one repository, and
+    `cargo test -p ros-launch-manifest-cert --features check` tests them
+    against each other: the checker's goldens
+    (`proofs/tests/rta-check-cases.jsonl`, every line of a ported format,
+    each answer and echo exactly; six decode errors are refused by both in
+    words of their own and listed in the test) and 1400 generated cases
+    (`cert/tests/data/check/`, made by `scripts/gen-check-cases.py`, with
+    the Lean answers committed beside them).
+
 ## v0.3.96 - 2026-12-31
 
 GRAMMAR_VERSION moves to 0.3.96; the workspace version stays 0.51.0.
