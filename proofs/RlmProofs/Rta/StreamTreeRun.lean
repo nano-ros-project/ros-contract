@@ -501,4 +501,229 @@ theorem own_le_chains (T : TreeOnRun n) (p : Nat → Fin n) (q : Nat → Nat) (h
 
 end TreeOnRun
 
+/-! ## The trees of a core, jointly -/
+
+/-- A job index is at most its release, for releases that keep a positive
+period. -/
+theorem index_le_release_of {T J : Nat} {nom rel : Nat → Nat} (h : Releases T J nom rel)
+    (hT : 0 < T) (k : Nat) : k ≤ rel k := by
+  have h₁ := h.nominal_apart 0 k
+  have h₂ := h.not_early k
+  have h₃ := Nat.le_mul_of_pos_right k hT
+  rw [Nat.zero_add] at h₁
+  omega
+
+/-- **The sources a core's trees are charged against** (rlm #230): every
+stream tree of the core, and every task outside the trees that some tree
+charges (a one-member `TreeOnRun.single`), with each one's bound `R`, root
+releases, and for a tree its members' paths and bounds. -/
+structure CoreTrees (n : Nat) where
+  S : Nat
+  src : Nat → TreeOnRun n
+  R : Nat → Nat
+  nominal : Nat → Nat → Nat
+  /-- `true`: a stream tree, whose bound is proved; `false`: a task outside
+  the trees, whose bound is a premise (its own claim's). -/
+  isTree : Nat → Bool
+  /-- Member `mem` of tree `s`: its bound from its chain's root release. -/
+  Rm : Nat → Nat → Nat
+  /-- Tree `s`'s least urgent member level. -/
+  low : Nat → Nat
+  /-- The sources tree `s` charges besides itself: `other s i` for `i < nO s`. -/
+  nO : Nat → Nat
+  other : Nat → Nat → Nat
+  /-- Member `mem`'s path from the root: `hops`, and the member at each step. -/
+  hops : Nat → Nat → Nat
+  pathMem : Nat → Nat → Nat → Nat
+  /-- The path's summed deliveries. -/
+  D : Nat → Nat → Nat
+
+namespace CoreTrees
+
+variable (ct : CoreTrees n)
+
+/-- Source `s` as the joint theorem reads it. -/
+noncomputable def treeRun (c : Core n) (r : CoreRun n) (s : Nat) : TreeRun where
+  T := (c.task ((ct.src s).task 0)).period
+  J := (c.task ((ct.src s).task 0)).jitter
+  C := (ct.src s).cost c
+  R := ct.R s
+  nominal := ct.nominal s
+  release := r.release ((ct.src s).task 0)
+  w := (ct.src s).w r
+
+/-- The run's part, for each source. -/
+structure Facts (c : Core n) (r : CoreRun n) : Prop where
+  releases : ∀ s < ct.S, Releases (c.task ((ct.src s).task 0)).period
+    (c.task ((ct.src s).task 0)).jitter (ct.nominal s) (r.release ((ct.src s).task 0))
+  after_root : ∀ s < ct.S, ∀ k mem j, mem < (ct.src s).M → (ct.src s).job k mem = some j →
+    r.release ((ct.src s).task 0) k ≤ r.release ((ct.src s).task mem) j
+  /-- A task outside the trees ends within its own bound. -/
+  single_ends : ∀ s < ct.S, ct.isTree s = false → ∀ k t, (ct.src s).w r k t ≠ 0 →
+    t < r.release ((ct.src s).task 0) k + ct.R s
+  /-- A tree member's job of chain `k` lies at the end of a path of jobs of
+  chain `k`, each hop's message emitted no later than its producer is done
+  and delivered `d` later, the deliveries summing to at most `D`. -/
+  path : ∀ s < ct.S, ct.isTree s = true → ∀ mem < (ct.src s).M, ∀ k j,
+    (ct.src s).job k mem = some j →
+    ∃ q e d : Nat → Nat,
+      ct.pathMem s mem (ct.hops s mem) = mem ∧ q (ct.hops s mem) = j ∧
+      ct.pathMem s mem 0 = 0 ∧ q 0 = k ∧
+      (∀ i ≤ ct.hops s mem, ct.pathMem s mem i < (ct.src s).M ∧
+        (ct.src s).job k (ct.pathMem s mem i) = some (q i)) ∧
+      (∀ i < ct.hops s mem, ∀ u,
+        r.schedule.completed_by ⟨(ct.src s).task (ct.pathMem s mem i), q i⟩ u → e (i + 1) ≤ u) ∧
+      (∀ i < ct.hops s mem, r.release ((ct.src s).task (ct.pathMem s mem (i + 1))) (q (i + 1)) =
+        e (i + 1) + d (i + 1)) ∧
+      sumTo (fun i => d (i + 1)) (ct.hops s mem) ≤ ct.D s mem
+
+/-- The check's part, for each tree. -/
+structure Checked (c : Core n) : Prop where
+  pos : ∀ s < ct.S, 0 < (c.task ((ct.src s).task 0)).period
+  low_le : ∀ s < ct.S, ct.isTree s = true → ∀ mem < (ct.src s).M,
+    (c.task ((ct.src s).task mem)).level ≤ ct.low s
+  other_lt : ∀ s < ct.S, ct.isTree s = true → ∀ i < ct.nO s, ct.other s i < ct.S
+  /-- Every job of tree `s`'s lowest member level or a more urgent one, and
+  not of `s`, is a job of a source `s` charges. -/
+  cover : ∀ s < ct.S, ct.isTree s = true → ∀ x : Job n,
+    (c.task x.task).level ≤ ct.low s → ¬ (ct.src s).InTree x →
+    ∃ i < ct.nO s, ((ct.src (ct.other s i))).InTree x
+  Rm_pos : ∀ s < ct.S, ct.isTree s = true → ∀ mem < (ct.src s).M, 0 < ct.Rm s mem
+  Rm_le : ∀ s < ct.S, ct.isTree s = true → ∀ mem < (ct.src s).M, ct.Rm s mem ≤ ct.R s
+  /-- **The format-21 equation**, for each member. -/
+  eq : ∀ s < ct.S, ct.isTree s = true → ∀ mem < (ct.src s).M,
+    ct.D s mem +
+      sumTo (fun i => RlmProofs.Twca.blockingOf c ((ct.src s).task (ct.pathMem s mem i)))
+        (ct.hops s mem + 1) +
+      eta (c.task ((ct.src s).task 0)).period (c.task ((ct.src s).task 0)).jitter
+        (ct.Rm s mem + ct.R s) * (ct.src s).cost c +
+      sumTo (fun i => eta (c.task ((ct.src (ct.other s i)).task 0)).period
+        (c.task ((ct.src (ct.other s i)).task 0)).jitter (ct.Rm s mem + ct.R (ct.other s i)) *
+          (ct.src (ct.other s i)).cost c) (ct.nO s) ≤ ct.Rm s mem
+
+theorem w_ne_zero_iff {T : TreeOnRun n} {r : CoreRun n} {k t : Nat} :
+    T.w r k t ≠ 0 ↔ ∃ x, r.runs t = some x ∧ T.InChain k x := by
+  unfold TreeOnRun.w
+  constructor
+  · intro hw
+    cases hd : decide (∃ x, r.runs t = some x ∧ T.InChain k x) with
+    | false => rw [hd] at hw; exact absurd rfl hw
+    | true => exact of_decide_eq_true hd
+  · intro hex
+    rw [decide_eq_true hex]
+    decide
+
+variable {ct}
+
+theorem kept (h : ObeysCutBy c r U H) (hf : ct.Facts c r) (hk : ct.Checked c) {s : Nat}
+    (hs : s < ct.S) : (ct.treeRun c r s).Kept where
+  releases := hf.releases s hs
+  pos := hk.pos s hs
+  after _ _ hw := TreeOnRun.w_after h _ (hf.after_root s hs) hw
+  cost k a Δ := TreeOnRun.chainWork_le_cost h _ k a Δ
+
+/-- A chain with a job running at `t` has index at most `t`. -/
+theorem index_le (h : ObeysCutBy c r U H) (hf : ct.Facts c r) (hk : ct.Checked c) {s : Nat}
+    (hs : s < ct.S) {k t : Nat} (hw : (ct.src s).w r k t ≠ 0) : k ≤ t :=
+  Nat.le_trans (index_le_release_of (hf.releases s hs) (hk.pos s hs) k)
+    (TreeOnRun.w_after h _ (hf.after_root s hs) hw)
+
+/-- **A tree member's bound** (rlm #230): under `TreesWithin` (every earlier
+chain of every source ends within its bound), a member's job of chain `k` is
+done within its own `R_m` of the chain's root release. -/
+theorem member_done_of_within (h : ObeysCutBy c r U H) (hc : c.inherit = false)
+    (hf : ct.Facts c r) (hk : ct.Checked c) {s : Nat} (hs : s < ct.S)
+    (htree : ct.isTree s = true) {k : Nat} (hW : TreesWithin (ct.treeRun c r) ct.S s k) :
+    ∀ mem < (ct.src s).M, ∀ j, (ct.src s).job k mem = some j →
+      r.schedule.completed_by ⟨(ct.src s).task mem, j⟩
+        (r.release ((ct.src s).task 0) k + ct.Rm s mem) := by
+  let a := r.release ((ct.src s).task 0) k
+  intro mem hmem j hj
+  obtain ⟨q, e, d, hpe, hqe, hp0, hq0, hjobs, hemit, hdel, hD⟩ :=
+    hf.path s hs htree mem hmem k j hj
+  let P : Nat → Fin n := fun i => (ct.src s).task (ct.pathMem s mem i)
+  let Rm := ct.Rm s mem
+  let N := a + Rm
+  have hRm := hk.Rm_pos s hs htree mem hmem
+  have hroot : r.release (P 0) (q 0) = a := by simp only [P, hp0, hq0]; rfl
+  have hlast : (⟨P (ct.hops s mem), q (ct.hops s mem)⟩ : Job n) = ⟨(ct.src s).task mem, j⟩ := by
+    simp only [P, hpe, hqe]
+  -- the own tree, with chain `k` held back
+  have hown : ¬ r.schedule.completed_by ⟨P (ct.hops s mem), q (ct.hops s mem)⟩ (a + Rm) →
+      winCount (ownAt r P q (ct.hops s mem) (ct.src s).InTree) a Rm + 1 ≤
+        eta (c.task ((ct.src s).task 0)).period (c.task ((ct.src s).task 0)).jitter
+          (Rm + ct.R s) * (ct.src s).cost c := by
+    intro hnc
+    rw [hlast] at hnc
+    have hchains := TreeOnRun.own_le_chains (r := r) (ct.src s) P q (ct.hops s mem) a Rm N
+      fun t _ ht x k' hx hin => Nat.lt_of_le_of_lt
+        (index_le h hf hk hs (w_ne_zero_iff.mpr ⟨x, hx, hin⟩)) ht
+    have hheld := TreeOnRun.chainWork_held (c := c) h (ct.src s) hmem hj hnc
+    have hk0 : k < N := Nat.lt_of_le_of_lt
+      (index_le_release_of (hf.releases s hs) (hk.pos s hs) k) (by omega)
+    have := tree_work_le_overlap_but (hf.releases s hs) (hk.pos s hs)
+      (fun _ _ hw => TreeOnRun.w_after h _ (hf.after_root s hs) hw) a
+      (fun k' t hk' hw => hW s hs k' hk' t hw)
+      (fun k' a' Δ' => TreeOnRun.chainWork_le_cost h _ k' a' Δ') Rm N hRm hk0 rfl hheld
+    have hR : (ct.treeRun c r s).R = ct.R s := rfl
+    rw [hR] at this
+    omega
+  -- the other sources
+  have hother : winCount (otherAt c r P q (ct.hops s mem) (ct.src s).InTree (ct.low s)) a Rm ≤
+      sumTo (fun i => eta (c.task ((ct.src (ct.other s i)).task 0)).period
+        (c.task ((ct.src (ct.other s i)).task 0)).jitter (Rm + ct.R (ct.other s i)) *
+          (ct.src (ct.other s i)).cost c) (ct.nO s) := by
+    refine Nat.le_trans (winCount_exists_le (Q := fun i t =>
+      decide (∃ k' < N, (ct.src (ct.other s i)).w r k' t ≠ 0)) a Rm (ct.nO s)
+      fun t _ ht ho => ?_) (sumTo_le_pt _ fun i hi => ?_)
+    · obtain ⟨_, x, hx, hnin, hl⟩ := of_decide_eq_true ho
+      obtain ⟨i, hi, k', hk'⟩ := hk.cover s hs htree x hl hnin
+      have hw : (ct.src (ct.other s i)).w r k' t ≠ 0 := w_ne_zero_iff.mpr ⟨x, hx, hk'⟩
+      exact ⟨i, hi, decide_eq_true ⟨k', Nat.lt_of_le_of_lt
+        (index_le h hf hk (hk.other_lt s hs htree i hi) hw) ht, hw⟩⟩
+    · have hos := hk.other_lt s hs htree i hi
+      refine Nat.le_trans (winCount_exists_le (Q := fun k' t =>
+        decide (∃ x, r.runs t = some x ∧ (ct.src (ct.other s i)).InChain k' x)) a Rm N
+        fun t _ _ hq => ?_) ?_
+      · obtain ⟨k', hk', hw⟩ := of_decide_eq_true hq
+        exact ⟨k', hk', decide_eq_true (w_ne_zero_iff.mp hw)⟩
+      · exact (hW.work_le hos (kept h hf hk hos) Rm N)
+  have hdone := member_done_within h hc (ct.hops s mem) P q e d (ct.src s).InTree a Rm
+    (ct.low s) (ct.D s mem) _ _ hroot hemit hdel hD
+    (fun i hi => hk.low_le s hs htree _ (hjobs i hi).1) hown hother
+    (hk.eq s hs htree mem hmem)
+  rw [hlast] at hdone
+  exact hdone
+
+/-- **The trees of a core** (rlm #230): every chain of every source ends
+within its bound, and every tree member's job of chain `k` is done within its
+own `R_m` of the chain's root release. -/
+theorem trees_end (h : ObeysCutBy c r U H) (hc : c.inherit = false)
+    (hf : ct.Facts c r) (hk : ct.Checked c) :
+    ∀ s < ct.S, ∀ k, (ct.treeRun c r s).Ends k := by
+  refine trees_done_within (ct.treeRun c r) ct.S fun s hs k hW => ?_
+  cases htree : ct.isTree s with
+  | false => exact fun t hw => hf.single_ends s hs htree k t hw
+  | true =>
+    let a := r.release ((ct.src s).task 0) k
+    have hmember := member_done_of_within h hc hf hk hs htree hW
+    intro t hw
+    apply Nat.lt_of_not_le
+    intro hle
+    apply hw
+    refine TreeOnRun.w_zero_of_done h (ct.src s) (E := a + ct.R s) (fun mem j hmem hj => ?_) hle
+    exact completed_mono (by have := hk.Rm_le s hs htree mem hmem; omega) (hmember mem hmem j hj)
+
+/-- **A tree member's job is done within its `R_m`** of its chain's root
+release, in every chain (rlm #230). -/
+theorem member_done (h : ObeysCutBy c r U H) (hc : c.inherit = false)
+    (hf : ct.Facts c r) (hk : ct.Checked c) {s : Nat} (hs : s < ct.S)
+    (htree : ct.isTree s = true) (k : Nat) :
+    ∀ mem < (ct.src s).M, ∀ j, (ct.src s).job k mem = some j →
+      r.schedule.completed_by ⟨(ct.src s).task mem, j⟩
+        (r.release ((ct.src s).task 0) k + ct.Rm s mem) :=
+  member_done_of_within h hc hf hk hs htree fun j hj k' _ => trees_end h hc hf hk j hj k'
+
+end CoreTrees
+
 end RlmProofs.Rta
