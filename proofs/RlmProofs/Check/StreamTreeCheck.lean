@@ -1,4 +1,5 @@
 import RlmProofs.Check.SystemRuns
+import RlmProofs.Check.SystemJoint
 import RlmProofs.Rta.StreamTree
 import RlmProofs.Twca.Check
 
@@ -260,5 +261,32 @@ def treeCheck (cs : Array Case5) (ss : Array StreamFacts) (trees : Array TreeIn)
     let pos ← mine.idxOf? i
     let bounds := v.getD pos []
     some ((treeMembers ss tr).zip bounds).toArray
+
+/-! ## One run model for both of format 13's paths -/
+
+/-- **The executor's rules at every horizon give them whole** (rlm #230):
+`RulesBy`, format 13's run model, gives `Rules`, format 6's, so a
+format-21 answer can rest on one run model whichever releases the case
+answers read. A release premise kept whole is kept at every horizon, and the
+executor's rules kept with releases at every horizon are kept with them
+whole (`ObeysCutBy.cut`). -/
+theorem Case5.rules_of_rulesBy {k : Case5} {r : CoreRun k.n} (h : k.RulesBy r) : k.Rules r := by
+  intro U hkept c hc
+  have hby : ∀ H, k.RunsAtBy c r U H := fun H =>
+    h U H (fun i hi => (hkept i hi).toBy H) c hc
+  unfold Case5.RunsAt
+  unfold Case5.RunsAtBy at hby
+  split
+  · rename_i hall
+    have hb : ∀ H, RunsAllCutBy (effectiveTask k.f k.tc) c r U H := fun H => by
+      simpa [hall] using hby H
+    exact { rules := fun h₁ h₂ h₃ h₄ => ObeysCutBy.cut fun H => (hb H).rules h₁ h₂ h₃ h₄,
+            in_order := (hb 0).in_order, in_passes := (hb 0).in_passes,
+            in_bursts := (hb 0).in_bursts, in_burst_passes := (hb 0).in_burst_passes }
+  · rename_i hall
+    have hb : ∀ H, RunsCutBy (effectiveTask k.f k.tc) c r U H := fun H => by
+      simpa [hall] using hby H
+    exact ⟨fun h₁ h₂ h₃ h₄ => ObeysCutBy.cut fun H => (hb H).rules h₁ h₂ h₃ h₄,
+      (hb 0).in_order, (hb 0).in_passes⟩
 
 end RlmProofs.Check
