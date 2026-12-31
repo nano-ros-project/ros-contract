@@ -256,4 +256,126 @@ theorem trees_premise (tr : Nat → TreeRun) (m : Nat)
     ∀ i < m, ∀ k, (tr i).fin k ≤ (tr i).release (k + 1) := fun i hi k =>
   (hkept i hi).premise_of_bound (trees_done_within tr m hkept hcore i hi k)
 
+/-! ## One member's bound along its path (the per-member theorem) -/
+
+/-- The instants of `[a, a + Δ)` at which `p` holds. -/
+def winCount (p : Nat → Bool) (a Δ : Nat) : Nat := countTo (fun t => p (a + t)) Δ
+
+theorem winCount_le_or {p q q' : Nat → Bool} {a Δ : Nat}
+    (h : ∀ t < Δ, p (a + t) = true → q (a + t) = true ∨ q' (a + t) = true) :
+    winCount p a Δ ≤ winCount q a Δ + winCount q' a Δ :=
+  countTo_le_or Δ h
+
+theorem winCount_all {p : Nat → Bool} {a : Nat} :
+    ∀ Δ, (∀ t < Δ, p (a + t) = true) → winCount p a Δ = Δ
+  | 0, _ => rfl
+  | Δ + 1, h => by
+    have ih := winCount_all Δ fun t ht => h t (by omega)
+    have e : winCount p a (Δ + 1) = winCount p a Δ + (p (a + Δ)).toNat := rfl
+    rw [e, ih, h Δ (by omega)]
+    rfl
+
+/-- **What the core gives one member of a tree in one chain's window**
+(rlm #230). The member `m` sits `hops` hops below the root on its path; the
+chain's root job is released at `a`, and `m`'s job of that chain finishes at
+`fin`. Each instant from `a` until `fin` is one of:
+
+* `transit`: a message of the path is on its way, no job of the path pending
+  (at most `D`, the path's summed `dmax`, in the window);
+* `own`: a job of this chain runs (at most `C`, the chain's cost, and one
+  less while `m`'s job is unfinished, since its last unit is still to run);
+* `other`: a task that may delay the path runs: another tree, or a non-tree
+  task at or above the tree's lowest member level (at most `I`);
+* `block`: a less urgent task the path's pending job cannot preempt runs
+  (at most `B` per hop's release, so `(hops + 1) * B`).
+
+The core's executor rules give the classification; the counts are what the
+format-21 equation charges. -/
+structure MemberWindow where
+  a : Nat
+  R : Nat
+  fin : Nat
+  D : Nat
+  B : Nat
+  hops : Nat
+  C : Nat
+  I : Nat
+  transit : Nat → Bool
+  own : Nat → Bool
+  other : Nat → Bool
+  block : Nat → Bool
+  covers : ∀ t, a ≤ t → t < fin → transit t || own t || other t || block t
+  transit_le : winCount transit a R ≤ D
+  own_lt : a + R < fin → winCount own a R + 1 ≤ C
+  other_le : winCount other a R ≤ I
+  block_le : winCount block a R ≤ (hops + 1) * B
+
+/-- **The per-member theorem** (rlm #230): where `R` covers the format-21
+equation `D + (hops + 1) * B + C + I ≤ R`, the member's job is done within
+`R` of its chain's root release. -/
+theorem MemberWindow.done_within (mw : MemberWindow)
+    (heq : mw.D + (mw.hops + 1) * mw.B + mw.C + mw.I ≤ mw.R) : mw.fin ≤ mw.a + mw.R := by
+  refine Nat.le_of_not_lt fun hlate => ?_
+  let any : Nat → Bool := fun t => mw.transit t || mw.own t || mw.other t || mw.block t
+  have hall : winCount any mw.a mw.R = mw.R :=
+    winCount_all mw.R fun t ht => mw.covers (mw.a + t) (by omega) (by omega)
+  have h₁ : winCount any mw.a mw.R ≤
+      winCount (fun t => mw.transit t || mw.own t || mw.other t) mw.a mw.R +
+        winCount mw.block mw.a mw.R :=
+    winCount_le_or fun t _ h => by simpa [any, Bool.or_eq_true] using h
+  have h₂ : winCount (fun t => mw.transit t || mw.own t || mw.other t) mw.a mw.R ≤
+      winCount (fun t => mw.transit t || mw.own t) mw.a mw.R + winCount mw.other mw.a mw.R :=
+    winCount_le_or fun t _ h => by simpa [Bool.or_eq_true] using h
+  have h₃ : winCount (fun t => mw.transit t || mw.own t) mw.a mw.R ≤
+      winCount mw.transit mw.a mw.R + winCount mw.own mw.a mw.R :=
+    winCount_le_or fun t _ h => by simpa [Bool.or_eq_true] using h
+  have := mw.transit_le
+  have := mw.own_lt hlate
+  have := mw.other_le
+  have := mw.block_le
+  omega
+
+/-- **One job per member per root job** (rlm #230, nros 241's scope rule): a
+tree member is released only by its parent's messages on one stream, and each
+parent job publishes at most one message to each child. So one root job
+releases at most one job of each member, and a chain's cost is at most the sum
+of the members' WCETs, which is what `TreeRun.C` stands for. The decoder
+refuses a tree where this cannot be stated: a member with a second producer (a
+publisher outside the tree, a second subscription, a timer on the same
+callback), a join, or a parent that may publish several messages per job.
+
+`released k m` counts the jobs of member `m` that root job `k` releases. -/
+def OneJobPerMember (members : Nat) (released : Nat → Nat → Nat) : Prop :=
+  ∀ k, ∀ m < members, released k m ≤ 1
+
+/-- **`hcore` from the members' windows** (rlm #230). For tree `i` of a core
+with `M` members: if, whenever the other trees are within their Lemma-A bounds
+over the chain's window and the tree's previous chain is done, the core gives
+each member a `MemberWindow` for chain `k` whose `R_m` solves its equation,
+and the chain is done within the tree's `R` once every member is done within
+its own `R_m` (which holds for `R_T = max_m R_m`), then `trees_done_within`'s `hcore` holds for `i`. -/
+theorem hcore_of_members (tr : Nat → TreeRun) (m i : Nat) (M : Nat)
+    (finM : Nat → Nat → Nat) (Rm : Nat → Nat)
+    (hchain : ∀ k, (∀ mem < M, finM k mem ≤ (tr i).release k + Rm mem) →
+      (tr i).fin k ≤ (tr i).release k + (tr i).R)
+    (hwin : ∀ k,
+      (∀ j < m, j ≠ i → ∀ N,
+        sumTo (chainWorkIn (tr j).w ((tr i).release k) (tr i).R) N ≤
+          (eta (tr j).T (tr j).J (tr i).R + 1) * (tr j).C) →
+      (∀ k', k' + 1 = k → (tr i).fin k' ≤ (tr i).release k) →
+      ∀ mem < M, ∃ mw : MemberWindow, mw.a = (tr i).release k ∧ mw.fin = finM k mem ∧
+        mw.R = Rm mem ∧ mw.D + (mw.hops + 1) * mw.B + mw.C + mw.I ≤ mw.R) :
+    ∀ k,
+      (∀ j < m, j ≠ i → ∀ N,
+        sumTo (chainWorkIn (tr j).w ((tr i).release k) (tr i).R) N ≤
+          (eta (tr j).T (tr j).J (tr i).R + 1) * (tr j).C) →
+      (∀ k', k' + 1 = k → (tr i).fin k' ≤ (tr i).release k) →
+      (tr i).fin k ≤ (tr i).release k + (tr i).R := by
+  intro k hother hprev
+  refine hchain k fun mem hmem => ?_
+  obtain ⟨mw, ha, hf, hR, heq⟩ := hwin k hother hprev mem hmem
+  have := mw.done_within heq
+  rw [ha, hf, hR] at this
+  exact this
+
 end RlmProofs.Rta
