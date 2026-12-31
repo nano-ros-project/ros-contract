@@ -726,4 +726,146 @@ theorem member_done (h : ObeysCutBy c r U H) (hc : c.inherit = false)
 
 end CoreTrees
 
+/-! ## A tree's chains, built from its links -/
+
+/-- **A stream tree's shape on one core, with its links in a run** (rlm #230):
+members `0 … M - 1`, member 0 the root; each other member `m` is released by
+one link from its parent: its job `j` by the message its parent's job `σ m j`
+emits at `e m j`, delivered `d m j ≤ dmax m` later. -/
+structure TreeShape (n : Nat) where
+  M : Nat
+  task : Nat → Fin n
+  parent : Nat → Nat
+  depth : Nat → Nat
+  σ : Nat → Nat → Nat
+  e : Nat → Nat → Nat
+  d : Nat → Nat → Nat
+  dmax : Nat → Nat
+
+namespace TreeShape
+
+variable (ts : TreeShape n)
+
+/-- What the shape and the run keep. -/
+structure Keeps (r : CoreRun n) : Prop where
+  parent_lt : ∀ m, 0 < m → m < ts.M → ts.parent m < ts.M
+  depth_zero : ts.depth 0 = 0
+  depth_parent : ∀ m, 0 < m → m < ts.M → ts.depth m = ts.depth (ts.parent m) + 1
+  mono : ∀ m, 0 < m → m < ts.M → ∀ j, ts.σ m j < ts.σ m (j + 1)
+  best : ∀ m, 0 < m → m < ts.M → ∀ j, r.release (ts.task (ts.parent m)) (ts.σ m j) ≤ ts.e m j
+  emits : ∀ m, 0 < m → m < ts.M → ∀ j t,
+    r.schedule.completed_by ⟨ts.task (ts.parent m), ts.σ m j⟩ t → ts.e m j ≤ t
+  released : ∀ m, 0 < m → m < ts.M → ∀ j, r.release (ts.task m) j = ts.e m j + ts.d m j
+  dmax : ∀ m, 0 < m → m < ts.M → ∀ j, ts.d m j ≤ ts.dmax m
+  M_pos : 0 < ts.M
+
+/-- The job of member `m` released by its parent's job `x`, if any. -/
+noncomputable def inv (m x : Nat) : Option Nat :=
+  if h : ∃ j, ts.σ m j = x then some (Classical.choose h) else none
+
+/-- Chain `k`'s job of member `m`, following `fuel` links up. -/
+noncomputable def jobAt (k : Nat) : Nat → Nat → Option Nat
+  | _, 0 => some k
+  | 0, _ + 1 => none
+  | f + 1, m + 1 => (jobAt k f (ts.parent (m + 1))).bind (ts.inv (m + 1))
+
+/-- Chain `k`'s job of member `m`. -/
+noncomputable def job (k m : Nat) : Option Nat := ts.jobAt k (ts.depth m) m
+
+/-- The tree's chains in the run. -/
+noncomputable def onRun : TreeOnRun n :=
+  ⟨ts.M, ts.task, ts.job, fun k => by simp [job, jobAt]⟩
+
+/-- The ancestor `d` links up. -/
+def anc (m : Nat) : Nat → Nat
+  | 0 => m
+  | d + 1 => ts.parent (anc m d)
+
+variable {ts} {r : CoreRun n}
+
+theorem inv_spec {m x j : Nat} (h : ts.inv m x = some j) : ts.σ m j = x := by
+  unfold inv at h
+  split at h
+  · rename_i hex
+    have := Classical.choose_spec hex
+    rw [← Option.some.inj h]
+    exact this
+  · exact absurd h (by simp)
+
+theorem σ_strict (hk : ts.Keeps r) {m : Nat} (h₀ : 0 < m) (hM : m < ts.M) :
+    ∀ {i j}, i < j → ts.σ m i < ts.σ m j := by
+  intro i j hij
+  induction j with
+  | zero => exact absurd hij (Nat.not_lt_zero _)
+  | succ j ih =>
+    have := hk.mono m h₀ hM j
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hij) with h | h
+    · exact Nat.lt_trans (ih h) this
+    · rw [h]; exact this
+
+theorem inv_σ (hk : ts.Keeps r) {m : Nat} (h₀ : 0 < m) (hM : m < ts.M) (j : Nat) :
+    ts.inv m (ts.σ m j) = some j := by
+  have hex : ∃ j', ts.σ m j' = ts.σ m j := ⟨j, rfl⟩
+  unfold inv
+  rw [dite_eq_left_of_eq_true (eq_true hex)]
+  congr
+  have hs := Classical.choose_spec hex
+  rcases Nat.lt_trichotomy (Classical.choose hex) j with hlt | heq | hgt
+  · have := σ_strict hk h₀ hM hlt; omega
+  · exact heq
+  · have := σ_strict hk h₀ hM hgt; omega
+
+theorem job_zero (k : Nat) : ts.job k 0 = some k := by simp [job, jobAt]
+
+theorem job_parent (hk : ts.Keeps r) {m : Nat} (h₀ : 0 < m) (hM : m < ts.M) (k : Nat) :
+    ts.job k m = (ts.job k (ts.parent m)).bind (ts.inv m) := by
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  unfold job
+  rw [hk.depth_parent _ h₀ hM]
+  rfl
+
+/-- **Every job of a member is in some chain**: its parent's job is, by
+induction up the tree, and it is that job's child. -/
+theorem job_cover (hk : ts.Keeps r) :
+    ∀ D m, ts.depth m ≤ D → m < ts.M → ∀ j, ∃ k, ts.job k m = some j
+  | D, 0, _, _, j => ⟨j, job_zero j⟩
+  | 0, m + 1, hD, hM, _ => by
+    have := hk.depth_parent (m + 1) (Nat.succ_pos m) hM
+    omega
+  | D + 1, m + 1, hD, hM, j => by
+    have hp := hk.parent_lt (m + 1) (Nat.succ_pos m) hM
+    have hd := hk.depth_parent (m + 1) (Nat.succ_pos m) hM
+    obtain ⟨k, hkj⟩ := job_cover hk D (ts.parent (m + 1)) (by omega) hp (ts.σ (m + 1) j)
+    refine ⟨k, ?_⟩
+    rw [job_parent hk (Nat.succ_pos m) hM, hkj]
+    exact inv_σ hk (Nat.succ_pos m) hM j
+
+/-- **A member's job of chain `k` is released no earlier than the root's.** -/
+theorem job_after_root (hk : ts.Keeps r) :
+    ∀ D m, ts.depth m ≤ D → m < ts.M → ∀ k j, ts.job k m = some j →
+      r.release (ts.task 0) k ≤ r.release (ts.task m) j
+  | D, 0, _, _, k, j, h => by
+    rw [job_zero] at h
+    rw [← Option.some.inj h]
+    exact Nat.le_refl _
+  | 0, m + 1, hD, hM, _, _, _ => by
+    have := hk.depth_parent (m + 1) (Nat.succ_pos m) hM
+    omega
+  | D + 1, m + 1, hD, hM, k, j, h => by
+    have hp := hk.parent_lt (m + 1) (Nat.succ_pos m) hM
+    have hd := hk.depth_parent (m + 1) (Nat.succ_pos m) hM
+    rw [job_parent hk (Nat.succ_pos m) hM] at h
+    cases hx : ts.job k (ts.parent (m + 1)) with
+    | none => rw [hx] at h; exact absurd h (by simp)
+    | some x =>
+      rw [hx] at h
+      have hσ := inv_spec h
+      have ih := job_after_root hk D (ts.parent (m + 1)) (by omega) hp k x hx
+      have h₁ := hk.best (m + 1) (Nat.succ_pos m) hM j
+      have h₂ := hk.released (m + 1) (Nat.succ_pos m) hM j
+      rw [hσ] at h₁
+      omega
+
+end TreeShape
+
 end RlmProofs.Rta
