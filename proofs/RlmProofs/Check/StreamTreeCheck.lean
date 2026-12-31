@@ -670,6 +670,98 @@ def treeCheck (cs : Array Case5) (ss : Array StreamFacts) (trees : Array TreeIn)
       some ((treeMembers ss tr).zip (v.getD pos [])).toArray
     else none
 
+/-! ## The check's data, checked -/
+
+theorem le_listMax_aux : ∀ (l : List Nat) (a x : Nat), (x ∈ l ∨ x ≤ a) → x ≤ l.foldl max a
+  | [], a, x, h => by simpa using h
+  | y :: l, a, x, h => by
+    simp only [List.foldl_cons]
+    refine le_listMax_aux l (max a y) x ?_
+    rcases h with h | h
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact Or.inr (Nat.le_max_right _ _)
+      · exact Or.inl h
+    · exact Or.inr (Nat.le_trans h (Nat.le_max_left _ _))
+
+theorem le_listMax {l : List Nat} {x : Nat} (h : x ∈ l) : x ≤ listMax l :=
+  le_listMax_aux l 0 x (Or.inl h)
+
+theorem getD_mem_nat : ∀ {l : List Nat} {i : Nat}, i < l.length → l.getD i 0 ∈ l
+  | _ :: _, 0, _ => List.mem_cons_self
+  | _ :: l, i + 1, hi => List.mem_cons_of_mem _ (getD_mem_nat (l := l) (by simp at hi; omega))
+
+theorem exists_getD_fin {n : Nat} {d t : Fin n} : ∀ {l : List (Fin n)}, t ∈ l →
+    ∃ i < l.length, l.getD i d = t
+  | x :: l, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨0, by simp, rfl⟩
+    · obtain ⟨i, hi, he⟩ := exists_getD_fin h
+      exact ⟨i + 1, by simp; omega, by simpa using he⟩
+
+namespace ShapesData
+
+variable {n : Nat} {dat : ShapesData n} {c : Core n}
+
+/-- At a fixed point, tree `s`'s row has one entry per member. -/
+theorem row_of_fixed {v : List (List Nat)} (hv : dat.step c v = v) {s : Nat} (hs : s < dat.T) :
+    v.getD s [] = (List.range (dat.sd s).M).map fun mem => dat.rhs c v s mem := by
+  have : v.getD s [] = (dat.step c v).getD s [] := by rw [hv]
+  rw [this]
+  simp [step, hs, List.getD_eq_getElem?_getD]
+
+theorem Rm_mem {v : List (List Nat)} (hv : dat.step c v = v) {s mem : Nat} (hs : s < dat.T)
+    (hmem : mem < (dat.sd s).M) : vecRm v s mem ∈ v.getD s [] := by
+  have hrow := row_of_fixed hv hs
+  have hlen : mem < (v.getD s []).length := by rw [hrow]; simp [hmem]
+  unfold vecRm
+  exact getD_mem_nat hlen
+
+end ShapesData
+
+/-- **What `treeCheck` checks of its data**, as `Shapes.Checks`. -/
+theorem shapesDataOf_checks {n : Nat} {ss : Array StreamFacts} {trees : Array TreeIn} {mine : List Nat}
+    {c : Core n} {d : Fin n} {rTau : Nat × Nat → Option Nat} {ci : Nat} {dat : ShapesData n}
+    (hdat : shapesDataOf ss trees mine c d rTau ci = some dat) {v : List (List Nat)}
+    (hv : dat.step c v = v) (hnz : v.any (fun l => l.any (· == 0)) = false)
+    (σ e dl : Nat → Nat → Nat → Nat) (nomT nomS : Nat → Nat → Nat) :
+    (dat.toShapes v σ e dl nomT nomS).Checks c := by
+  unfold shapesDataOf at hdat
+  dsimp only at hdat
+  split at hdat
+  · exact absurd hdat (by simp)
+  · rename_i Rs hRs
+    cases Option.some.inj hdat
+    refine ⟨fun s _ => c.period_pos _, fun i _ => c.period_pos _, fun s _ mem hmem => ?_,
+      fun s hs mem hmem => ?_, fun s hs mem hmem => ?_, fun s hs t hno hl => ?_⟩
+    · exact le_listMax (List.mem_map.mpr ⟨mem, List.mem_range.mpr hmem, rfl⟩)
+    · have hm := ShapesData.Rm_mem hv hs hmem
+      apply Nat.pos_of_ne_zero
+      intro h0
+      have : v.any (fun l => l.any (· == 0)) = true := by
+        rw [List.any_eq_true]
+        refine ⟨v.getD s [], ?_, ?_⟩
+        · have hlen : s < v.length := by
+            have hrow := ShapesData.row_of_fixed hv hs
+            apply Classical.byContradiction
+            intro hns
+            have : v.getD s [] = [] := by
+              rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+            rw [this] at hm; exact absurd hm (by simp)
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen]
+          exact List.getElem_mem hlen
+        · rw [List.any_eq_true]
+          exact ⟨_, hm, beq_iff_eq.mpr h0⟩
+      rw [hnz] at this; exact absurd this (by simp)
+    · exact le_listMax (ShapesData.Rm_mem hv hs hmem)
+    · -- `t` is in no tree, so it is a charged task
+      refine exists_getD_fin (List.mem_filter.mpr ⟨List.mem_finRange t, ?_⟩)
+      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+      refine ⟨?_, Nat.le_trans hl (le_listMax (List.mem_map.mpr ⟨s, List.mem_range.mpr hs, rfl⟩))⟩
+      simp only [List.any_eq_false, List.mem_range]
+      intro j hj hany
+      obtain ⟨mem, hmemR, heq⟩ := List.any_eq_true.mp hany
+      exact hno j hj mem (List.mem_range.mp hmemR) (beq_iff_eq.mp heq)
+
 /-! ## One run model for both of format 13's paths -/
 
 /-- **The executor's rules at every horizon give them whole** (rlm #230):
