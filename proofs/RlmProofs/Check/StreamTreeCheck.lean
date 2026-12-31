@@ -720,6 +720,84 @@ theorem shape_depth_zero (d : Fin n) : (shapeDataOf ss tr d).depth 0 = 0 := by
 
 end ShapeOk
 
+/-! ## A decoded tree's links in a run -/
+
+/-- **A stream on one case is a link of that case's run.** -/
+theorem link_on_case {cs : Array Case5} {RulesH : ∀ ci (h : ci < cs.size), CoreRun (cs[ci]'h).n → Prop}
+    {ss : Array StreamFacts} {run : SystemRun cs} (hk : JointKeeps cs RulesH ss run)
+    {s : Nat} {st : StreamFacts} (hst : ss[s]? = some st) {ci : Nat} (h : ci < cs.size)
+    (hp1 : st.producer.1 = ci) (hc1 : st.consumer.1 = ci)
+    (hpm : st.producer.2 < (cs[ci]'h).n) (hcm : st.consumer.2 < (cs[ci]'h).n) :
+    ∃ σ e d, Link st (cs[ci]'h) (run ci h) ⟨st.producer.2, hpm⟩ (cs[ci]'h) (run ci h)
+      ⟨st.consumer.2, hcm⟩ σ e d := by
+  obtain ⟨⟨cc, ct⟩, ⟨pc, pt⟩, b, dn, dx⟩ := st
+  simp only at hp1 hc1 hpm hcm ⊢
+  subst hp1
+  subst hc1
+  exact hk.streams s _ hst h h hpm hcm
+
+theorem toFin_val {n t : Nat} (h : t < n) (d : Fin n) : toFin t d = ⟨t, h⟩ := by
+  simp [toFin, h]
+
+theorem done_of_completed {k : Case5} (hcb : k.toCallback = false) {r : CoreRun k.n} {p : Fin k.n}
+    {j t : Nat} : k.Done r p j t ↔ r.schedule.completed_by ⟨p, j⟩ t := by
+  unfold Case5.Done
+  simp [hcb]
+
+/-- **A covered tree's shape, with its links in the run, keeps
+`TreeShape.Keeps`.** -/
+theorem shape_keeps {cs : Array Case5}
+    {RulesH : ∀ ci (h : ci < cs.size), CoreRun (cs[ci]'h).n → Prop}
+    {ss : Array StreamFacts} {run : SystemRun cs} (hk : JointKeeps cs RulesH ss run)
+    {tr : TreeIn} (ho : ShapeOk ss tr) {ci : Nat} (h : ci < cs.size)
+    (hcb : (cs[ci]'h).toCallback = false) (d : Fin (cs[ci]'h).n)
+    (hstreams : ∀ s ∈ tr.2.toList, ∀ st, ss[s]? = some st →
+      st.producer.1 = ci ∧ st.consumer.1 = ci ∧ st.producer.2 < (cs[ci]'h).n ∧
+        st.consumer.2 < (cs[ci]'h).n) :
+    ∃ σ e dl : Nat → Nat → Nat, ((shapeDataOf ss tr d).toShape σ e dl).Keeps (run ci h) := by
+  let sd := shapeDataOf ss tr d
+  let M := (treeMembers ss tr).length
+  -- each non-root member's link, chosen
+  have hlink : ∀ mem, ∃ x : (Nat → Nat) × (Nat → Nat) × (Nat → Nat), 0 < mem → mem < M →
+      (∀ j, x.1 j < x.1 (j + 1)) ∧
+      (∀ j, (run ci h).release (sd.task (sd.parent mem)) (x.1 j) ≤ x.2.1 j) ∧
+      (∀ j t, (run ci h).schedule.completed_by ⟨sd.task (sd.parent mem), x.1 j⟩ t → x.2.1 j ≤ t) ∧
+      (∀ j, (run ci h).release (sd.task mem) j = x.2.1 j + x.2.2 j) ∧
+      (∀ j, x.2.2 j ≤ sd.dmax mem) := by
+    intro mem
+    by_cases hm : 0 < mem ∧ mem < M
+    · obtain ⟨s, st, hs, hst, hc, hplt, hpget, _, hdmax⟩ := ho.shape_parent hm.1 hm.2 d
+      obtain ⟨hsl, _⟩ := parentStream_spec hs
+      obtain ⟨hp1, hc1, hpm, hcm⟩ := hstreams s hsl st hst
+      obtain ⟨σ, e, dl, hl⟩ := link_on_case hk hst h hp1 hc1 hpm hcm
+      have htp : sd.task (sd.parent mem) = ⟨st.producer.2, hpm⟩ := by
+        show toFin ((treeMembers ss tr).getD (sd.parent mem) (0, 0)).2 d = _
+        rw [hpget]; exact toFin_val hpm d
+      have htm : sd.task mem = ⟨st.consumer.2, hcm⟩ := by
+        show toFin ((treeMembers ss tr).getD mem (0, 0)).2 d = _
+        rw [← hc]; exact toFin_val hcm d
+      refine ⟨(σ, e, dl), fun _ _ => ⟨hl.mono, fun j => ?_, fun j t ht => ?_, fun j => ?_,
+        fun j => ?_⟩⟩
+      · rw [htp]; exact Nat.le_trans (Nat.le_add_right _ _) (hl.best j)
+      · rw [htp] at ht
+        exact hl.emits j t ((done_of_completed hcb).mpr ht)
+      · rw [htm]; exact hl.released j
+      · rw [hdmax]; exact hl.dmax j
+    · exact ⟨(fun _ => 0, fun _ => 0, fun _ => 0), fun h₀ hM => absurd ⟨h₀, hM⟩ hm⟩
+  let x := fun mem => Classical.choose (hlink mem)
+  have hx := fun mem => Classical.choose_spec (hlink mem)
+  refine ⟨fun mem => (x mem).1, fun mem => (x mem).2.1, fun mem => (x mem).2.2, ?_⟩
+  exact {
+    parent_lt := fun m h₀ hM => (ho.shape_parent h₀ hM d).choose_spec.choose_spec.2.2.2.1
+    depth_zero := ShapeOk.shape_depth_zero d
+    depth_parent := fun m h₀ hM => (ho.shape_parent h₀ hM d).choose_spec.choose_spec.2.2.2.2.2.1
+    mono := fun m h₀ hM => (hx m h₀ hM).1
+    best := fun m h₀ hM => (hx m h₀ hM).2.1
+    emits := fun m h₀ hM => (hx m h₀ hM).2.2.1
+    released := fun m h₀ hM => (hx m h₀ hM).2.2.2.1
+    dmax := fun m h₀ hM => (hx m h₀ hM).2.2.2.2
+    M_pos := by show 0 < (treeMembers ss tr).length; simp [treeMembers] }
+
 /-! ## One run model for both of format 13's paths -/
 
 /-- **The executor's rules at every horizon give them whole** (rlm #230):
