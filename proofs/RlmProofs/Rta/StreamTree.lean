@@ -253,6 +253,80 @@ theorem tree_work_le_overlap {T J C R : Nat} {nominal release fin : Nat → Nat}
     _ ≤ C * eta T J (Δ + R) := Nat.mul_le_mul_left C (Nat.le_trans hsub hcount)
     _ = eta T J (Δ + R) * C := Nat.mul_comm _ _
 
+theorem sumTo_le_pt {f g : Nat → Nat} : ∀ N, (∀ e < N, f e ≤ g e) → sumTo f N ≤ sumTo g N
+  | 0, _ => Nat.le_refl _
+  | N + 1, h => by
+    show sumTo f N + f N ≤ sumTo g N + g N
+    have := sumTo_le_pt N fun e he => h e (by omega)
+    have := h N (by omega)
+    omega
+
+theorem sumTo_mul_toNat (C : Nat) (p : Nat → Bool) :
+    ∀ N, sumTo (fun k => C * (p k).toNat) N = C * countTo p N
+  | 0 => rfl
+  | N + 1 => by
+    show sumTo (fun k => C * (p k).toNat) N + C * (p N).toNat = C * (countTo p N + (p N).toNat)
+    rw [sumTo_mul_toNat C p N, Nat.mul_add]
+
+/-- A sum under a pointwise bound, with slack `x` at one term. -/
+theorem sumTo_add_le_of_le {f g : Nat → Nat} {k0 x : Nat} :
+    ∀ N, k0 < N → (∀ k < N, f k ≤ g k) → f k0 + x ≤ g k0 → sumTo f N + x ≤ sumTo g N
+  | 0, h, _, _ => absurd h (Nat.not_lt_zero _)
+  | N + 1, hk, hle, h0 => by
+    show sumTo f N + f N + x ≤ sumTo g N + g N
+    by_cases hN : k0 = N
+    · subst hN
+      have := sumTo_le_pt (f := f) (g := g) k0 fun k hk => hle k (by omega)
+      omega
+    · have ih := sumTo_add_le_of_le N (by omega) (fun k hk => hle k (by omega)) h0
+      have := hle N (by omega)
+      omega
+
+/-- **Lemma A with one chain held back** (rlm #230): under Lemma A's premises,
+if chain `k0`, released at the window's start, did at most `C - x` work in the
+window, then all chains together did at most `eta T J (Δ + R) * C - x`. A
+member whose job is still unfinished at the window's end has at least one unit
+of its chain's cost left, so `x = 1` there (`MemberWindow.own_lt`). -/
+theorem tree_work_le_overlap_but {T J C R : Nat} {nominal release fin : Nat → Nat}
+    {w : Nat → Nat → Nat}
+    (hrel : Releases T J nominal release) (hT : 0 < T)
+    (hafter : ∀ k t, w k t ≠ 0 → release k ≤ t)
+    (hbefore : ∀ k t, w k t ≠ 0 → t < fin k)
+    (a : Nat) (hprem : ∀ k, release k < a → fin k ≤ release k + R)
+    (hC : ∀ k a Δ, chainWorkIn w a Δ k ≤ C)
+    (Δ N : Nat) (hΔ : 0 < Δ) {k0 x : Nat} (hk0 : k0 < N) (hk0a : release k0 = a)
+    (hx : chainWorkIn w a Δ k0 + x ≤ C) :
+    sumTo (chainWorkIn w a Δ) N + x ≤ eta T J (Δ + R) * C := by
+  let inWin : Nat → Bool := fun k =>
+    decide (a - (R - 1) ≤ release k ∧ release k < (a - (R - 1)) + (a + Δ - (a - (R - 1))))
+  let g : Nat → Nat := fun k => C * (inWin k).toNat
+  have hle : ∀ k < N, chainWorkIn w a Δ k ≤ g k := fun k _ => by
+    by_cases hk : chainWorkIn w a Δ k = 0
+    · rw [hk]; exact Nat.zero_le _
+    · obtain ⟨t, ht, hw⟩ := exists_ne_zero_of_sumTo Δ hk
+      have h₁ := hafter k (a + t) hw
+      have h₂ := hbefore k (a + t) hw
+      have hin : inWin k = true := by
+        refine decide_eq_true ⟨?_, by omega⟩
+        by_cases hs : a ≤ release k
+        · omega
+        · have := hprem k (by omega)
+          omega
+      simp only [g, hin, Bool.toNat_true, Nat.mul_one]
+      exact hC k a Δ
+  have h0 : chainWorkIn w a Δ k0 + x ≤ g k0 := by
+    have hin : inWin k0 = true := decide_eq_true ⟨by omega, by omega⟩
+    simp only [g, hin, Bool.toNat_true, Nat.mul_one]
+    exact hx
+  have hsum := sumTo_add_le_of_le N hk0 hle h0
+  have hg : sumTo g N = C * countTo inWin N := sumTo_mul_toNat C inWin N
+  have hcount : countTo inWin N ≤ eta T J (Δ + R) :=
+    Nat.le_trans (hrel.releases_in_window hT (a - (R - 1)) (a + Δ - (a - (R - 1))) N)
+      (eta_mono T J (by omega))
+  have := Nat.mul_le_mul_left C hcount
+  rw [Nat.mul_comm (eta T J (Δ + R)) C]
+  omega
+
 /-! ## The joint premise (Theorem B) -/
 
 /-- One stream tree of a core, as the joint theorem reads it: its root's
@@ -432,6 +506,72 @@ theorem MemberWindow.response_within (mw : MemberWindow) {relm : Nat} (hrel : mw
     (heq : mw.D + mw.Bpath + mw.C + mw.I ≤ mw.R) : mw.fin ≤ relm + mw.R := by
   have := mw.done_within heq
   omega
+
+/-! ## Transit along a path -/
+
+/-- **An instant with no path job pending is in transit** (rlm #230). Along a
+path of `h` hops, job `i` released at `rel i` and done at `fin i`, where hop
+`i + 1`'s message is emitted at `e (i + 1)`, no later than job `i` is done,
+and delivered `d (i + 1)` later: an instant from the root's release on, before
+the last job is done, at which no job of the path is pending lies in some
+hop's delivery `[e (i + 1), e (i + 1) + d (i + 1))`. -/
+theorem in_transit {a t : Nat} {rel fin e d : Nat → Nat}
+    (hroot : rel 0 = a) (hat : a ≤ t) :
+    ∀ h, (∀ i < h, e (i + 1) ≤ fin i) →
+      (∀ i < h, rel (i + 1) = e (i + 1) + d (i + 1)) →
+      t < fin h → (∀ i ≤ h, ¬ (rel i ≤ t ∧ t < fin i)) →
+      ∃ i < h, e (i + 1) ≤ t ∧ t < e (i + 1) + d (i + 1)
+  | 0, _, _, hfin, hnone => absurd ⟨by omega, hfin⟩ (hnone 0 (Nat.le_refl 0))
+  | h + 1, hemit, hdel, hfin, hnone => by
+    -- the last job is not released yet: it would be pending
+    have hlast : t < rel (h + 1) := by
+      have := hnone (h + 1) (Nat.le_refl _)
+      omega
+    by_cases hdone : fin h ≤ t
+    · refine ⟨h, Nat.lt_succ_self h, Nat.le_trans (hemit h (Nat.lt_succ_self h)) hdone, ?_⟩
+      rw [← hdel h (Nat.lt_succ_self h)]
+      exact hlast
+    · obtain ⟨i, hi, hin⟩ := in_transit hroot hat h (fun i hi => hemit i (by omega))
+        (fun i hi => hdel i (by omega)) (by omega) (fun i hi => hnone i (by omega))
+      exact ⟨i, by omega, hin⟩
+
+/-- A count of instants each in one of `h` windows is at most their lengths
+summed. -/
+theorem winCount_le_windows {p : Nat → Bool} {e d : Nat → Nat} (a R : Nat) :
+    ∀ h, (∀ t, a ≤ t → t < a + R → p t = true → ∃ i < h, e (i + 1) ≤ t ∧ t < e (i + 1) + d (i + 1)) →
+      winCount p a R ≤ sumTo (fun i => d (i + 1)) h
+  | 0, hp => by
+    have : winCount p a R = 0 := by
+      unfold winCount
+      have := countTo_le_or (p := fun t => p (a + t)) (q := fun _ => false) (q' := fun _ => false) R
+        fun t ht hpt => by
+          obtain ⟨i, hi, _⟩ := hp (a + t) (by omega) (by omega) hpt
+          omega
+      have h0 := countTo_false R
+      omega
+    rw [this]; exact Nat.zero_le _
+  | h + 1, hp => by
+    let q : Nat → Bool := fun t => decide (e (h + 1) ≤ a + t ∧ a + t < e (h + 1) + d (h + 1))
+    let p' : Nat → Bool := fun t => p t && !decide (e (h + 1) ≤ t ∧ t < e (h + 1) + d (h + 1))
+    have hsplit := countTo_le_or (p := fun t => p (a + t)) (q := fun t => p' (a + t)) (q' := q) R
+      fun t _ hpt => by
+        by_cases hq : e (h + 1) ≤ a + t ∧ a + t < e (h + 1) + d (h + 1)
+        · exact Or.inr (decide_eq_true hq)
+        · exact Or.inl (by simp only [p', hpt, Bool.true_and, Bool.not_eq_true', decide_eq_false_iff_not]; exact hq)
+    have ih := winCount_le_windows (p := p') a R h fun t h₁ h₂ hpt => by
+      simp only [p', Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hpt
+      obtain ⟨i, hi, hin⟩ := hp t h₁ h₂ hpt.1
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hlt | heq
+      · exact ⟨i, hlt, hin⟩
+      · subst heq; exact absurd hin hpt.2
+    have hq : countTo q R ≤ d (h + 1) := by
+      refine countTo_le_span (fun k k' hk hk' => ?_) R
+      have hk := of_decide_eq_true hk
+      have hk' := of_decide_eq_true hk'
+      omega
+    show countTo (fun t => p (a + t)) R ≤ sumTo (fun i => d (i + 1)) h + d (h + 1)
+    unfold winCount at ih
+    omega
 
 /-- **`hcore` from the members' windows** (rlm #230). For tree `i` of a core
 with `M` members: if, whenever every tree is within `TreesWithin` over chain
