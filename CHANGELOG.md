@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.101 - (unreleased)
+## v0.3.101 - 2027-01-01
+
+GRAMMAR_VERSION moves to 0.3.101; the workspace version stays 0.51.0.
 
 - **Format 21 covers levels where tasks share a queue** (#235). Two timers
   on one queue were the largest tree refusal play_launch measured (1273
