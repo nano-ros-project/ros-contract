@@ -196,7 +196,8 @@ def silenceCharge (dmax κ B A ρ den gr Tm J : Nat) : Nat :=
 silent, the watchdog `wd` detects it with timeout `B` and allowance `A` on a
 clock of drift `ρ/den` and granularity `gr`, and the route walks `hops` from
 `wd`. -/
-def silenceCheck (cs : Array Case5) (ss cc : Array StreamFacts) (tmax : STask → Option Nat)
+def silenceCheck (cs : Array Case5) (ss cc : Array StreamFacts) (kc : Array CurveFacts)
+    (tmax : STask → Option Nat)
     (s : Nat) (wd : STask) (B A ρ den gr : Nat) (hops : List Hop) (Bnd : Nat) : SilenceAnswer :=
   match ss[s]? with
   | none => .unknownSilence (.noStream s)
@@ -210,7 +211,7 @@ def silenceCheck (cs : Array Case5) (ss cc : Array StreamFacts) (tmax : STask �
         if vPer cs wd = 0 then .unknownSilence (.notTimer wd)
         else if ¬ ρ < den then .unknownSilence .badClock
         else
-          match walkS cs ss cc tmax wd hops with
+          match walkS cs ss cc kc tmax wd hops with
           | .error w => .unknown w
           | .ok tot =>
             if silenceCharge st.dmax κ B A ρ den gr Tm (vJit cs wd) + tot ≤ Bnd then
@@ -225,19 +226,22 @@ response), the watchdog has a job `a₀` that reports, and the last task emits o
 from `a₀` on. -/
 theorem silence_route_sound {cs : Array Case5} {ss cc : Array StreamFacts} {run : SystemRun cs}
     {N : Names} {CN : CNames} {D Dc : Nat → Option Delivery} {tmax : STask → Option Nat}
+    {kc : Array CurveFacts} {KN : CNames} {Dk : Nat → Option CurveDelivery}
     (hk : Keeps cs ss run) (hd : Delivers cs ss run N D) (hc : CacheDelivers cs cc run Dc tmax)
+    (hkd : CurveDelivers cs kc run Dk)
     {s : Nat} {wd : STask} {B A ρ den gr : Nat} {hops : List Hop} {Bnd tot : Nat}
-    (hck : silenceCheck cs ss cc tmax s wd B A ρ den gr hops Bnd = .certified tot)
+    (hck : silenceCheck cs ss cc kc tmax s wd B A ρ den gr hops Bnd = .certified tot)
     (hD : ∀ s, Hop.rel s ∈ hops → ∃ w, D s = some w) (hC : ∀ c, Hop.cache c ∈ hops → ∃ w, Dc c = some w)
+    (hK : ∀ k, Hop.curve k ∈ hops → ∃ w, Dk k = some w)
     {t₀ : Nat} {credit : Nat → Bool} {start : Nat} {k : Clock} {arr : Nat → Prop}
     (hS : ∀ st κ, ss[s]? = some st → boundT cs ss st.consumer = some κ →
       SilenceRun cs run wd st κ B A ρ den gr t₀ credit start k arr)
-    {fin : EndpointName} (hfin : fin ∈ N.outs (lastS ss cc wd hops)) :
+    {fin : EndpointName} (hfin : fin ∈ N.outs (lastS ss cc kc wd hops)) :
     ∃ a₀, Reports (wdMon cs run wd credit start B A) k (relT cs run wd a₀) ∧
-      ∃ a m' t', (σC cs cc ss run N CN D Dc).Has (.emit (N.node (lastS ss cc wd hops))
-          (N.path (lastS ss cc wd hops)) a fin m') t' ∧
-        Reflects (σC cs cc ss run N CN D Dc) (fun m => ∃ a E t, a₀ ≤ a ∧
-          (σC cs cc ss run N CN D Dc).Has (.emit (N.node wd) (N.path wd) a E m) t) m' ∧
+      ∃ a m' t', (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node (lastS ss cc kc wd hops))
+          (N.path (lastS ss cc kc wd hops)) a fin m') t' ∧
+        Reflects (σC cs cc ss run N CN D Dc kc KN Dk) (fun m => ∃ a E t, a₀ ≤ a ∧
+          (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node wd) (N.path wd) a E m) t) m' ∧
         t' ≤ t₀ + Bnd := by
   unfold silenceCheck at hck
   split at hck
@@ -262,15 +266,15 @@ theorem silence_route_sound {cs : Array Case5} {ss cc : Array StreamFacts} {run 
               · next hle =>
                 have hS' := hS st κ hst hκ
                 obtain ⟨R, hb⟩ := walkS_bound hw
-                obtain ⟨hgh, hgm, hK⟩ := bound_kept hk hb
-                obtain ⟨a₀, hrep, ha₀⟩ := silence_detected hS' (Classical.byContradiction hρ) hK
+                obtain ⟨hgh, hgm, hKw⟩ := bound_kept hk hb
+                obtain ⟨a₀, hrep, ha₀⟩ := silence_detected hS' (Classical.byContradiction hρ) hKw
                   (Nat.pos_of_ne_zero hP0) (hc.gap wd Tm hTm)
-                have hf : FreshR (σC cs cc ss run N CN D Dc) (fun m => ∃ a E t, a₀ ≤ a ∧
-                    (σC cs cc ss run N CN D Dc).Has (.emit (N.node wd) (N.path wd) a E m) t) N cs run wd
+                have hf : FreshR (σC cs cc ss run N CN D Dc kc KN Dk) (fun m => ∃ a E t, a₀ ≤ a ∧
+                    (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node wd) (N.path wd) a E m) t) N cs run wd
                     (· + 1) (a₀ + 1) (relT cs run wd a₀) :=
                   ⟨Nat.succ_pos _, ⟨fun _ _ h => Nat.add_le_add_right h 1, a₀, Nat.le_refl _, Nat.le_refl _⟩,
                     fun a ha E m t he => ⟨m, ⟨a, E, t, Nat.le_of_succ_le_succ ha, he⟩, .refl⟩⟩
-                obtain ⟨a, m', t', he, hm', ht⟩ := route_end_reflects hk hd hc hw hD hC hf hfin
+                obtain ⟨a, m', t', he, hm', ht⟩ := route_end_reflects hk hd hc hkd hw hD hC hK hf hfin
                 refine ⟨a₀, hrep, a, m', t', he, hm', ?_⟩
                 have h1 : silenceCharge st.dmax κ B A ρ den gr Tm (vJit cs wd) + tot' ≤ Bnd := hle
                 have h2 : relT cs run wd a₀ ≤ t₀ + silenceCharge st.dmax κ B A ρ den gr Tm (vJit cs wd) := by

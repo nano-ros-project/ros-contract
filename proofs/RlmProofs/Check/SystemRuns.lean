@@ -277,6 +277,29 @@ structure Link (st : StreamFacts) (kp : Case5) (rp : CoreRun kp.n) (p : Fin kp.n
   released : ∀ j, rc.release c j = e j + d j
   nominal : ∀ j, rc.nominal c j = rp.nominal p (σ j) + st.best + st.dmin
 
+/-- **A curve hop** (ros-contract #237): the producer publishes to a consumer
+whose releases are stated (`"proved"`), not carried by a stream. Only `dmax` is
+charged, so the hop states nothing else. -/
+structure CurveFacts where
+  consumer : Nat × Nat
+  producer : Nat × Nat
+  dmax : Nat
+deriving Repr, DecidableEq
+
+/-- **A curve hop in a run**, the converse of `Link`: every message the
+producer's job `k` emits, at `e k`, is delivered after `d k ≤ dmax` and
+releases a job of the consumer, `τ k`, at that instant. Each message releases
+its own job (`inj`: none is coalesced), and none is lost, since every `k` has
+one. The consumer may have other jobs, released by other publishers: its
+stated releases are assumed to count them all. -/
+structure Takes (cf : CurveFacts) (kp : Case5) (rp : CoreRun kp.n) (p : Fin kp.n) (kc : Case5)
+    (rc : CoreRun kc.n) (c : Fin kc.n) (τ e d : Nat → Nat) : Prop where
+  early : ∀ k, rp.release p k ≤ e k
+  emits : ∀ k t, kp.Done rp p k t → e k ≤ t
+  dmax : ∀ k, d k ≤ cf.dmax
+  released : ∀ k, rc.release c (τ k) = e k + d k
+  inj : ∀ k k', τ k = τ k' → k = k'
+
 /-- The views `rta-check` reads of a system's cases. -/
 def views (cs : Array Case5) : Array CaseView := cs.map (·.view)
 

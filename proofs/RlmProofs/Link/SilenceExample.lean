@@ -28,19 +28,19 @@ namespace RlmProofs.Link.SilenceExample
 open RlmProofs RlmProofs.Check RlmProofs.Link RlmProofs.Link.SystemExample RlmProofs.Link.SampledExample
 
 theorem silence_certified :
-    silenceCheck cs ss cc tmax 0 (0, 0) 5 0 0 1 0 [] 10 = .certified 10 := by decide +kernel
+    silenceCheck cs ss cc #[] tmax 0 (0, 0) 5 0 0 1 0 [] 10 = .certified 10 := by decide +kernel
 theorem silence_exceeds :
-    silenceCheck cs ss cc tmax 0 (0, 0) 5 0 0 1 0 [] 9 = .exceeds 10 := by decide +kernel
+    silenceCheck cs ss cc #[] tmax 0 (0, 0) 5 0 0 1 0 [] 9 = .exceeds 10 := by decide +kernel
 theorem silence_drift :
-    silenceCheck cs ss cc tmax 0 (0, 0) 5 0 1 100 1 [] 12 = .certified 12 := by decide +kernel
+    silenceCheck cs ss cc #[] tmax 0 (0, 0) 5 0 1 100 1 [] 12 = .certified 12 := by decide +kernel
 theorem silence_walks_on :
-    silenceCheck cs ss cc tmax 0 (0, 0) 5 0 0 1 0 [.rel 0] 12 = .certified 12 := by decide +kernel
-example : silenceCheck cs ss cc tmax 3 (0, 0) 5 0 0 1 0 [] 10 = .unknownSilence (.noStream 3) := by
+    silenceCheck cs ss cc #[] tmax 0 (0, 0) 5 0 0 1 0 [.rel 0] 12 = .certified 12 := by decide +kernel
+example : silenceCheck cs ss cc #[] tmax 3 (0, 0) 5 0 0 1 0 [] 10 = .unknownSilence (.noStream 3) := by
   decide +kernel
 theorem silence_not_timer :
-    silenceCheck cs ss cc tmax 0 (1, 0) 5 0 0 1 0 [] 10 = .unknownSilence (.notTimer (1, 0)) := by
+    silenceCheck cs ss cc #[] tmax 0 (1, 0) 5 0 0 1 0 [] 10 = .unknownSilence (.notTimer (1, 0)) := by
   decide +kernel
-example : silenceCheck cs ss cc tmax 0 (0, 0) 5 0 1 1 0 [] 10 = .unknownSilence .badClock := by
+example : silenceCheck cs ss cc #[] tmax 0 (0, 0) 5 0 1 1 0 [] 10 = .unknownSilence .badClock := by
   decide +kernel
 
 end RlmProofs.Link.SilenceExample

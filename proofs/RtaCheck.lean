@@ -639,7 +639,7 @@ where
               | .ok i => hops := hops ++ [.cache i]
               | .error _ => throw s!"{q}cache: not a natural number"
             | _, _ => throw s!"{q}: state exactly one of stream and cache"
-          let ls := hops.filterMap fun | .rel i => some i | .cache _ => none
+          let ls := hops.filterMap fun | .rel i => some i | _ => none
           routes := routes.push (ci, t, ls, B, ← entryOf rs[k] p, some hops)
     -- Format 10 (rlm #30): chains of routes joined by stated external legs.
     let mut chains : Array (RlmProofs.Link.Seg × List (Nat × RlmProofs.Link.Seg) × List (String × Nat) × Nat × Option Nat) := #[]
@@ -822,22 +822,22 @@ where
       match silences.find? (·.1 == k) with
       | some (_, (sl, tB, tA, ρ, den, gr)) =>
         let hops := hs.getD (ls.map .rel)
-        let cl := hops.filterMap fun | .cache i => some i | .rel _ => none
+        let cl := hops.filterMap fun | .cache i => some i | _ => none
         let readers := (ci, t) :: cl.filterMap fun c => (caches[c]?).map (·.consumer)
         out := out.push (silenceLine id k sl tB tA ρ den gr ls cl readers tmax
-          (RlmProofs.Link.silenceCheck cs5 streams caches tmax sl (ci, t) tB tA ρ den gr hops B))
+          (RlmProofs.Link.silenceCheck cs5 streams caches #[] tmax sl (ci, t) tB tA ρ den gr hops B))
         continue
       | none => pure ()
       match hs with
       | some hops =>
-        let cl := hops.filterMap fun | .cache i => some i | .rel _ => none
+        let cl := hops.filterMap fun | .cache i => some i | _ => none
         let readers := cl.filterMap fun c => (caches[c]?).map (·.consumer)
         let lsE := match en with | some e => e :: ls | none => ls
         match en with
         | none => out := out.push (sampledLine id k lsE cl readers tmax
-            (RlmProofs.Link.sampledCheck cs5 streams caches tmax (ci, t) hops B))
+            (RlmProofs.Link.sampledCheck cs5 streams caches #[] tmax (ci, t) hops B))
         | some e => out := out.push (sampledEntryLine id k lsE cl readers tmax
-            (RlmProofs.Link.sampledEntryCheck cs5 streams caches tmax e (ci, t) hops B))
+            (RlmProofs.Link.sampledEntryCheck cs5 streams caches #[] tmax e (ci, t) hops B))
         continue
       | none => pure ()
       match en with
@@ -1350,6 +1350,10 @@ where
     | .cacheNotFrom c g => Json.mkObj [("cache_not_from", Json.mkObj [("cache", Json.num c), ("task", taskJson g)])]
     | .notTimer g => Json.mkObj [("not_timer", taskJson g)]
     | .outOfOrder c => Json.mkObj [("out_of_order", Json.num c)]
+    | .noCurve k => Json.mkObj [("no_curve", Json.num k)]
+    | .curveNotFrom k g => Json.mkObj [("curve_not_from", Json.mkObj [("curve", Json.num k), ("task", taskJson g)])]
+    | .notStated g => Json.mkObj [("not_stated", taskJson g)]
+    | .cacheAfterCurve k => Json.mkObj [("cache_after_curve", Json.num k)]
   sampledAssumed (ls cl : List Nat) (readers : List (Nat × Nat)) (tmax : RlmProofs.Link.STask → Option Nat) : Json :=
     Json.mkObj [
       ("lossless", Json.arr (ls.map (fun (s : Nat) => (Json.num s : Json))).toArray),
