@@ -435,16 +435,19 @@ fn tree_rules(s: &SystemCase, trees: &[Tree]) -> R {
 }
 
 // ---------------------------------------------------------------------------
-// A system: formats 6, 7, 10, 13 and 18 to 21.
+// A system: formats 6, 7, 10, 13 and 18 to 22.
 
 pub(crate) fn system(s: &SystemCase) -> R {
     let fmt = s.format;
-    if ![6, 7, 10, 13, 18, 19, 20, 21].contains(&fmt) {
+    if ![6, 7, 10, 13, 18, 19, 20, 21, 22].contains(&fmt) {
         return refuse(
             "format",
-            format!("a system is format 6, 7, 10, 13, 18, 19, 20 or 21, not {fmt}"),
+            format!("a system is format 6, 7, 10, 13, 18, 19, 20, 21 or 22, not {fmt}"),
         );
     }
+    // Formats 19, 20 and 22 read sampled hops; 18 to 20 and 22 read entries.
+    let sampled = matches!(fmt, 19 | 20 | 22);
+    let entries = matches!(fmt, 18..=20 | 22);
     for (c, case) in s.cases.iter().enumerate() {
         core(&CoreView::of_core(case), true, &format!("cases[{c}]."))?;
     }
@@ -488,17 +491,17 @@ pub(crate) fn system(s: &SystemCase) -> R {
     }
     for (c, case) in s.cases.iter().enumerate() {
         for (m, t) in case.facts.tasks.iter().enumerate() {
-            if t.timer.is_some() && fmt != 19 && fmt != 20 {
+            if t.timer.is_some() && !sampled {
                 return refuse(
                     format!("cases[{c}].facts.tasks[{m}].timer."),
-                    ": read only in formats 19 and 20",
+                    ": read only in formats 19, 20 and 22",
                 );
             }
         }
     }
     if let Some(cl) = &s.cache_streams {
-        if fmt != 19 && fmt != 20 {
-            return refuse("cache_streams", "read only in formats 19 and 20");
+        if !sampled {
+            return refuse("cache_streams", "read only in formats 19, 20 and 22");
         }
         let mut eps: Vec<(TaskRef, &str)> = Vec::new();
         for (k, st) in cl.iter().enumerate() {
@@ -531,34 +534,68 @@ pub(crate) fn system(s: &SystemCase) -> R {
             eps.push((st.consumer, st.endpoint.as_str()));
         }
     }
+    if let Some(kl) = &s.curve_streams {
+        if fmt != 22 {
+            return refuse("curve_streams", "read only in format 22");
+        }
+        for (k, st) in kl.iter().enumerate() {
+            let p = format!("curve_streams[{k}].");
+            for (key, end) in [("consumer", st.consumer), ("producer", st.producer)] {
+                let q = format!("{p}{key}.");
+                let Some(case) = usize::try_from(end.case).ok().and_then(|c| s.cases.get(c)) else {
+                    return refuse(
+                        format!("{q}case"),
+                        format!("{} is not < {}", end.case, s.cases.len()),
+                    );
+                };
+                if end.task >= idx(case.facts.tasks.len()) {
+                    return refuse(
+                        format!("{q}task"),
+                        format!("{} is not < {}", end.task, case.facts.tasks.len()),
+                    );
+                }
+            }
+        }
+    }
     if let Some(trees) = &s.trees {
         if fmt != 21 {
             return refuse("trees", "read only in format 21");
         }
         tree_rules(s, trees)?;
     }
-    if s.routes.is_some() && !(fmt == 7 || fmt == 10 || (18..=20).contains(&fmt)) {
+    if s.routes.is_some() && !(fmt == 7 || fmt == 10 || entries) {
         return refuse(
             "routes",
             format!("format {fmt} has no routes; state format 7"),
         );
     }
     for (k, r) in s.routes.iter().flatten().enumerate() {
-        if r.entry.is_some() && !(18..=20).contains(&fmt) {
+        if r.entry.is_some() && !entries {
             return refuse(
                 format!("routes[{k}].entry"),
-                "read only in formats 18 to 20",
+                "read only in formats 18 to 20 and 22",
             );
         }
-        if r.hops.is_some() && fmt != 19 && fmt != 20 {
+        if r.hops.is_some() && !sampled {
             return refuse(
                 format!("routes[{k}].hops"),
-                "read only in formats 19 and 20",
+                "read only in formats 19, 20 and 22",
             );
         }
+        for (x, h) in r.hops.iter().flatten().enumerate() {
+            if matches!(h, Hop::Curve(_)) && fmt != 22 {
+                return refuse(
+                    format!("routes[{k}].hops[{x}].curve"),
+                    "read only in format 22",
+                );
+            }
+        }
         if r.silence.is_some() {
-            if fmt != 20 {
-                return refuse(format!("routes[{k}].silence"), "read only in format 20");
+            if fmt != 20 && fmt != 22 {
+                return refuse(
+                    format!("routes[{k}].silence"),
+                    "read only in formats 20 and 22",
+                );
             }
             if r.entry.is_some() {
                 return refuse(
@@ -569,7 +606,7 @@ pub(crate) fn system(s: &SystemCase) -> R {
         }
     }
     if let Some(chains) = &s.chains {
-        if fmt != 10 && !(18..=20).contains(&fmt) {
+        if fmt != 10 && !entries {
             return refuse(
                 "chains",
                 format!("format {fmt} has no chains; state format 10"),
@@ -577,8 +614,8 @@ pub(crate) fn system(s: &SystemCase) -> R {
         }
         for (k, ch) in chains.iter().enumerate() {
             let p = format!("chains[{k}].");
-            if ch.entry.is_some() && !(18..=20).contains(&fmt) {
-                return refuse(format!("{p}entry"), "read only in formats 18 to 20");
+            if ch.entry.is_some() && !entries {
+                return refuse(format!("{p}entry"), "read only in formats 18 to 20 and 22");
             }
             if ch.legs.len() % 2 != 1 {
                 return refuse(

@@ -501,6 +501,17 @@ pub enum RouteWhy {
     OutOfOrder(u64),
     /// Format 20: the route's silence start is at fault.
     Silence(SilenceWhy),
+    /// Format 22: no curve stream has the index.
+    NoCurve(u64),
+    /// Format 22: the curve stream's producer is not the task before it.
+    CurveNotFrom {
+        curve: u64,
+        task: TaskRef,
+    },
+    /// Format 22: the curve hop's consumer does not state its releases.
+    NotStated(TaskRef),
+    /// Format 22: a cache hop after a curve hop.
+    CacheAfterCurve(u64),
 }
 
 /// Why a format 20 silence start has no answer.
@@ -520,6 +531,25 @@ pub struct SilenceEcho {
     pub stream: u64,
     pub timeout: u64,
     pub allowance: u64,
+}
+
+/// A format 22 curve hop's envelope premise, echoed under `assumed`: the
+/// consumer's stated releases count the producer's messages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvelopeEcho {
+    pub curve: u64,
+    pub consumer: TaskRef,
+    pub counts: TaskRef,
+}
+
+/// A format 22 curve hop's sending premise, echoed under `assumed`: the
+/// producer's first job that reads the change sends on the hop.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SendsEcho {
+    pub curve: u64,
+    pub producer: TaskRef,
 }
 
 /// A format 19 cache reader's stated tick gap, echoed under `assumed`.
@@ -566,6 +596,16 @@ pub struct RouteAssumed {
     /// Format 20: the watchdog's clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock: Option<crate::format::SilenceClock>,
+    /// Format 22: the route's curve hops, each losing and coalescing no
+    /// message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lossless_curve: Option<Vec<u64>>,
+    /// Format 22: each curve hop's consumer envelope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envelope: Option<Vec<EnvelopeEcho>>,
+    /// Format 22: each curve hop's producer sends on the change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sends_on_change: Option<Vec<SendsEcho>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

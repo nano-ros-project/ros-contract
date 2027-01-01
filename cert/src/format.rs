@@ -327,6 +327,10 @@ pub struct SystemCase {
     /// Format 19: streams into a cache, each read by a timer task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_streams: Option<Vec<CacheStream>>,
+    /// Format 22: streams into a callback whose releases are stated, each
+    /// crossed by a route as a curve hop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve_streams: Option<Vec<CurveStream>>,
     /// Format 21: stream trees, chains of message-released tasks on one
     /// core counted per root release.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -358,7 +362,18 @@ pub struct CacheStream {
     pub endpoint: String,
 }
 
-/// One hop of a format 19 route.
+/// A stream into a consumer whose releases are stated by its own period
+/// and jitter (format 22). Only `dmax` is charged, so nothing else is
+/// stated.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurveStream {
+    pub consumer: TaskRef,
+    pub producer: TaskRef,
+    pub dmax: u64,
+}
+
+/// One hop of a format 19, 20 or 22 route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Hop {
@@ -366,6 +381,8 @@ pub enum Hop {
     Stream(u64),
     /// A cache stream, by index in `cache_streams`.
     Cache(u64),
+    /// Format 22: a curve stream, by index in `curve_streams`.
+    Curve(u64),
 }
 
 /// A task of a system: its case and its place in that case.

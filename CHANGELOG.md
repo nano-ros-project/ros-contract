@@ -8,6 +8,25 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.102 - (unreleased)
 
+- **Routes cross curve hops: rta-check format 22** (#237). A route may hop
+  into a callback whose releases are stated by its own period and jitter
+  (an arrival curve) instead of a releasing stream: a subscription with
+  several publishers, or one fed by a publisher that sends only on some of
+  its jobs, such as a fault reporter on a fast timer. Format 22 is format 20
+  plus `curve_streams` (producer, consumer, `dmax`) and `{"curve": k}` hops.
+  The hop is charged the producer's `R` and `dmax`, then the consumer's `R`,
+  with no wait term. New faults: `no_curve`, `curve_not_from`, `not_stated`
+  (the consumer's releases are not stated) and `cache_after_curve` (after a
+  curve hop the walk follows one job, so a cache hop is refused). A
+  certified line also prints `lossless_curve`, `envelope` (the consumer's
+  stated releases count the producer's messages) and `sends_on_change` (the
+  producer's first job that reads the change sends). Proved by
+  `sampled_route_sound` and `silence_route_sound` over the `Takes` premise,
+  with `CurveExample` as a run meeting every premise. Formats 19 and 20
+  answer as before; three of their decode error texts now also name
+  format 22. The cert crate reads and writes format 22 (`CurveStream`,
+  `Hop::Curve`, the four new route faults and the three echoes).
+
 - **Platform files state middleware threads as tasks** (#171).
   `measured.<target>.middleware_tasks.<rmw>.<role>` is M.middleware_tasks,
   `{ match, count, unit, cost, releases }`: in every process using that RMW,

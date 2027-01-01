@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96; format 21 (stream trees) from v0.3.99.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96; format 21 (stream trees) from v0.3.99; format 22 (curve hops) from v0.3.102.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), routes that start at a silence (format 20), and chains of message-released callbacks on one core counted per root release (format 21). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), routes that start at a silence (format 20), chains of message-released callbacks on one core counted per root release (format 21), and routes with hops into callbacks released by their own stated arrivals (format 22). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -438,6 +438,63 @@ walks on from the watchdog.
 
 The `silence-` cases show a certified start, one over its bound, an
 allowance, each fault and the decode errors.
+
+**Format 22** (rlm #237) is format 20 plus **curve hops**: a route hop into
+a callback whose releases are stated by its own period and jitter (an
+arrival curve), not carried by a stream. A subscription with several
+publishers is the usual case. Writing one publisher as its releasing stream
+would charge it that publisher's rate, and a publisher that sends only on
+some of its jobs (a fault reporter on a fast timer) would be charged every
+job.
+
+```json
+"curve_streams": [{"consumer": {"case": 3, "task": 0}, "producer": {"case": 2, "task": 0},
+                   "dmax": 1}],
+"routes": [{"start": {"case": 0, "task": 0},
+            "hops": [{"stream": 0}, {"cache": 0}, {"curve": 0}], "bound": 100}]
+```
+
+- `curve_streams` is a list of its own, which the system check never reads.
+  A curve stream names its producer, its consumer and its delivery bound
+  `dmax`; nothing else is charged, so nothing else is stated.
+- A route's `hops` may hold `{"curve": k}`. A curve hop is charged the
+  producer's `R` and `dmax`, and the consumer's own `R` comes in as the next
+  task's. There is no wait term: the consumer's stated releases are a premise
+  about its arrivals, not a shaper, so a message releases its job when it
+  arrives.
+- New faults: `no_curve` (no such curve stream), `curve_not_from` (its
+  producer is not the task before it), `not_stated` (its consumer's releases
+  are not stated, for example a `"stream"` task) and `cache_after_curve`. A
+  curve consumer's later jobs may be released by its other publishers and
+  not carry the change, so after a curve hop the walk follows one job, not
+  every later job, and a cache hop there is refused.
+- A certified route with a curve hop echoes three more assumptions beside
+  format 19's and 20's:
+  - `lossless_curve`: each curve hop loses no message and coalesces none.
+    Every message the producer sends on it releases its own job of the
+    consumer. A subscription's queue must hold the consumer's arrivals over
+    its response window, from every publisher, for this to hold. The checker
+    does not check depth.
+  - `envelope`: the consumer's stated releases count the producer's
+    messages (`counts`) together with every other publisher's.
+  - `sends_on_change`: the producer's first job that reads the change sends
+    on the hop. For a route that starts at a silence, with the watchdog as
+    the producer, that is its first reporting job.
+  A route with no curve hop prints as in formats 19 and 20.
+- **What `certified` means** (`Link/SampledCheck.lean`,
+  `sampled_route_sound`, `sampled_entry_sound`; `Link/Silence.lean`,
+  `silence_route_sound`): format 19's and 20's statements, on every run that
+  also delivers each curve stream as `Takes` states
+  (`Check/SystemRuns.lean`: each job that sends releases a job of the
+  consumer within `dmax`, one job per message) and in which the producer's
+  first job reading the change sends. `Link/CurveExample.lean` is a run
+  where the producer sends on one job of many and all of these premises
+  hold, so the premises are satisfiable.
+- `curve_streams` or a `curve` hop in an earlier format is a decode error.
+
+The `curve-` cases show a certified route through a cache and a curve hop,
+a route of one curve hop, one over its bound, each fault and the decode
+errors.
 
 **Format 8** (rlm #32) is format 5 plus an optional **`twca` block** on any
 claim: a typical worst-case analysis of how many of the claim's jobs can
