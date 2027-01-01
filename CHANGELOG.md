@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.102 - (unreleased)
+## v0.3.102 - 2027-01-01
+
+GRAMMAR_VERSION moves to 0.3.102; the workspace version stays 0.51.0.
 
 - **Routes cross curve hops: rta-check format 22** (#237). A route may hop
   into a callback whose releases are stated by its own period and jitter
