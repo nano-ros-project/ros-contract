@@ -754,10 +754,9 @@ where
     let rTau := RlmProofs.Check.treeRTauTab cs5 streams
     let horizon : Nat → Nat := fun c =>
       ((cases[c]?).map fun d => d.claimed.foldl (fun h (_, r) => max h r) 0).getD 0
-    -- The trees `MemberWindow`'s construction covers (rlm #230): every
-    -- member on an orderly level (no burst, no waiting pass, no shared
-    -- queue), no priority-inheriting lock on the case, no member that
-    -- suspends. A tree outside that is not shown, and is not solved with the
+    -- The trees `MemberWindow`'s construction covers (rlm #230): members on
+    -- any level (a burst, a waiting pass and a shared queue included), no
+    -- priority-inheriting lock on the case, no task that suspends. A tree outside that is not shown, and is not solved with the
     -- others: its members are charged to them as tasks in no tree, with their
     -- own answers.
     let covered := RlmProofs.Check.treeCovered cs5 streams

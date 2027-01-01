@@ -6,6 +6,22 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.101 - (unreleased)
+
+- **Format 21 covers levels where tasks share a queue** (#235). Two timers
+  on one queue were the largest tree refusal play_launch measured (1273
+  cases). The end-to-end proof never used that gate: `covered_of` dropped
+  it, and the member window reads only the executor's rules
+  (`ObeysCutBy`), which constrain dispatch across levels and say nothing
+  of the order within one. A queue served first-in first-out is one such
+  order, and a task sharing a queue keeps its own releases, so the tree
+  bound holds there as it does for waits and bursts. `treeCovered` drops
+  the conjunct; no proof changed beyond `covered_of`. `tree-shared-queue`
+  is now shown (R_T 18), `tree-shared-slot-timers` (two timers on one
+  queue, each a tree's root) is shown, and `tree-shared-slot-suspends`
+  stays not shown for its suspending member. An older binary answers those
+  trees `not shown`, which is sound.
+
 ## v0.3.100 - 2026-12-31
 
 GRAMMAR_VERSION moves to 0.3.100; the workspace version stays 0.51.0.

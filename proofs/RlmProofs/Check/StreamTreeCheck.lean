@@ -74,11 +74,13 @@ def reachesRoot (ss : Array StreamFacts) (tr : TreeIn) : Nat → Nat × Nat → 
 /-- **Whether format 21 covers a tree** (rlm #230): the shapes its
 soundness argument handles. A tree that is not covered is not shown, and its
 members are charged as tasks in no tree.
-* no member's level has a shared queue (`sharedSlotOn`), whose tasks would
-  not keep one job per release each. A level whose callbacks burst or wait
-  one more pass is covered: the argument reads only the executor's rules
-  (`ObeysCutBy`), which hold there too, and charges every job of the level
-  that is pending, never their order;
+* any level is covered, including one whose callbacks burst, wait one more
+  pass or share a queue (`sharedSlotOn`): the argument reads only the
+  executor's rules (`ObeysCutBy`), which constrain dispatch across levels
+  and say nothing of the order within one, so they hold under any
+  within-level order, a shared queue served first-in first-out included.
+  The member window charges every job of the level that is pending, never
+  their order, and a task sharing a queue still keeps its own releases;
 * every task of the case is stated not to suspend and not to be budgeted,
   its locks are as format 5 asks (`locksOk`) and it states no tail, the
   conditions under which the executor's rules give `ObeysCut` (`RunsCut`);
@@ -114,8 +116,7 @@ def treeCovered (cs : Array Case5) (ss : Array StreamFacts) (tr : TreeIn) : Bool
       (List.finRange k.n).all (fun m => k.f.budgeted m == some false && k.f.suspends m == some false) &&
       locksOk k.f && k.f.tail == some false &&
       (treeMembers ss tr).all fun m =>
-        m.1 == tr.1.1 &&
-          if h : m.2 < k.n then !sharedSlotOn k.f (k.f.task ⟨m.2, h⟩).level else false
+        m.1 == tr.1.1 && decide (m.2 < k.n)
 
 /-! ## A tree's shape as data -/
 
@@ -808,10 +809,7 @@ theorem covered_of {cs : Array Case5} {ss : Array StreamFacts} {tr : TreeIn} {k 
     · exact absurd h4 (by simp)
   · have := hmem m hm
     refine ⟨this.1, ?_⟩
-    have h2 := this.2
-    split at h2
-    · assumption
-    · exact absurd h2 (by simp)
+    simpa using this.2
 
 /-! ## Releases a covered tree's members keep -/
 

@@ -845,8 +845,7 @@ the chain once per root release.
   before the root and still pending is charged. Chains of one tree may
   overlap: no `R_T + J_ρ ≤ P_ρ` is asked.
 - **The trees it covers.** A tree is not shown, and is not solved with the
-  case's other trees, when a member is on a level where two tasks share a
-  queue, when any task of the case is budgeted or suspends, when the case's
+  case's other trees, when any task of the case is budgeted or suspends, when the case's
   locks are not judged (`locksOk`) or one inherits priority, when it states
   a tail, `r_ends: "callback"` or a tail cost, when a listed stream's
   consumer and producer differ in period (`treeCovered`), or when a
@@ -854,10 +853,14 @@ the chain once per root release.
   on the case's executor rules, which those break, and on whole jobs (a
   link emits by a job's completion). Such a tree's members are charged to
   the case's other trees as tasks in no tree. A level whose callbacks wait
-  a pass or burst is covered (since v0.3.100): the window charges every
-  pending job at or above the members' levels, never their order, and a
-  burst runs jobs already released. An older binary answers such a tree
-  `not shown`, which is sound.
+  a pass or burst is covered (since v0.3.100), and so is a level where two
+  tasks share a queue (since v0.3.101): the window charges every pending
+  job at or above the members' levels, never their order, a burst runs
+  jobs already released, and the executor's rules constrain dispatch only
+  across levels, so the bound holds for any order within a level, a queue
+  served first-in first-out included; a task sharing a queue keeps its own
+  releases. An older binary answers such a tree `not shown`, which is
+  sound.
 - **The check** (`treeCheck`, `Check/StreamTreeCheck.lean`). Every tree of
   a case is solved together, iterating the vector of all their members'
   bounds from 0. The case's trees are not shown when a charged task's claim
@@ -897,8 +900,11 @@ the chain once per root release.
 
 The `tree-` cases show a two-hop chain that holds, the same chain overloaded,
 two trees on one core charging each other, a task in no tree whose claim
-fails (its core's tree is not shown), a member that bursts (shown), a
-member on a level with a shared queue, a member that suspends, a task in no tree that suspends, a priority-inheriting lock, a
+fails (its core's tree is not shown), a member that bursts (shown), two
+members of one tree sharing a queue (`tree-shared-queue`, shown), two
+timers sharing a queue on a member's level, each the root of its own tree
+(`tree-shared-slot-timers`, shown), the same with a member that suspends
+(`tree-shared-slot-suspends`, not shown), a member that suspends, a task in no tree that suspends, a priority-inheriting lock, a
 case whose responses end at the
 callback and one with a tail cost (each not shown), a tree that holds on a
 case measured from the nominal release (its members' claims keep their
