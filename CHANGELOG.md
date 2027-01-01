@@ -10,8 +10,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 - **Platform files state middleware threads as tasks** (#171).
   `measured.<target>.middleware_tasks.<rmw>.<role>` is M.middleware_tasks,
-  `{ match, count, unit, cost, releases }`: the `count` threads `match:
-  { comm }` finds, each a task of its process's level on that CPU, in place
+  `{ match, count, unit, cost, releases }`: in every process using that RMW,
+  up to `count` threads that `match: { comm }` finds (`count` is the most in
+  any one process), each a task of its process's level on that CPU, in place
   of that process's share of `middleware_threads` and named among the
   takers of its middleware locks (protocol `plain`, the single-level plain
   lock of #138). `unit` is `receive` (from one return of the blocking

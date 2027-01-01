@@ -2956,7 +2956,7 @@ pub const FIELDS: &[Field] = &[
         "count",
         Context::HostMiddlewareTask,
         Kind::Fact,
-        "M.middleware_tasks.count: how many threads match, a positive integer; each is its own task with the same facts. Required. A different count at run time is a violated premise.",
+        "M.middleware_tasks.count: the most threads that match in any one process using the RMW, a positive integer; each process is charged that many tasks with the same facts. Required. More matching threads in a process is a violated premise.",
     ),
     live(
         "unit",

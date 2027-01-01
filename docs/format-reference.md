@@ -867,7 +867,7 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 | key | kind | layer | status | meaning |
 |---|---|---|---|---|
 | `match` | meta | core | since v0.3.102 | How the realizer finds the role's threads: `{ comm }`. Required. |
-| `count` | fact | core | since v0.3.102 | M.middleware_tasks.count: how many threads match, a positive integer; each is its own task with the same facts. Required. A different count at run time is a violated premise. |
+| `count` | fact | core | since v0.3.102 | M.middleware_tasks.count: the most threads that match in any one process using the RMW, a positive integer; each process is charged that many tasks with the same facts. Required. More matching threads in a process is a violated premise. |
 | `unit` | fact | core | since v0.3.102 | What one job is. `receive`: from one return of the thread's blocking receive to its next call. `timer`: one wake-up of a timed wait. Required. A thread that fits neither is not stated, and a lock it takes stays unanalysable. |
 | `cost` | fact | core | since v0.3.102 | M.middleware_tasks.cost, a cost: the CPU time of one job, a term with its provenance. Measured, it has a callback budget's standing, not a proof's. Under `per_message` one job may be one datagram holding several samples, so it covers the largest datagram seen. Required. |
 | `releases` | fact | core | since v0.3.102 | How jobs are released, exactly one form: `{ per_message: true, extra? }`, or `{ period, jitter }` for a timed thread. Required. |

@@ -251,7 +251,7 @@ measured:
 | id | key | role |
 |---|---|---|
 | M.middleware_tasks | `middleware_tasks.<rmw>.<role>` | group: one role, the threads `match` finds, each a task with these facts |
-| M.middleware_tasks.count | `.count` | resource: how many threads match, a positive integer |
+| M.middleware_tasks.count | `.count` | resource: the most threads that match in any one process, a positive integer |
 | M.middleware_tasks.cost | `.cost` | cost: the CPU time of one job |
 | M.middleware_tasks.releases.period | `.releases.period` | spacing: a timed thread's period |
 | M.middleware_tasks.releases.jitter | `.releases.jitter` | cost: a timed thread's release jitter |
@@ -264,11 +264,17 @@ provenance: a cost states `max`, a spacing `min`, `source` is `measured` or
 `stated` (configured) or `measured`.
 
 - **Identity.** The key is a role the realizer names. `match` says how its
-  threads are found: `comm` only for now, required. `count` says how many
-  threads match; several matching threads are several tasks with the same
-  facts. A different count at run time is a violated premise. `comm` alone
-  cannot be the key: names collide, and some middlewares do not name their
-  threads.
+  threads are found: `comm` only for now, required. `comm` alone cannot be
+  the key: names collide, and some middlewares do not name their threads.
+- **Per process.** A role describes a kind of thread in every process on the
+  target that uses that RMW. Each such process has its own threads, tasks of
+  its own level on its own CPU. `count` is the most threads that match in any
+  one process, and each process is charged `count` tasks with the role's
+  facts. A process with fewer matching threads is charged tasks it does not
+  have, which is pessimistic, not unsound. More matching threads than `count`
+  in a process is a violated premise. `cost` and the releases bound every
+  process's threads, so a realizer states the largest over processes. A
+  per-process selector can be added when a case needs one.
 - **The task.** Each matched thread is a task of its process's level on that
   CPU, in place of that process's share of `middleware_threads` load. It is
   named among the takers of the process's middleware locks, under protocol

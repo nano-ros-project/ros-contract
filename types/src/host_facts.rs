@@ -1495,8 +1495,9 @@ pub struct MiddlewareTask {
     /// How the realizer finds the thread(s).
     #[serde(rename = "match")]
     pub matcher: ThreadMatch,
-    /// M.middleware_tasks.count: how many threads match, at least 1. Each
-    /// is its own task with the same facts.
+    /// M.middleware_tasks.count: the most threads that match in any one
+    /// process using the RMW, at least 1. Each process is charged that many
+    /// tasks with the same facts.
     pub count: u32,
     /// What one job is.
     pub unit: JobUnit,
