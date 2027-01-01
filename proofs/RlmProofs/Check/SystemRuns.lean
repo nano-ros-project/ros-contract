@@ -286,19 +286,22 @@ structure CurveFacts where
   dmax : Nat
 deriving Repr, DecidableEq
 
-/-- **A curve hop in a run**, the converse of `Link`: every message the
-producer's job `k` emits, at `e k`, is delivered after `d k ≤ dmax` and
-releases a job of the consumer, `τ k`, at that instant. Each message releases
-its own job (`inj`: none is coalesced), and none is lost, since every `k` has
-one. The consumer may have other jobs, released by other publishers: its
-stated releases are assumed to count them all. -/
+/-- **A curve hop in a run**, the converse of `Link`: the producer's jobs
+`sends` publish on the hop, and every message such a job `k` emits, at `e k`,
+is delivered after `d k ≤ dmax` and releases a job of the consumer, `τ k`, at
+that instant. Each message releases its own job (`inj`: none is coalesced),
+and none is lost, since every sender has one. A job outside `sends` publishes
+nothing on the hop: a producer that sends on one job in many is the usual
+case, and it is why the premise is not stated for every job. The consumer may
+have other jobs, released by other publishers: its stated releases are
+assumed to count them all. -/
 structure Takes (cf : CurveFacts) (kp : Case5) (rp : CoreRun kp.n) (p : Fin kp.n) (kc : Case5)
-    (rc : CoreRun kc.n) (c : Fin kc.n) (τ e d : Nat → Nat) : Prop where
-  early : ∀ k, rp.release p k ≤ e k
-  emits : ∀ k t, kp.Done rp p k t → e k ≤ t
-  dmax : ∀ k, d k ≤ cf.dmax
-  released : ∀ k, rc.release c (τ k) = e k + d k
-  inj : ∀ k k', τ k = τ k' → k = k'
+    (rc : CoreRun kc.n) (c : Fin kc.n) (sends : Nat → Prop) (τ e d : Nat → Nat) : Prop where
+  early : ∀ k, sends k → rp.release p k ≤ e k
+  emits : ∀ k t, sends k → kp.Done rp p k t → e k ≤ t
+  dmax : ∀ k, sends k → d k ≤ cf.dmax
+  released : ∀ k, sends k → rc.release c (τ k) = e k + d k
+  inj : ∀ k k', sends k → sends k' → τ k = τ k' → k = k'
 
 /-- The views `rta-check` reads of a system's cases. -/
 def views (cs : Array Case5) : Array CaseView := cs.map (·.view)

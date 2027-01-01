@@ -236,7 +236,16 @@ theorem silence_route_sound {cs : Array Case5} {ss cc : Array StreamFacts} {run 
     {t₀ : Nat} {credit : Nat → Bool} {start : Nat} {k : Clock} {arr : Nat → Prop}
     (hS : ∀ st κ, ss[s]? = some st → boundT cs ss st.consumer = some κ →
       SilenceRun cs run wd st κ B A ρ den gr t₀ credit start k arr)
-    {fin : EndpointName} (hfin : fin ∈ N.outs (lastS ss cc kc wd hops)) :
+    {fin : EndpointName} (hfin : fin ∈ N.outs (lastS ss cc kc wd hops))
+    (hSend : ∀ a₀, Reports (wdMon cs run wd credit start B A) k (relT cs run wd a₀) →
+      (∀ a', a' < a₀ → ¬ Reports (wdMon cs run wd credit start B A) k (relT cs run wd a')) →
+      ∀ c, Hop.curve c ∈ hops → ∀ st w, kc[c]? = some st → Dk c = some w →
+        ChangeSends (σC cs cc ss run N CN D Dc kc KN Dk) (fun m => ∃ a E t, a₀ ≤ a ∧
+          (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node wd) (N.path wd) a E m) t)
+            N cs run st.producer w.sends)
+    (hR : ∀ a₀, Reports (wdMon cs run wd credit start B A) k (relT cs run wd a₀) →
+      (∀ a', a' < a₀ → ¬ Reports (wdMon cs run wd credit start B A) k (relT cs run wd a')) →
+      ∀ c rest st w, hops = .curve c :: rest → kc[c]? = some st → Dk c = some w → w.sends a₀) :
     ∃ a₀, Reports (wdMon cs run wd credit start B A) k (relT cs run wd a₀) ∧
       ∃ a m' t', (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node (lastS ss cc kc wd hops))
           (N.path (lastS ss cc kc wd hops)) a fin m') t' ∧
@@ -267,14 +276,23 @@ theorem silence_route_sound {cs : Array Case5} {ss cc : Array StreamFacts} {run 
                 have hS' := hS st κ hst hκ
                 obtain ⟨R, hb⟩ := walkS_bound hw
                 obtain ⟨hgh, hgm, hKw⟩ := bound_kept hk hb
-                obtain ⟨a₀, hrep, ha₀⟩ := silence_detected hS' (Classical.byContradiction hρ) hKw
+                obtain ⟨a₂, hrep₂, ha₂⟩ := silence_detected hS' (Classical.byContradiction hρ) hKw
                   (Nat.pos_of_ne_zero hP0) (hc.gap wd Tm hTm)
+                -- the first job that reports
+                obtain ⟨a₀, hrep, hmin⟩ := exists_least
+                  (P := fun a => Reports (wdMon cs run wd credit start B A) k (relT cs run wd a)) ⟨a₂, hrep₂⟩
+                have hfirst : ∀ a', a' < a₀ →
+                    ¬ Reports (wdMon cs run wd credit start B A) k (relT cs run wd a') :=
+                  fun a' hlt hr' => by have := hmin a' hr'; omega
+                have ha₀ := Nat.le_trans (relT_mono hk ⟨hgh, hgm⟩ _ _ (hmin a₂ hrep₂)) ha₂
                 have hf : FreshR (σC cs cc ss run N CN D Dc kc KN Dk) (fun m => ∃ a E t, a₀ ≤ a ∧
                     (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node wd) (N.path wd) a E m) t) N cs run wd
                     (· + 1) (a₀ + 1) (relT cs run wd a₀) :=
                   ⟨Nat.succ_pos _, ⟨fun _ _ h => Nat.add_le_add_right h 1, a₀, Nat.le_refl _, Nat.le_refl _⟩,
                     fun a ha E m t he => ⟨m, ⟨a, E, t, Nat.le_of_succ_le_succ ha, he⟩, .refl⟩⟩
-                obtain ⟨a, m', t', he, hm', ht⟩ := route_end_reflects hk hd hc hkd hw hD hC hK hf hfin
+                obtain ⟨a, m', t', he, hm', ht⟩ := route_end_reflects hk hd hc hkd hw hD hC hK (hSend a₀ hrep hfirst) hf
+                  (Or.inr fun c rest st w hh hst hw' =>
+                    ⟨a₀, Nat.le_refl _, Nat.le_refl _, hR a₀ hrep hfirst c rest st w hh hst hw'⟩) hfin
                 refine ⟨a₀, hrep, a, m', t', he, hm', ?_⟩
                 have h1 : silenceCharge st.dmax κ B A ρ den gr Tm (vJit cs wd) + tot' ≤ Bnd := hle
                 have h2 : relT cs run wd a₀ ≤ t₀ + silenceCharge st.dmax κ B A ρ den gr Tm (vJit cs wd) := by

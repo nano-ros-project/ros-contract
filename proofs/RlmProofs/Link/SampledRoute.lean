@@ -34,14 +34,16 @@ A releasing hop is charged `R + dmax`, a cache hop `R + dmax + Tmax + J_r`, a
 curve hop `R + dmax` (no wait term: the consumer's envelope is a premise about
 its arrivals, not a shaper), and the last task its `R`.
 
-`walkS_fresh` is the index-level soundness. If the first task has a fresh job
-released by `τ` (`FreshBy`), the last task has a fresh job done by `τ + total`.
+`walkS_fresh` is the index-level soundness, for a walk with no curve hop. If
+the first task has a fresh job released by `τ` (`FreshBy`), the last task has a
+fresh job done by `τ + total`.
 The run premises for cache streams are `CacheDelivers`: each one's delivery as
 a `Link` without `released` (the reader is not released by it), lossless, and
 the reader's tick gap. A run with no cache streams owes nothing new. Those for
-curve hops are `CurveDelivers` (`Takes`): every message the producer emits on
-the hop releases its own job of the consumer, `dmax` after at most. After a
-curve hop the walk carries one job, not a lineage (`walkS_point_done`).
+curve hops are `CurveDelivers` (`Takes`): every message the producer's senders
+emit on the hop releases its own job of the consumer, `dmax` after at most. After a
+curve hop the walk carries one job, not a lineage, and the job must send: that
+is a premise about the trace (`ChangeSends`, in `SampledCheck`).
 -/
 
 namespace RlmProofs.Link
@@ -193,9 +195,11 @@ structure CacheDelivers (cs : Array Case5) (cc : Array StreamFacts) (run : Syste
 
 /-! ## The run premises of a curve hop -/
 
-/-- What the run did with a curve hop: producer job `k`'s message, emitted at
-`e k`, released consumer job `τ k` after `d k`. -/
+/-- What the run did with a curve hop: the producer's jobs `sends` published on
+it, and sender `k`'s message, emitted at `e k`, released consumer job `τ k`
+after `d k`. `τ`, `e` and `d` say nothing of a job that does not send. -/
 structure CurveDelivery where
+  sends : Nat → Prop
   τ : Nat → Nat
   e : Nat → Nat
   d : Nat → Nat
@@ -205,48 +209,49 @@ structure CurveFlat (cs : Array Case5) (run : SystemRun cs) (st : CurveFacts) (w
     Prop where
   vp : Valid cs st.producer
   vc : Valid cs st.consumer
-  early : ∀ k, relT cs run st.producer k ≤ w.e k
-  emits : ∀ k t, DoneT cs run st.producer k t → w.e k ≤ t
-  dmax : ∀ k, w.d k ≤ st.dmax
-  released : ∀ k, relT cs run st.consumer (w.τ k) = w.e k + w.d k
-  inj : ∀ k k', w.τ k = w.τ k' → k = k'
+  early : ∀ k, w.sends k → relT cs run st.producer k ≤ w.e k
+  emits : ∀ k t, w.sends k → DoneT cs run st.producer k t → w.e k ≤ t
+  dmax : ∀ k, w.sends k → w.d k ≤ st.dmax
+  released : ∀ k, w.sends k → relT cs run st.consumer (w.τ k) = w.e k + w.d k
+  inj : ∀ k k', w.sends k → w.sends k' → w.τ k = w.τ k' → k = k'
 
-/-- **The curve hops' premise**: each delivered curve hop takes its producer's
-messages (`Takes`). -/
+/-- **The curve hops' premise**: each delivered curve hop takes the messages
+its producer's senders publish on it (`Takes`). -/
 def CurveDelivers (cs : Array Case5) (kc : Array CurveFacts) (run : SystemRun cs)
     (Dk : Nat → Option CurveDelivery) : Prop :=
   ∀ k st w, kc[k]? = some st → Dk k = some w →
     ∃ (hp : st.producer.1 < cs.size) (hc : st.consumer.1 < cs.size)
       (hpm : st.producer.2 < (cs[st.producer.1]'hp).n) (hcm : st.consumer.2 < (cs[st.consumer.1]'hc).n),
       Takes st (cs[st.producer.1]'hp) (run _ hp) ⟨_, hpm⟩ (cs[st.consumer.1]'hc) (run _ hc) ⟨_, hcm⟩
-        w.τ w.e w.d
+        w.sends w.τ w.e w.d
 
 theorem curveFlat {cs : Array Case5} {kc : Array CurveFacts} {run : SystemRun cs}
     {Dk : Nat → Option CurveDelivery} (h : CurveDelivers cs kc run Dk) {k : Nat} {st : CurveFacts}
     {w : CurveDelivery} (hst : kc[k]? = some st) (hw : Dk k = some w) : CurveFlat cs run st w := by
   obtain ⟨hp, hc, hpm, hcm, T⟩ := h k st w hst hw
-  refine ⟨⟨hp, hpm⟩, ⟨hc, hcm⟩, fun k => ?_, fun k t ht => ?_, T.dmax, fun k => ?_, T.inj⟩
-  · rw [relT_eq hp hpm]; exact T.early k
+  refine ⟨⟨hp, hpm⟩, ⟨hc, hcm⟩, fun k hs => ?_, fun k t hs ht => ?_, T.dmax, fun k hs => ?_,
+    T.inj⟩
+  · rw [relT_eq hp hpm]; exact T.early k hs
   · obtain ⟨_, _, hdn⟩ := ht
-    exact T.emits k t hdn
-  · rw [relT_eq hc hcm]; exact T.released k
+    exact T.emits k t hs hdn
+  · rw [relT_eq hc hcm]; exact T.released k hs
 
-/-- **The curve hop, on the run**: the producer's job `a`, done by
-`relT p a + R_p`, releases the consumer's job `τ a` by `relT p a + R_p + dmax`,
-and that job is done `R_c` later. No wait term: the consumer's curve is a
+/-- **The curve hop, on the run**: the producer's job `a`, if it sends on the
+hop, done by `relT p a + R_p`, releases the consumer's job `τ a` by
+`relT p a + R_p + dmax`, and that job is done `R_c` later. No wait term: the consumer's curve is a
 premise about its arrivals, not a shaper, so the message releases its job when
 it arrives. -/
 theorem curve_hop {cs : Array Case5} {ss : Array StreamFacts} {run : SystemRun cs}
     (hk : Keeps cs ss run) {st : CurveFacts} {w : CurveDelivery} (hF : CurveFlat cs run st w)
     {Rp Rc : Nat} (hbp : boundT cs ss st.producer = some Rp)
-    (hbc : boundT cs ss st.consumer = some Rc) (a : Nat) :
+    (hbc : boundT cs ss st.consumer = some Rc) {a : Nat} (hs : w.sends a) :
     relT cs run st.consumer (w.τ a) ≤ relT cs run st.producer a + Rp + st.dmax ∧
       DoneT cs run st.consumer (w.τ a) (relT cs run st.producer a + Rp + st.dmax + Rc) := by
   obtain ⟨_, hdp⟩ := bound_done hk hbp
   obtain ⟨_, hdc⟩ := bound_done hk hbc
-  have he := hF.emits a _ (hdp a)
-  have hr := hF.released a
-  have hd := hF.dmax a
+  have he := hF.emits a _ hs (hdp a)
+  have hr := hF.released a hs
+  have hd := hF.dmax a hs
   have hrel : relT cs run st.consumer (w.τ a) ≤ relT cs run st.producer a + Rp + st.dmax := by omega
   exact ⟨hrel, doneT_mono (Nat.add_le_add_right hrel Rc) (hdc (w.τ a))⟩
 
@@ -358,102 +363,15 @@ theorem fresh_cache_hop (hk : Keeps cs ss run) (hc : CacheDelivers cs cc run Dc 
   exact ⟨hgrow, hordA, fresh_cache (Donep := DoneT cs run g) (d := w.d) hf hdone hFemits hF.dmax
     hF.lossless hF.mono hgrow hordA hg0 hgap (nominal_unbounded hstated.2 hapr) hearr hlatr hin⟩
 
-/-- **After a curve hop the walk carries one job**: a job of the first task
-released by `τ`, on a walk with no cache hop, gives a job of the last task
-released and done by `τ` plus the route's total. -/
-theorem walkS_point_done (hk : Keeps cs ss run) (hd : Delivers cs ss run N D)
-    (hkd : CurveDelivers cs kc run Dk) :
-    ∀ (hops : List Hop) (g : STask) (tot τ a : Nat),
-      walkS cs ss cc kc tmax g hops = .ok tot → hops.any Hop.isCache = false →
-      (∀ s, Hop.rel s ∈ hops → ∃ w, D s = some w) →
-      (∀ k, Hop.curve k ∈ hops → ∃ w, Dk k = some w) →
-      relT cs run g a ≤ τ →
-      ∃ a', relT cs run (lastS ss cc kc g hops) a' ≤ τ + tot ∧
-        DoneT cs run (lastS ss cc kc g hops) a' (τ + tot)
-  | [], g, tot, τ, a, hw, _, _, _, ha => by
-    simp only [walkS] at hw
-    split at hw
-    · next R hb =>
-      obtain rfl : R = tot := by simpa using hw
-      obtain ⟨_, hdone⟩ := bound_done hk hb
-      exact ⟨a, by simp only [lastS]; omega, doneT_mono (Nat.add_le_add_right ha R) (hdone a)⟩
-    · cases hw
-  | .rel s :: rest, g, tot, τ, a, hw, hnc, hD, hK, ha => by
-    simp only [walkS] at hw
-    split at hw
-    · cases hw
-    · next R hb =>
-      split at hw
-      · cases hw
-      · next st hst =>
-        split at hw
-        · cases hw
-        · next hp =>
-          split at hw
-          · cases hw
-          · split at hw
-            · cases hw
-            · next tot' hr =>
-              obtain rfl : R + st.dmax + tot' = tot := by simpa using hw
-              have hp' : st.producer = g := by simpa using hp
-              obtain ⟨w, hw'⟩ := hD s (List.mem_cons_self ..)
-              have hdl : Dlv ss D s st w := ⟨hst, hw'⟩
-              have hL := linkFlat hd hdl
-              obtain ⟨_, hdone⟩ := bound_done hk hb
-              obtain ⟨j, hj⟩ := hd.lossless s st w hdl a
-              have he := hL.emits j _ (by rw [hj, hp']; exact hdone a)
-              have hrel := hL.released j
-              have hdm := hL.dmax j
-              obtain ⟨a', h1, h2⟩ := walkS_point_done hk hd hkd rest st.consumer tot' (τ + R + st.dmax) j
-                hr (by simpa [Hop.isCache] using hnc)
-                (fun s' hs' => hD s' (List.mem_cons_of_mem _ hs'))
-                (fun k hk' => hK k (List.mem_cons_of_mem _ hk')) (by omega)
-              simp only [lastS, hst]
-              exact ⟨a', by omega, doneT_mono (by omega) h2⟩
-  | .cache _ :: _, _, _, _, _, _, hnc, _, _, _ => by simp [Hop.isCache] at hnc
-  | .curve k :: rest, g, tot, τ, a, hw, _, hD, hK, ha => by
-    simp only [walkS] at hw
-    split at hw
-    · cases hw
-    · next R hb =>
-      split at hw
-      · cases hw
-      · next st hst =>
-        split at hw
-        · cases hw
-        · next hp =>
-          split at hw
-          · cases hw
-          · split at hw
-            · cases hw
-            · next hnc =>
-              split at hw
-              · cases hw
-              · next tot' hr =>
-                obtain rfl : R + st.dmax + tot' = tot := by simpa using hw
-                have hp' : st.producer = g := by simpa using hp
-                obtain ⟨w, hw'⟩ := hK k (List.mem_cons_self ..)
-                have hF := curveFlat hkd hst hw'
-                obtain ⟨_, hdone⟩ := bound_done hk hb
-                have he := hF.emits a _ (by rw [hp']; exact hdone a)
-                have hrel := hF.released a
-                have hdm := hF.dmax a
-                obtain ⟨a', h1, h2⟩ := walkS_point_done hk hd hkd rest st.consumer tot' (τ + R + st.dmax)
-                  (w.τ a) hr (by simpa using hnc)
-                  (fun s' hs' => hD s' (List.mem_cons_of_mem _ hs'))
-                  (fun k' hk' => hK k' (List.mem_cons_of_mem _ hk')) (by omega)
-                simp only [lastS, hst]
-                exact ⟨a', by omega, doneT_mono (by omega) h2⟩
-
 /-- **A walked route keeps freshness**: a fresh job of the first task released
 by `τ` gives a fresh job of the last task done by `τ` plus the route's total. -/
 theorem walkS_fresh (hk : Keeps cs ss run) (hd : Delivers cs ss run N D)
-    (hc : CacheDelivers cs cc run Dc tmax) (hkd : CurveDelivers cs kc run Dk) :
+    (hc : CacheDelivers cs cc run Dc tmax) :
     ∀ (hops : List Hop) (g : STask) (tot k0 τ : Nat) (lin : Nat → Nat),
       walkS cs ss cc kc tmax g hops = .ok tot →
       (∀ s, Hop.rel s ∈ hops → ∃ w, D s = some w) →
       (∀ c, Hop.cache c ∈ hops → ∃ w, Dc c = some w) →
-      (∀ k, Hop.curve k ∈ hops → ∃ w, Dk k = some w) →
+      (∀ k, Hop.curve k ∉ hops) →
       FreshBy (relT cs run g) lin k0 τ →
       ∃ (lin' : Nat → Nat) (a : Nat), k0 ≤ lin' a ∧ DoneT cs run (lastS ss cc kc g hops) a (τ + tot)
   | [], g, tot, k0, τ, lin, hw, _, _, _, ⟨_, a, ha, hk0⟩ => by
@@ -489,7 +407,7 @@ theorem walkS_fresh (hk : Keeps cs ss run) (hd : Delivers cs ss run N D)
               have hf' := fresh_release (relc := relT cs run st.consumer) (Donep := DoneT cs run g)
                 (d := w.d) hf hdone (by rw [← hp']; exact hL.emits) hL.dmax hL.released
                 (hd.lossless s st w hdl) hL.mono
-              obtain ⟨lin', a, h1, h2⟩ := walkS_fresh hk hd hc hkd rest st.consumer tot' k0 _ _ hr
+              obtain ⟨lin', a, h1, h2⟩ := walkS_fresh hk hd hc rest st.consumer tot' k0 _ _ hr
                 (fun s' hs' => hD s' (List.mem_cons_of_mem _ hs'))
                 (fun c hc' => hC c (List.mem_cons_of_mem _ hc'))
                 (fun k hk' => hK k (List.mem_cons_of_mem _ hk')) hf'
@@ -523,28 +441,13 @@ theorem walkS_fresh (hk : Keeps cs ss run) (hd : Delivers cs ss run N D)
                   have hp' : st.producer = g := by simpa using hp
                   obtain ⟨w, hw'⟩ := hC c (List.mem_cons_self ..)
                   obtain ⟨hgrow, _, hf'⟩ := fresh_cache_hop hk hc hb hst hp' hTm hr0 hord0 hw' hf
-                  obtain ⟨lin', a, h1, h2⟩ := walkS_fresh hk hd hc hkd rest st.consumer tot' k0 _ _ hr
+                  obtain ⟨lin', a, h1, h2⟩ := walkS_fresh hk hd hc rest st.consumer tot' k0 _ _ hr
                     (fun s' hs' => hD s' (List.mem_cons_of_mem _ hs'))
                     (fun c' hc' => hC c' (List.mem_cons_of_mem _ hc'))
                     (fun k hk' => hK k (List.mem_cons_of_mem _ hk')) hf'
                   refine ⟨lin', a, h1, ?_⟩
                   simp only [lastS, hst]
                   exact doneT_mono (by omega) h2
-  | .curve k :: rest, g, tot, k0, τ, lin, hw, hD, _, hK, ⟨_, a, ha, _⟩ => by
-    obtain ⟨a', _, h2⟩ := walkS_point_done hk hd hkd (.curve k :: rest) g tot τ a hw
-      (by
-        simp only [walkS] at hw
-        split at hw
-        · cases hw
-        · split at hw
-          · cases hw
-          · split at hw
-            · cases hw
-            · split at hw
-              · cases hw
-              · split at hw
-                · cases hw
-                · next hnc => simpa [Hop.isCache] using hnc) hD hK ha
-    exact ⟨fun _ => k0, a', Nat.le_refl _, h2⟩
+  | .curve k :: _, _, _, _, _, _, _, _, _, hK, _ => absurd (List.mem_cons_self ..) (hK k)
 
 end RlmProofs.Link
