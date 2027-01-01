@@ -216,6 +216,100 @@ It replaces the contract's deprecated `links.<l>.clock` (K19): "synced" names no
 precision, and both checks need one. `migrate` cannot invent ε, so it reports
 `clock: synced` and asks for the bound.
 
+### 3.7 Middleware threads as tasks (rlm #171)
+
+`middleware_threads` charges a process's middleware threads as one piece of
+interfering work. `middleware_tasks` states them instead, thread by thread,
+as tasks of the process's level, so that the locks they share with the
+process's callbacks can be judged.
+
+```yaml
+measured:
+  <target>:
+    middleware_tasks:
+      rmw_cyclonedds_cpp:                # the RMW implementation
+        recv_unicast:                    # a role, named by the realizer
+          match: { comm: recvUC }
+          count: 1
+          unit: receive
+          cost: { max: 40us, source: measured, n: 5000, run: <run id> }
+          releases:
+            per_message: true
+            extra:
+              period: { min: 1s, source: measured, n: 5000, run: <run id> }
+              jitter: { max: 1s, source: measured, n: 5000, run: <run id> }
+        events:
+          match: { comm: tev }
+          count: 1
+          unit: timer
+          cost: { max: 25us, source: measured, n: 5000, run: <run id> }
+          releases:
+            period: { min: 10ms, source: stated, run: "tev's configured period" }
+            jitter: { max: 1ms, source: measured, n: 5000, run: <run id> }
+```
+
+| id | key | role |
+|---|---|---|
+| M.middleware_tasks | `middleware_tasks.<rmw>.<role>` | group: one role, the threads `match` finds, each a task with these facts |
+| M.middleware_tasks.count | `.count` | resource: how many threads match, a positive integer |
+| M.middleware_tasks.cost | `.cost` | cost: the CPU time of one job |
+| M.middleware_tasks.releases.period | `.releases.period` | spacing: a timed thread's period |
+| M.middleware_tasks.releases.jitter | `.releases.jitter` | cost: a timed thread's release jitter |
+| M.middleware_tasks.extra.period | `.releases.extra.period` | spacing: the allowance's period for traffic no contract states |
+| M.middleware_tasks.extra.jitter | `.releases.extra.jitter` | cost: the allowance's release jitter |
+
+Every duration here is a term in the one form of section 4, with its own
+provenance: a cost states `max`, a spacing `min`, `source` is `measured` or
+`stated`, and a measured term states `n` and `run`. A timer's period may be
+`stated` (configured) or `measured`.
+
+- **Identity.** The key is a role the realizer names. `match` says how its
+  threads are found: `comm` only for now, required. `count` says how many
+  threads match; several matching threads are several tasks with the same
+  facts. A different count at run time is a violated premise. `comm` alone
+  cannot be the key: names collide, and some middlewares do not name their
+  threads.
+- **The task.** Each matched thread is a task of its process's level on that
+  CPU, in place of that process's share of `middleware_threads` load. It is
+  named among the takers of the process's middleware locks, under protocol
+  `plain` (the single-level plain lock of rlm #138).
+- **`unit`** is `receive` or `timer`. A `receive` job runs from one return of
+  the thread's blocking receive to its next call; a `timer` job is one
+  wake-up of a timed wait. A thread that fits neither (one woken by a
+  condition variable from another thread, say) is not stated, and a lock it
+  takes stays unanalysable.
+- **`releases`** takes exactly one of two forms:
+  - `{ per_message: true, extra? }`. `per_message` counts every message the
+    thread's receive returns, not only contracted topics. The realizer
+    derives the contracted part from the contract's rates into the process.
+    Traffic no contract states (discovery, builtins, foreign participants)
+    needs `extra: { period, jitter }`. Without `extra` the task's release is
+    unbounded for that traffic; the parser still accepts it, and the bound
+    that needs it has none. One job may be one datagram holding several
+    samples, so `cost` must cover the largest datagram seen.
+  - `{ period, jitter }`: a timed thread. No `per_message`, no `extra`.
+  Both forms at once, `per_message: false`, and `extra` without
+  `per_message` are refused.
+- **A measured `cost` or `extra`** is an observation with a callback
+  `budget`'s standing, not a proof; the certificate names it as measured.
+- **Premises** the realizer observes in a run and echoes as such (not parsed):
+  - no blocking or suspending call while a middleware lock is held (the
+    lock's own contended wait excepted);
+  - every thread seen taking the lock is a stated task;
+  - every taker is pinned to that CPU and runs at the process's level;
+  - each hold begins and ends inside one job, so the section is inside the
+    job's `cost`.
+
+Unknown keys are refused at every level, as are `count: 0`, an unknown
+`unit` and an empty `comm`; each term is checked as section 4 says.
+
+**Grammar only, for now.** The key parses and is checked; the check, derive
+and certificate semantics (the task in place of the `middleware_threads`
+share, the lock's takers) come later. A realizer states either
+`middleware_tasks` or `middleware_threads` for a process's threads. Stating
+both is not refused: it counts the threads twice, which is pessimistic, not
+unsound.
+
 ## 4. Provenance, per term
 
 One form for every `measured:` entry: links, timers and paths as well as these

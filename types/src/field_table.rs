@@ -202,6 +202,14 @@ pub enum Context {
     HostSupply,
     /// `measured.<target>.middleware_transport` (since v0.3.94).
     HostTransport,
+    /// `measured.<target>.middleware_tasks.<rmw>.<role>` (rlm #171).
+    HostMiddlewareTask,
+    /// `measured.<target>.middleware_tasks.<rmw>.<role>.match`.
+    HostTaskMatch,
+    /// `measured.<target>.middleware_tasks.<rmw>.<role>.releases`.
+    HostTaskReleases,
+    /// `measured.<target>.middleware_tasks.<rmw>.<role>.releases.extra`.
+    HostTaskExtra,
     /// `realization.middleware` (since v0.3.94): read by
     /// [`crate::parse::parse_realization_str`], whose keys are these rows.
     RealizationMiddleware,
@@ -285,6 +293,12 @@ impl Context {
             Context::HostPartition => "measured.<target>.reservation_partition",
             Context::HostSupply => "measured.<target>.supply.<level>",
             Context::HostTransport => "measured.<target>.middleware_transport",
+            Context::HostMiddlewareTask => "measured.<target>.middleware_tasks.<rmw>.<role>",
+            Context::HostTaskMatch => "measured.<target>.middleware_tasks.<rmw>.<role>.match",
+            Context::HostTaskReleases => "measured.<target>.middleware_tasks.<rmw>.<role>.releases",
+            Context::HostTaskExtra => {
+                "measured.<target>.middleware_tasks.<rmw>.<role>.releases.extra"
+            }
             Context::RealizationMiddleware => "realization.middleware",
         }
     }
@@ -309,6 +323,10 @@ impl Context {
                 | Context::HostPartition
                 | Context::HostSupply
                 | Context::HostTransport
+                | Context::HostMiddlewareTask
+                | Context::HostTaskMatch
+                | Context::HostTaskReleases
+                | Context::HostTaskExtra
                 | Context::RealizationMiddleware
         )
     }
@@ -2638,6 +2656,12 @@ pub const FIELDS: &[Field] = &[
         "M.parameter_services: interfering work, as `middleware_threads`.",
     ),
     live(
+        "middleware_tasks",
+        Context::HostMeasured,
+        Kind::Fact,
+        "M.middleware_tasks (since v0.3.102, rlm #171): `<rmw>` -> `<role>` -> `{ match, count, unit, cost, releases }`, middleware threads stated as tasks. `<rmw>` is the RMW implementation (`rmw_cyclonedds_cpp`), `<role>` a name the realizer chooses. Each matched thread is a task of its process's level on that CPU, replacing that process's share of `middleware_threads`, and is named among the takers of the process's middleware locks (protocol `plain`, the single-level plain lock of rlm #138). The realizer observes and echoes its premises: no blocking or suspending call while a middleware lock is held; every thread seen taking the lock is a stated task; every taker is pinned to that CPU at the process's level; each hold begins and ends inside one job. A different thread count at run time is a violated premise. Every duration under it is a term with its provenance. Grammar only: a realizer states this or `middleware_threads` for a process's threads (both double-counts, pessimistic, not refused); the check, derive and certificate semantics come later.",
+    ),
+    live(
         "overheads",
         Context::HostMeasured,
         Kind::Fact,
@@ -2920,6 +2944,79 @@ pub const FIELDS: &[Field] = &[
         Context::HostTransport,
         Kind::Meta,
         "The run the bounds were measured in, or a stated one's reference. Required.",
+    ),
+    // ── platform file: measured.<target>.middleware_tasks (v0.3.102) ──
+    live(
+        "match",
+        Context::HostMiddlewareTask,
+        Kind::Meta,
+        "How the realizer finds the role's threads: `{ comm }`. Required.",
+    ),
+    live(
+        "count",
+        Context::HostMiddlewareTask,
+        Kind::Fact,
+        "M.middleware_tasks.count: how many threads match, a positive integer; each is its own task with the same facts. Required. A different count at run time is a violated premise.",
+    ),
+    live(
+        "unit",
+        Context::HostMiddlewareTask,
+        Kind::Fact,
+        "What one job is. `receive`: from one return of the thread's blocking receive to its next call. `timer`: one wake-up of a timed wait. Required. A thread that fits neither is not stated, and a lock it takes stays unanalysable.",
+    ),
+    live(
+        "cost",
+        Context::HostMiddlewareTask,
+        Kind::Fact,
+        "M.middleware_tasks.cost, a cost: the CPU time of one job, a term with its provenance. Measured, it has a callback budget's standing, not a proof's. Under `per_message` one job may be one datagram holding several samples, so it covers the largest datagram seen. Required.",
+    ),
+    live(
+        "releases",
+        Context::HostMiddlewareTask,
+        Kind::Fact,
+        "How jobs are released, exactly one form: `{ per_message: true, extra? }`, or `{ period, jitter }` for a timed thread. Required.",
+    ),
+    live(
+        "comm",
+        Context::HostTaskMatch,
+        Kind::Meta,
+        "The thread's name (`comm`, `recvUC`), non-empty. Required; the only selector for now.",
+    ),
+    live(
+        "per_message",
+        Context::HostTaskReleases,
+        Kind::Fact,
+        "`true`: a job per message the thread's receive returns, every message and not only contracted topics. The realizer derives the contracted part from the contract's rates into the process; traffic no contract states needs `extra`. Without `extra` the task's release is unbounded for that traffic (still accepted). Not with `period` or `jitter`; `false` is refused.",
+    ),
+    live(
+        "extra",
+        Context::HostTaskReleases,
+        Kind::Fact,
+        "`{ period, jitter }`, each a term with its provenance: the allowance for traffic no contract states (discovery, builtins), with `per_message: true` only. Measured, it has a callback budget's standing, not a proof's.",
+    ),
+    live(
+        "period",
+        Context::HostTaskReleases,
+        Kind::Fact,
+        "M.middleware_tasks.releases.period, a spacing: a timed thread's period, stated (configured) or measured. With `jitter`; not with `per_message` or `extra`.",
+    ),
+    live(
+        "jitter",
+        Context::HostTaskReleases,
+        Kind::Fact,
+        "M.middleware_tasks.releases.jitter, a cost: a timed thread's release jitter. With `period`.",
+    ),
+    live(
+        "period",
+        Context::HostTaskExtra,
+        Kind::Fact,
+        "M.middleware_tasks.extra.period, a spacing: the allowance's period. Required.",
+    ),
+    live(
+        "jitter",
+        Context::HostTaskExtra,
+        Kind::Fact,
+        "M.middleware_tasks.extra.jitter, a cost: the allowance's release jitter. Required.",
     ),
     // ── platform file: realization.middleware (v0.3.94) ──
     live(
@@ -3300,6 +3397,19 @@ pub const SINCE: &[(Context, &str, &str)] = &[
     (Context::HostTransport, "n", "0.3.94"),
     (Context::HostTransport, "run", "0.3.94"),
     (Context::RealizationMiddleware, "transport", "0.3.94"),
+    (Context::HostMeasured, "middleware_tasks", "0.3.102"),
+    (Context::HostMiddlewareTask, "match", "0.3.102"),
+    (Context::HostMiddlewareTask, "count", "0.3.102"),
+    (Context::HostMiddlewareTask, "unit", "0.3.102"),
+    (Context::HostMiddlewareTask, "cost", "0.3.102"),
+    (Context::HostMiddlewareTask, "releases", "0.3.102"),
+    (Context::HostTaskMatch, "comm", "0.3.102"),
+    (Context::HostTaskReleases, "per_message", "0.3.102"),
+    (Context::HostTaskReleases, "extra", "0.3.102"),
+    (Context::HostTaskReleases, "period", "0.3.102"),
+    (Context::HostTaskReleases, "jitter", "0.3.102"),
+    (Context::HostTaskExtra, "period", "0.3.102"),
+    (Context::HostTaskExtra, "jitter", "0.3.102"),
     (Context::ReadsEntry, "ep", "0.3.68"),
     (Context::ReadsEntry, "selects", "0.3.68"),
     (Context::ArrivalCurve, "rate", "0.3.21"),

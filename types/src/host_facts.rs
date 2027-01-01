@@ -244,6 +244,43 @@ pub const HOST_FACTS: &[HostFact] = &[
         "measured.parameter_services.window",
         Role::Spacing,
     ),
+    // middleware threads stated as tasks (rlm #171): `<rmw>` names the RMW
+    // implementation, `<role>` a role the realizer chooses
+    fact(
+        "M.middleware_tasks",
+        "measured.middleware_tasks.<rmw>.<role>",
+        Role::Group,
+    ),
+    fact(
+        "M.middleware_tasks.count",
+        "measured.middleware_tasks.<rmw>.<role>.count",
+        Role::Resource,
+    ),
+    fact(
+        "M.middleware_tasks.cost",
+        "measured.middleware_tasks.<rmw>.<role>.cost",
+        Role::Cost,
+    ),
+    fact(
+        "M.middleware_tasks.releases.period",
+        "measured.middleware_tasks.<rmw>.<role>.releases.period",
+        Role::Spacing,
+    ),
+    fact(
+        "M.middleware_tasks.releases.jitter",
+        "measured.middleware_tasks.<rmw>.<role>.releases.jitter",
+        Role::Cost,
+    ),
+    fact(
+        "M.middleware_tasks.extra.period",
+        "measured.middleware_tasks.<rmw>.<role>.releases.extra.period",
+        Role::Spacing,
+    ),
+    fact(
+        "M.middleware_tasks.extra.jitter",
+        "measured.middleware_tasks.<rmw>.<role>.releases.extra.jitter",
+        Role::Cost,
+    ),
     // overheads (3.3)
     fact("M.ovh.release", "measured.overheads.release", Role::Cost),
     fact(
@@ -1001,6 +1038,11 @@ pub struct HostTerms {
     /// M.parameter_services.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameter_services: Option<Work>,
+    /// M.middleware_tasks (rlm #171): `<rmw>` -> `<role>` -> a middleware
+    /// thread stated as a task of its process's level, replacing that
+    /// process's share of `middleware_threads`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub middleware_tasks: BTreeMap<String, BTreeMap<String, MiddlewareTask>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overheads: Option<Overheads>,
     /// M.reservation_partition.
@@ -1426,6 +1468,189 @@ impl TryFrom<RawWork> for Work {
     }
 }
 
+/// One middleware thread role stated as a task (rlm #171):
+/// `measured.<target>.middleware_tasks.<rmw>.<role>`.
+///
+/// Each of the `count` threads `match` finds is a task of its process's
+/// level on that CPU, with these facts, in place of that process's share of
+/// `middleware_threads`. It is named among the takers of the process's
+/// middleware locks, under protocol `plain` (the single-level plain lock of
+/// rlm #138). A different thread count at run time is a violated premise.
+/// Every duration is a [`Term`] with its own provenance; a measured `cost`
+/// or `extra` has a callback budget's standing, not a proof's.
+///
+/// The realizer observes, and echoes, four premises this rests on; none is
+/// parsed: no blocking or suspending call while a middleware lock is held;
+/// every thread seen taking the lock is a stated task; every taker is pinned
+/// to that CPU at the process's level; each hold begins and ends inside one
+/// job.
+///
+/// Grammar only for now: the check, derive and certificate semantics come
+/// later. A realizer states either this or `middleware_threads` for a
+/// process's threads; stating both double-counts, which is pessimistic, not
+/// unsound, and is not refused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MiddlewareTask {
+    /// How the realizer finds the thread(s).
+    #[serde(rename = "match")]
+    pub matcher: ThreadMatch,
+    /// M.middleware_tasks.count: how many threads match, at least 1. Each
+    /// is its own task with the same facts.
+    pub count: u32,
+    /// What one job is.
+    pub unit: JobUnit,
+    /// M.middleware_tasks.cost, a cost: the CPU time of one job.
+    pub cost: Term,
+    /// How jobs are released.
+    pub releases: TaskReleases,
+}
+
+/// `match` of a middleware task: how its threads are found. Only `comm`
+/// (the thread's name) for now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadMatch {
+    pub comm: String,
+}
+
+/// What one job of a middleware task is. A thread that fits neither is not
+/// stated, and a lock it takes stays unanalysable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobUnit {
+    /// From one return of the thread's blocking receive to its next call.
+    Receive,
+    /// One wake-up of a timed wait.
+    Timer,
+}
+
+/// `releases` of a middleware task: exactly one of two forms.
+// A platform file holds a handful of these, parsed once: boxing buys nothing.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "RawReleases")]
+pub enum TaskReleases {
+    /// `{ per_message: true, extra? }`: a job per message the thread's
+    /// receive returns, every message and not only contracted topics. The
+    /// realizer derives the contracted part from the contract's rates into
+    /// the process; `extra` allows for traffic no contract states
+    /// (discovery, builtins). Without `extra` the task's release is
+    /// unbounded for that traffic.
+    PerMessage { extra: Option<ReleaseAllowance> },
+    /// `{ period, jitter }`: a timed thread. M.middleware_tasks.releases.period
+    /// is a spacing, M.middleware_tasks.releases.jitter a cost.
+    Timed { period: Term, jitter: Term },
+}
+
+/// `releases.extra`: the allowance for traffic no contract states.
+/// M.middleware_tasks.extra.period is a spacing,
+/// M.middleware_tasks.extra.jitter a cost.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseAllowance {
+    pub period: Term,
+    pub jitter: Term,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawReleases {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    per_message: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    extra: Option<ReleaseAllowance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    period: Option<Term>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    jitter: Option<Term>,
+}
+
+impl TryFrom<RawReleases> for TaskReleases {
+    type Error = String;
+    fn try_from(r: RawReleases) -> Result<TaskReleases, String> {
+        let forms = "`releases` is `{ per_message: true, extra? }` or, for a timed thread, \
+                     `{ period, jitter }`";
+        match (r.per_message, r.period, r.jitter) {
+            (Some(true), None, None) => Ok(TaskReleases::PerMessage { extra: r.extra }),
+            (Some(true), _, _) => Err(format!("one form, not both: {forms}")),
+            (Some(false), _, _) => Err(format!("`per_message: false` states no release: {forms}")),
+            (None, _, _) if r.extra.is_some() => Err(format!(
+                "`extra` goes with `per_message: true`; a timed thread states no `extra`: {forms}"
+            )),
+            (None, Some(period), Some(jitter)) => Ok(TaskReleases::Timed { period, jitter }),
+            (None, None, None) => Err(format!("`releases` states a form: {forms}")),
+            (None, _, _) => Err(format!(
+                "a timed thread states both `period` and `jitter`: {forms}"
+            )),
+        }
+    }
+}
+
+impl Serialize for TaskReleases {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            TaskReleases::PerMessage { extra } => RawReleases {
+                per_message: Some(true),
+                extra: extra.clone(),
+                period: None,
+                jitter: None,
+            },
+            TaskReleases::Timed { period, jitter } => RawReleases {
+                per_message: None,
+                extra: None,
+                period: Some(period.clone()),
+                jitter: Some(jitter.clone()),
+            },
+        }
+        .serialize(s)
+    }
+}
+
+impl MiddlewareTask {
+    /// The rules beyond the shape, as written at `at`
+    /// (`measured.<target>.middleware_tasks.<rmw>.<role>`): each term's
+    /// bound and provenance ([`Term::check`]), a named thread and a count
+    /// of at least 1.
+    pub fn check(&self, at: &str) -> Result<(), String> {
+        const P: &str = "measured.middleware_tasks.<rmw>.<role>";
+        if self.matcher.comm.trim().is_empty() {
+            return Err(format!("`{at}.match.comm` is empty: it names no thread"));
+        }
+        if self.count == 0 {
+            return Err(format!(
+                "`{at}.count` is 0: a role no thread matches states nothing; drop it"
+            ));
+        }
+        self.cost
+            .check(&format!("{P}.cost"), &format!("{at}.cost"))?;
+        match &self.releases {
+            TaskReleases::PerMessage { extra: None } => {}
+            TaskReleases::PerMessage { extra: Some(x) } => {
+                x.period.check(
+                    &format!("{P}.releases.extra.period"),
+                    &format!("{at}.releases.extra.period"),
+                )?;
+                x.jitter.check(
+                    &format!("{P}.releases.extra.jitter"),
+                    &format!("{at}.releases.extra.jitter"),
+                )?;
+            }
+            TaskReleases::Timed { period, jitter } => {
+                period.check(
+                    &format!("{P}.releases.period"),
+                    &format!("{at}.releases.period"),
+                )?;
+                jitter.check(
+                    &format!("{P}.releases.jitter"),
+                    &format!("{at}.releases.jitter"),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `measured.<target>.overheads` (3.3): each a duration charged per
 /// mechanism, or covered by another term.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1683,6 +1908,26 @@ impl HostTerms {
                         ));
                     }
                 }
+            }
+        }
+        for (rmw, roles) in &self.middleware_tasks {
+            if rmw.trim().is_empty() {
+                return Err(format!("`{}` names an empty RMW", at("middleware_tasks")));
+            }
+            if roles.is_empty() {
+                return Err(format!(
+                    "`{}` states no role: drop it, or state its threads",
+                    at(&format!("middleware_tasks.{rmw}"))
+                ));
+            }
+            for (role, task) in roles {
+                if role.trim().is_empty() {
+                    return Err(format!(
+                        "`{}` names an empty role",
+                        at(&format!("middleware_tasks.{rmw}"))
+                    ));
+                }
+                task.check(&at(&format!("middleware_tasks.{rmw}.{role}")))?;
             }
         }
         if let Some(p) = &self.reservation_partition
@@ -2179,6 +2424,305 @@ mod tests {
         }
     }
 
+    /// `measured.<target>.middleware_tasks` (rlm #171): both release forms
+    /// read, written back and read back the same; every duration is a host
+    /// term with its provenance; each malformed value is refused, naming
+    /// where.
+    #[test]
+    fn a_target_states_its_middleware_threads_as_tasks() {
+        use serde_json::json;
+        fn meas(k: &str, v: &str) -> serde_json::Value {
+            serde_json::json!({ k: v, "source": "measured", "n": 5000, "run": "run-7" })
+        }
+        let recv = || {
+            json!({ "match": { "comm": "recvUC" }, "count": 1, "unit": "receive",
+                    "cost": meas("max", "40us"),
+                    "releases": { "per_message": true,
+                                  "extra": { "period": meas("min", "1s"), "jitter": meas("max", "1s") } } })
+        };
+        let timer = || {
+            json!({ "match": { "comm": "tev" }, "count": 2, "unit": "timer",
+                    "cost": meas("max", "25us"),
+                    "releases": {
+                        "period": { "min": "10ms", "source": "stated", "run": "tev's configured period" },
+                        "jitter": meas("max", "1ms") } })
+        };
+        let with = |role: serde_json::Value| json!({ "middleware_tasks": { "rmw_cyclonedds_cpp": { "r": role } } });
+        let h = terms(json!({ "middleware_tasks": { "rmw_cyclonedds_cpp": {
+            "recv_unicast": recv(), "events": timer() } } }))
+        .unwrap();
+        let roles = &h.middleware_tasks["rmw_cyclonedds_cpp"];
+        let r = &roles["recv_unicast"];
+        assert_eq!(r.matcher.comm, "recvUC");
+        assert_eq!((r.count, r.unit), (1, JobUnit::Receive));
+        assert_eq!(r.cost.bound(Role::Cost), Some(Duration::from_micros(40)));
+        assert_eq!(
+            (r.cost.source, r.cost.n, r.cost.run.as_deref()),
+            (Source::Measured, Some(5000), Some("run-7"))
+        );
+        let TaskReleases::PerMessage { extra: Some(x) } = &r.releases else {
+            panic!("{:?}", r.releases)
+        };
+        assert_eq!(
+            x.period.bound(Role::Spacing),
+            Some(Duration::from_micros(1_000_000))
+        );
+        assert_eq!(
+            x.jitter.bound(Role::Cost),
+            Some(Duration::from_micros(1_000_000))
+        );
+        let e = &roles["events"];
+        assert_eq!((e.count, e.unit), (2, JobUnit::Timer));
+        let TaskReleases::Timed { period, jitter } = &e.releases else {
+            panic!("{:?}", e.releases)
+        };
+        assert_eq!(
+            period.bound(Role::Spacing),
+            Some(Duration::from_micros(10_000))
+        );
+        assert_eq!(period.source, Source::Stated);
+        assert_eq!(jitter.bound(Role::Cost), Some(Duration::from_micros(1_000)));
+        // Without `extra` the release is unbounded for uncontracted traffic,
+        // and still accepted.
+        let mut bare = recv();
+        bare["releases"] = json!({ "per_message": true });
+        let b = terms(with(bare)).unwrap();
+        assert_eq!(
+            b.middleware_tasks["rmw_cyclonedds_cpp"]["r"].releases,
+            TaskReleases::PerMessage { extra: None }
+        );
+        for h in [&h, &b] {
+            let back: HostTerms = serde_json::from_value(serde_json::to_value(h).unwrap()).unwrap();
+            assert_eq!(&back, h);
+        }
+        let refused = |edit: &dyn Fn(&mut serde_json::Value), base: serde_json::Value| {
+            let mut v = base;
+            edit(&mut v);
+            terms(with(v)).unwrap_err()
+        };
+        let at = "measured.host.middleware_tasks.rmw_cyclonedds_cpp.r";
+        // An edit to a base role, the base, and what the refusal says.
+        type Case<'a> = (
+            &'a dyn Fn(&mut serde_json::Value),
+            serde_json::Value,
+            String,
+        );
+        let cases: Vec<Case> = vec![
+            // a missing field, at each level
+            (
+                &|v| {
+                    v.as_object_mut().unwrap().remove("match");
+                },
+                recv(),
+                "missing field `match`".into(),
+            ),
+            (
+                &|v| {
+                    v.as_object_mut().unwrap().remove("count");
+                },
+                recv(),
+                "missing field `count`".into(),
+            ),
+            (
+                &|v| {
+                    v.as_object_mut().unwrap().remove("unit");
+                },
+                recv(),
+                "missing field `unit`".into(),
+            ),
+            (
+                &|v| {
+                    v.as_object_mut().unwrap().remove("cost");
+                },
+                recv(),
+                "missing field `cost`".into(),
+            ),
+            (
+                &|v| {
+                    v.as_object_mut().unwrap().remove("releases");
+                },
+                recv(),
+                "missing field `releases`".into(),
+            ),
+            (
+                &|v| v["match"] = json!({}),
+                recv(),
+                "missing field `comm`".into(),
+            ),
+            (
+                &|v| v["releases"] = json!({}),
+                recv(),
+                "`releases` states a form".into(),
+            ),
+            (
+                &|v| {
+                    v["releases"].as_object_mut().unwrap().remove("jitter");
+                },
+                timer(),
+                "states both `period` and `jitter`".into(),
+            ),
+            (
+                &|v| {
+                    v["releases"]["extra"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("jitter");
+                },
+                recv(),
+                "missing field `jitter`".into(),
+            ),
+            // an unknown field, at each level
+            (
+                &|v| v["burst"] = json!(2),
+                recv(),
+                "unknown field `burst`".into(),
+            ),
+            (
+                &|v| v["match"]["tid"] = json!(7),
+                recv(),
+                "unknown field `tid`".into(),
+            ),
+            (
+                &|v| v["cost"]["value"] = json!("1us"),
+                recv(),
+                "unknown field `value`".into(),
+            ),
+            (
+                &|v| v["releases"]["window"] = json!("1ms"),
+                recv(),
+                "unknown field `window`".into(),
+            ),
+            (
+                &|v| v["releases"]["extra"]["source"] = json!("measured"),
+                recv(),
+                "unknown field `source`".into(),
+            ),
+            // malformed values
+            (
+                &|v| v["count"] = json!(0),
+                recv(),
+                format!("`{at}.count` is 0"),
+            ),
+            (&|v| v["count"] = json!(-1), recv(), "invalid value".into()),
+            (
+                &|v| v["unit"] = json!("condvar"),
+                recv(),
+                "unknown variant `condvar`, expected `receive` or `timer`".into(),
+            ),
+            (
+                &|v| v["match"]["comm"] = json!(" "),
+                recv(),
+                format!("`{at}.match.comm` is empty"),
+            ),
+            (
+                &|v| v["cost"]["max"] = json!(40),
+                recv(),
+                "`40` has no unit".into(),
+            ),
+            (
+                &|v| v["cost"]["max"] = json!("-1us"),
+                recv(),
+                format!("`{at}.cost`: a duration is not negative"),
+            ),
+            (
+                &|v| v["cost"] = json!({ "min": "40us", "source": "stated", "run": "r" }),
+                recv(),
+                format!("`{at}.cost` is a cost, so it states `max`"),
+            ),
+            (
+                &|v| v["releases"]["period"] = meas("min", "10ms"),
+                recv(),
+                "one form, not both".into(),
+            ),
+            (
+                &|v| {
+                    v["releases"]["per_message"] = json!(true);
+                },
+                timer(),
+                "one form, not both".into(),
+            ),
+            (
+                &|v| v["releases"]["per_message"] = json!(false),
+                recv(),
+                "`per_message: false` states no release".into(),
+            ),
+            (
+                &|v| {
+                    v["releases"]["extra"] =
+                        json!({ "period": meas("min", "1s"), "jitter": meas("max", "1s") })
+                },
+                timer(),
+                "`extra` goes with `per_message: true`".into(),
+            ),
+            (
+                &|v| v["releases"]["period"]["min"] = json!("0ms"),
+                timer(),
+                format!("`{at}.releases.period`: a spacing of 0 bounds nothing"),
+            ),
+            (
+                &|v| v["releases"]["period"] = meas("max", "10ms"),
+                timer(),
+                format!("`{at}.releases.period` is a spacing, so it states `min`"),
+            ),
+            (
+                &|v| v["releases"]["extra"]["period"]["min"] = json!("0s"),
+                recv(),
+                format!("`{at}.releases.extra.period`: a spacing of 0 bounds nothing"),
+            ),
+            // a missing source, and the rest of a term's provenance
+            (
+                &|v| {
+                    v["cost"].as_object_mut().unwrap().remove("source");
+                },
+                recv(),
+                "missing field `source`".into(),
+            ),
+            (
+                &|v| {
+                    v["releases"]["extra"]["jitter"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("source");
+                },
+                recv(),
+                "missing field `source`".into(),
+            ),
+            (
+                &|v| {
+                    v["releases"]["jitter"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("source");
+                },
+                timer(),
+                "missing field `source`".into(),
+            ),
+            (
+                &|v| {
+                    v["cost"].as_object_mut().unwrap().remove("n");
+                },
+                recv(),
+                format!("`{at}.cost` is `source: measured`, so it states `n`"),
+            ),
+            (
+                &|v| {
+                    v["releases"]["extra"]["period"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("run");
+                },
+                recv(),
+                format!("`{at}.releases.extra.period` states no `run`"),
+            ),
+        ];
+        for (edit, base, needle) in cases {
+            let e = refused(edit, base.clone());
+            assert!(e.contains(&needle), "{base}: want `{needle}`, got {e}");
+        }
+        let e = terms(json!({ "middleware_tasks": { "rmw_cyclonedds_cpp": {} } })).unwrap_err();
+        assert!(e.contains("states no role"), "{e}");
+    }
+
     /// The byte-size grammar: a whole number, an optional ASCII space, and
     /// B, KiB or MiB; written back in the largest unit that divides it.
     #[test]
@@ -2471,13 +3015,22 @@ mod tests {
             "overheads": Value::Object(ovh),
             "reservation_partition": { "cores": 2 },
             "supply": { "l": { "budget": term, "period": sp } },
-            "clock_offset": { "lan": term }
+            "clock_offset": { "lan": term },
+            "middleware_tasks": { "rmw_cyclonedds_cpp": {
+                "recv_unicast": { "match": { "comm": "recvUC" }, "count": 1, "unit": "receive",
+                    "cost": term,
+                    "releases": { "per_message": true, "extra": { "period": sp, "jitter": term } } },
+                "events": { "match": { "comm": "tev" }, "count": 1, "unit": "timer",
+                    "cost": term, "releases": { "period": sp, "jitter": term } } } }
         }))
         .unwrap();
         let r = serde_json::to_value(&req).unwrap();
         let m = serde_json::to_value(&h).unwrap();
         let keys =
             |v: &Value| -> BTreeSet<String> { v.as_object().unwrap().keys().cloned().collect() };
+        let task = &m["middleware_tasks"]["rmw_cyclonedds_cpp"];
+        let mut releases = keys(&task["recv_unicast"]["releases"]);
+        releases.extend(keys(&task["events"]["releases"]));
         let mut sporadic = keys(&m["middleware_threads"]);
         sporadic.extend(keys(&m["parameter_services"]));
         let mut termkeys = keys(&m["kernel_blocking"]);
@@ -2512,6 +3065,13 @@ mod tests {
             (Context::HostPartition, keys(&m["reservation_partition"])),
             (Context::HostSupply, keys(&m["supply"]["l"])),
             (Context::HostTransport, keys(&m["middleware_transport"])),
+            (Context::HostMiddlewareTask, keys(&task["recv_unicast"])),
+            (Context::HostTaskMatch, keys(&task["recv_unicast"]["match"])),
+            (Context::HostTaskReleases, releases),
+            (
+                Context::HostTaskExtra,
+                keys(&task["recv_unicast"]["releases"]["extra"]),
+            ),
             // Read by the realization parser, whose unknown-key check takes
             // its keys from these rows; realization.rs tests the values.
             (

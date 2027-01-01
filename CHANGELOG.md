@@ -6,6 +6,32 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.102 - (unreleased)
+
+- **Platform files state middleware threads as tasks** (#171).
+  `measured.<target>.middleware_tasks.<rmw>.<role>` is M.middleware_tasks,
+  `{ match, count, unit, cost, releases }`: the `count` threads `match:
+  { comm }` finds, each a task of its process's level on that CPU, in place
+  of that process's share of `middleware_threads` and named among the
+  takers of its middleware locks (protocol `plain`, the single-level plain
+  lock of #138). `unit` is `receive` (from one return of the blocking
+  receive to its next call) or `timer` (one wake-up of a timed wait).
+  `releases` is either `{ per_message: true, extra? }`, a job per message
+  the receive returns, contracted or not, with `extra: { period, jitter }`
+  allowing for traffic no contract states (without it the release is
+  unbounded for that traffic, and still accepted), or `{ period, jitter }`
+  for a timed thread. `cost` and every period and jitter are host terms in
+  the one provenance form (`max` or `min`, `source`, `n`, `run`, ...).
+  Unknown keys, a missing field, `count: 0`, an unknown `unit`, both
+  release forms, `per_message: false`, `extra` on a timed thread and a term
+  missing its `source` are refused. The key is new, optional and grammar
+  only: answers are as before, and the check, derive and certificate
+  semantics come later. A realizer states it or `middleware_threads` for a
+  process's threads; both is not refused. The premises the realizer
+  observes (no blocking call while a middleware lock is held, every taker a
+  stated task pinned at the level, each hold inside one job) are documented
+  in host-facts.md 3.7, not parsed.
+
 ## v0.3.101 - 2027-01-01
 
 GRAMMAR_VERSION moves to 0.3.101; the workspace version stays 0.51.0.

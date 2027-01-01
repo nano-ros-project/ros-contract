@@ -772,6 +772,7 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 | `interrupts` | fact | core |  | M.interrupts: rows `{ name, handler, min_interarrival }`, each a sporadic task above every level, cited by its `name` (unique within the target). |
 | `middleware_threads` | fact | core |  | M.middleware_threads: interfering work, sporadic `{ cost, min_interarrival, jitter, above }` or rate-limited `{ cost, window, above }`. |
 | `parameter_services` | fact | core |  | M.parameter_services: interfering work, as `middleware_threads`. |
+| `middleware_tasks` | fact | core | since v0.3.102 | M.middleware_tasks (since v0.3.102, rlm #171): `<rmw>` -> `<role>` -> `{ match, count, unit, cost, releases }`, middleware threads stated as tasks. `<rmw>` is the RMW implementation (`rmw_cyclonedds_cpp`), `<role>` a name the realizer chooses. Each matched thread is a task of its process's level on that CPU, replacing that process's share of `middleware_threads`, and is named among the takers of the process's middleware locks (protocol `plain`, the single-level plain lock of rlm #138). The realizer observes and echoes its premises: no blocking or suspending call while a middleware lock is held; every thread seen taking the lock is a stated task; every taker is pinned to that CPU at the process's level; each hold begins and ends inside one job. A different thread count at run time is a violated premise. Every duration under it is a term with its provenance. Grammar only: a realizer states this or `middleware_threads` for a process's threads (both double-counts, pessimistic, not refused); the check, derive and certificate semantics come later. |
 | `overheads` | fact | core |  | Overheads charged per mechanism (`M.ovh.*`), each a cost or `{ included_in, run }`. |
 | `reservation_partition` | fact | core |  | M.reservation_partition: `{ cores }`, the cores of the root domain `SCHED_DEADLINE` threads share (Linux). |
 | `clock_offset` | fact | core |  | M.clock_offset (since v0.3.66, rlm #108): `<link>` -> a cost, the most this target's clock and the clock at the far end of the link can differ (ε), measured (`chronyc tracking`, `ptp4l`) or stated. With it, a take across the link is timed against its publish in three bands: surely on time (`take - publish <= max_latency - ε`), surely late (`> max_latency + ε`), undecided between them, which leaves a verdict that depends on it unverified; and an external producer's `source_latency` is judged at the take (`source-latency-external`). Unstated: the clocks are not known to agree, only arrivals are timed. It replaces the contract's deprecated `links.<l>.clock`. |
@@ -860,6 +861,38 @@ Every term carries its provenance: `{ max, min?, source, n?, run, conditions?, c
 | `source` | meta | core | since v0.3.94 | Required: `measured` (observed; states `n` and `run`) or `stated` (a datasheet, a vendor, an analysed bound; its reference in `run`), as a term's. |
 | `n` | meta | core | since v0.3.94 | Samples behind the measured bounds. Required with `source: measured`. |
 | `run` | meta | core | since v0.3.94 | The run the bounds were measured in, or a stated one's reference. Required. |
+
+## `measured.<target>.middleware_tasks.<rmw>.<role>`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `match` | meta | core | since v0.3.102 | How the realizer finds the role's threads: `{ comm }`. Required. |
+| `count` | fact | core | since v0.3.102 | M.middleware_tasks.count: how many threads match, a positive integer; each is its own task with the same facts. Required. A different count at run time is a violated premise. |
+| `unit` | fact | core | since v0.3.102 | What one job is. `receive`: from one return of the thread's blocking receive to its next call. `timer`: one wake-up of a timed wait. Required. A thread that fits neither is not stated, and a lock it takes stays unanalysable. |
+| `cost` | fact | core | since v0.3.102 | M.middleware_tasks.cost, a cost: the CPU time of one job, a term with its provenance. Measured, it has a callback budget's standing, not a proof's. Under `per_message` one job may be one datagram holding several samples, so it covers the largest datagram seen. Required. |
+| `releases` | fact | core | since v0.3.102 | How jobs are released, exactly one form: `{ per_message: true, extra? }`, or `{ period, jitter }` for a timed thread. Required. |
+
+## `measured.<target>.middleware_tasks.<rmw>.<role>.match`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `comm` | meta | core | since v0.3.102 | The thread's name (`comm`, `recvUC`), non-empty. Required; the only selector for now. |
+
+## `measured.<target>.middleware_tasks.<rmw>.<role>.releases`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `per_message` | fact | core | since v0.3.102 | `true`: a job per message the thread's receive returns, every message and not only contracted topics. The realizer derives the contracted part from the contract's rates into the process; traffic no contract states needs `extra`. Without `extra` the task's release is unbounded for that traffic (still accepted). Not with `period` or `jitter`; `false` is refused. |
+| `extra` | fact | core | since v0.3.102 | `{ period, jitter }`, each a term with its provenance: the allowance for traffic no contract states (discovery, builtins), with `per_message: true` only. Measured, it has a callback budget's standing, not a proof's. |
+| `period` | fact | core | since v0.3.102 | M.middleware_tasks.releases.period, a spacing: a timed thread's period, stated (configured) or measured. With `jitter`; not with `per_message` or `extra`. |
+| `jitter` | fact | core | since v0.3.102 | M.middleware_tasks.releases.jitter, a cost: a timed thread's release jitter. With `period`. |
+
+## `measured.<target>.middleware_tasks.<rmw>.<role>.releases.extra`
+
+| key | kind | layer | status | meaning |
+|---|---|---|---|---|
+| `period` | fact | core | since v0.3.102 | M.middleware_tasks.extra.period, a spacing: the allowance's period. Required. |
+| `jitter` | fact | core | since v0.3.102 | M.middleware_tasks.extra.jitter, a cost: the allowance's release jitter. Required. |
 
 ## `realization.middleware`
 
