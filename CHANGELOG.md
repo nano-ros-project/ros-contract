@@ -17,7 +17,10 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   restarted at that instant (`restart_obeysCut`).
   `Check/ModeChangeExample.lean` is a run in which the new mode's bound holds
   where the union's does not. No new format: the format document says which
-  format 5 facts to state.
+  format 5 facts to state, including a task whose facts change between modes
+  (larger cost and jitter, smaller period, a moved task stated as two) and the
+  executor keeping the union's configuration. The carry-over as lost supply
+  is proof request #246.
 
 - **Format 23: an enforced budget isolates the other tasks** (P7, #35).
   A core whose budgets are enforced (`facts.budget_enforced: true`; past

@@ -185,6 +185,24 @@ released from that instant on (`Check/ModeChange.lean`,
 `answerTaskTailRel_restart_sound`). That the instant is idle is the
 realizer's premise.
 
+The union is a valid reading only if it covers both modes, so a task in both
+modes whose facts change is stated as follows:
+
+- **Cost, period, jitter or burst changes.** State the larger cost, the
+  smaller period, the larger jitter and the larger burst. The union's releases
+  must cover both modes' releases.
+- **Level, rank or threshold changes.** State the task as two tasks, the old
+  version and the new version, each at its own place. One task cannot sit at
+  two places in the order.
+- **The executor's configuration.** Across the transient it must be the
+  union's. That is a realizer premise: an executor rebuilt at the switch with
+  only the new mode's levels does not keep the union's rules while old jobs
+  are still running.
+
+The carry-over as supply the new mode loses until it drains is not analysed
+(#246), so between the switch and the idle instant the union's bound is the
+one that holds.
+
 **Format 6** (rlm #165) is a *system*: one line holding several cores'
 cases and the **streams** between them, which proves the releases of a
 callback that a message releases instead of taking them on trust.
