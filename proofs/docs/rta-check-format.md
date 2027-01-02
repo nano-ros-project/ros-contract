@@ -1,13 +1,13 @@
 # The `rta-check` case format
 
-**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96; format 21 (stream trees) from v0.3.99; format 22 (curve hops) from v0.3.102.** A released format number never
+**Status: stable from v0.3.70, format 5; format 6 (a system) from v0.3.76; format 7 (routes across a system) from v0.3.81; format 8 (deadline-miss claims) format 9 (a cluster under global fixed priority) and format 10 (chains through nodes outside the system) from v0.3.82; format 11 (a pool of workers) and format 12 (a cluster with interrupt sources) from v0.3.83; format 13 (a system judged jointly) from v0.3.84; format 14 (a core below a pool) from v0.3.85; format 15 (a cluster with sections and spin locks) and format 16 (with suspension locks) from v0.3.88; format 17 (with priority-inheritance mutexes) from v0.3.92; format 18 (a route with an entry stream) from v0.3.95; format 19 (sampled hops) and format 20 (a route that starts at a silence) from v0.3.96; format 21 (stream trees) from v0.3.99; format 22 (curve hops) from v0.3.102; format 23 (enforced budgets) from v0.3.103.** A released format number never
 changes meaning. New facts get a new number, and an older number stays
 decodable unless the CHANGELOG says it is refused (since v0.3.70, formats 1
 to 4 naming `releases` are refused). `lake exe rta-check` (`RtaCheck.lean`)
 reads it. It covers response-time claims on one core, a system of cores
 (format 6), routes across a system's streams (format 7), deadline-miss
 claims on one core (format 8), a cluster under global fixed priority
-(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), routes that start at a silence (format 20), chains of message-released callbacks on one core counted per root release (format 21), and routes with hops into callbacks released by their own stated arrivals (format 22). Certificates for hazard bounds are a
+(format 9), chains of routes through nodes outside a system (format 10), a pool of workers on a set of CPUs (format 11), a cluster with interrupt sources (format 12), a system whose streams are judged jointly (format 13), a core below a pool on one of its CPUs (format 14), a cluster with non-preemptive sections and spin locks (format 15), one with FIFO suspension locks (format 16), one with priority-inheritance mutexes (format 17), routes that start at a publication inside the system (format 18), routes through sampled hops (format 19), routes that start at a silence (format 20), chains of message-released callbacks on one core counted per root release (format 21), routes with hops into callbacks released by their own stated arrivals (format 22), and a core whose budgets are enforced (format 23). Certificates for hazard bounds are a
 different format, which does not exist yet.
 
 **Prebuilt binaries.** Each release tag's GitHub release carries
@@ -495,6 +495,43 @@ job.
 The `curve-` cases show a certified route through a cache and a curve hop,
 a route of one curve hop, one over its bound, each fault and the decode
 errors.
+
+**Format 23** (#35, P7) is format 5 plus one optional field,
+`facts.budget_enforced`, a `bool`: **every budget of the core is enforced**.
+Past its budget, a budgeted task's job is stopped, or runs only while no
+other job of the core waits; and past it, it takes and lets go of no lock.
+The budget is the task's `cost`, plus its tail cost when a tail is charged.
+
+```json
+{"format": 23, "id": "...", "producer": {...},
+ "facts": {"tasks": [{"level": 0, ..., "cost": 2, "budgeted": true}, ...],
+           "budget_enforced": true, ...},
+ "r_ends": "tail", "check": "answer", ...}
+```
+
+- With `budget_enforced: true`, each claim is answered as format 5 answers
+  the facts with every `budgeted` cleared, so a budgeted task no longer
+  makes the core `unanalysable budget`, and a `bounded` line gains
+  `"assumed": {"budget_enforced": true}`. Absent or `false`, the case is
+  answered as format 5.
+- **What `bounded` means** (`Check/Budget.lean`,
+  `answerTaskTailRel_budget_sound`): format 5's statement, on every run that
+  keeps the executor's rules except that a budgeted job may cost more than
+  its budget, in which enforcement holds as stated above. A claim of a task
+  that is not budgeted holds of every job, whatever the budgeted jobs really
+  cost. A claim of a budgeted task holds of each of its jobs whose demand is
+  within the budget, and of no other.
+  `Check/BudgetExample.lean` is a run in which every job of the budgeted
+  task costs three times its budget, and the other task keeps its bound, so
+  the premises are satisfiable.
+- Not covered: demotion to a level above some task that still waits, and a
+  job stopped at its budget that later resumes at its own level (a
+  replenished budget, as Linux `SCHED_DEADLINE` does). The second is a
+  periodic server (`Rta/Supply/Server.lean`), for which there is no format
+  yet.
+- `budget_enforced: true` with `check: "answerAll"` or `r_ends: "callback"`
+  is a decode error, as is `budget_enforced` in another format. A format 23
+  case is never a case of a system.
 
 **Format 8** (rlm #32) is format 5 plus an optional **`twca` block** on any
 claim: a typical worst-case analysis of how many of the claim's jobs can
@@ -1211,6 +1248,7 @@ unit-free. A negative or fractional number is a decode error.
 |---|---|---|
 | `facts.tasks[m].level`, `rank`, `threshold`, `cost`, `period`, `jitter` | `CoreFacts.task m : Task` | all required |
 | `facts.tasks[m].budgeted`, `suspends`, `waits`, `bursts` | `CoreFacts.budgeted m` etc. | `bool` or absent |
+| `facts.budget_enforced` (format 23) | `CoreFacts.unbudgeted` when `true` | `bool` or absent |
 | `facts.tasks[m].releases` | `rel m` of `answerTaskTailRel` / `answerOwnTailRel` and their `answerAll` forms (`Check/Releases.lean`) | format 5 only; `"proved"` or `"unproved"`, absent or `null` is `"proved"`; in a format 6 system also `"stream"`, `systemRel` (`Check/System.lean`) |
 | `facts.locks`, `facts.tail` | `CoreFacts.locks`, `tail` | `bool` or absent |
 | `facts.tail_cost` | `tc : Nat → Nat` of `answerTail` / `answerAllTail` (`Check/Tail.lean`) | formats 2 and 3; a list of `{ "level", "cost" }`, one entry per level at most; a level it does not list costs 0; absent means no cost is stated |

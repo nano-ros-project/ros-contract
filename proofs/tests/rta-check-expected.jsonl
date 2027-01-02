@@ -716,3 +716,12 @@
 {"error":"routes[0].hops[0].curve: read only in format 22","id":"curve-err-hop-format20"}
 {"error":"routes[0].hops[0].: state exactly one of stream, cache and curve","id":"curve-err-two-keys"}
 {"error":"curve_streams[0].consumer.case: 9 is not < 5","id":"curve-err-consumer"}
+{"answer":"bounded","assumed":{"budget_enforced":true},"id":"budget-enforced","task":0}
+{"answer":"bounded","assumed":{"budget_enforced":true},"id":"budget-enforced","task":1}
+{"answer":{"unanalysable":"budget"},"id":"budget-not-enforced","task":0}
+{"answer":{"unanalysable":"budget"},"id":"budget-not-enforced","task":1}
+{"answer":{"unanalysable":"budget"},"id":"budget-unstated-23","task":0}
+{"answer":{"unanalysable":"budget"},"id":"budget-unstated-23","task":1}
+{"error":"facts.budget_enforced: format 5 has no budget enforcement; state format 23","id":"budget-enforced-fmt5"}
+{"error":"facts.budget_enforced: judged with check \"answer\" and r_ends \"tail\" only","id":"budget-enforced-all"}
+{"error":"facts.budget_enforced: judged with check \"answer\" and r_ends \"tail\" only","id":"budget-enforced-callback"}

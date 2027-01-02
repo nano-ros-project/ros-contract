@@ -93,6 +93,8 @@ import RlmProofs.Check.TailLockExample
 import RlmProofs.Check.LockExample
 import RlmProofs.Check.PlainLockExample
 import RlmProofs.Check.Releases
+import RlmProofs.Check.Budget
+import RlmProofs.Check.BudgetExample
 import RlmProofs.Check.RouteArrivals
 import RlmProofs.Check.System
 import RlmProofs.Check.SystemRuns

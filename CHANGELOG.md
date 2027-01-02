@@ -8,6 +8,21 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.103 (unreleased)
 
+- **Format 23: an enforced budget isolates the other tasks** (P7, #35).
+  A core whose budgets are enforced (`facts.budget_enforced: true`; past
+  its budget a job is stopped, or runs only while no other job of the core
+  waits, and takes no lock) is answered as format 5 answers the facts with
+  every budget cleared. A `bounded` line echoes
+  `"assumed": {"budget_enforced": true}`. Sound by
+  `Check.answerTaskTailRel_budget_sound` (`Check/Budget.lean`): cut each
+  budgeted job at its budget, and the run keeps every executor rule,
+  `never_idle` included. Other tasks' claims hold whatever the budgeted jobs
+  cost. A budgeted task's own claim holds of its jobs within budget only.
+  It is judged with `check: "answer"` and `r_ends: "tail"` only; a budget
+  that is replenished and resumed (`SCHED_DEADLINE`) is not covered.
+  `Check/BudgetExample.lean` is a run in which every budgeted job costs
+  three times its budget and the premises hold. Six golden cases.
+
 - **Every fact an rta-check certificate uses is labelled** (C1, #33).
   `docs/design/guarantees.toml` gains a fact-field table. Each key the
   decoder reads is structural or has a row, and each row is `monitored`

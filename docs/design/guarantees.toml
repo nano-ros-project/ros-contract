@@ -590,13 +590,15 @@ id = "P7"
 title = "Overload and budget enforcement: temporal isolation between criticalities"
 [property.lean]
 status = "partial"
-note = "A periodic server, a budget of `Q` instants in each period of `P` wherever in the period they fall, gives its level a supply whose every window of length `Δ` holds at least `serverSBF P Q Δ`, the least over the window's alignment to the periods (`Supply.server_window`); it is a valid, unit supply-bound function for aRSA in every busy interval (`Supply.server_sbf_valid`, `Supply.server_sbf_unit`) and at least `(Q/P)·(Δ − 2(P−Q))` (`Supply.server_sbf_linear`). A job under such a server is bounded through aRSA (`Supply.ServerExample`). Its other half, what it takes from the levels it preempts: a server that runs at most `Q` instants in each period, wherever they fall, which an enforced budget guarantees and which covers a deferrable server, runs at most `min Δ (⌈(Δ + P − Q)/P⌉·Q)` in any window of length `Δ`, the demand of a task of cost `Q`, period `P` and jitter `P − Q` (`Supply.server_demand_window`), so a level below keeps a valid unit SBF less that bound (`Supply.level_after_server_valid`); a job below a `P = 5, Q = 2` server is bounded through aRSA (`Supply.ServerDemandExample`). The premises are on the instants the budget makes available to the server's level (at least `Q` per period) and those the server runs (at most `Q` per period); that an enforced, replenished budget gives the first while the server's work is pending is the realizer's reading, not proved here. Not told apart: deferrable and sporadic servers. The checker does not use this route."
+note = "A periodic server, a budget of `Q` instants in each period of `P` wherever in the period they fall, gives its level a supply whose every window of length `Δ` holds at least `serverSBF P Q Δ`, the least over the window's alignment to the periods (`Supply.server_window`); it is a valid, unit supply-bound function for aRSA in every busy interval (`Supply.server_sbf_valid`, `Supply.server_sbf_unit`) and at least `(Q/P)·(Δ − 2(P−Q))` (`Supply.server_sbf_linear`). A job under such a server is bounded through aRSA (`Supply.ServerExample`). Its other half, what it takes from the levels it preempts: a server that runs at most `Q` instants in each period, wherever they fall, which an enforced budget guarantees and which covers a deferrable server, runs at most `min Δ (⌈(Δ + P − Q)/P⌉·Q)` in any window of length `Δ`, the demand of a task of cost `Q`, period `P` and jitter `P − Q` (`Supply.server_demand_window`), so a level below keeps a valid unit SBF less that bound (`Supply.level_after_server_valid`); a job below a `P = 5, Q = 2` server is bounded through aRSA (`Supply.ServerDemandExample`). The premises are on the instants the budget makes available to the server's level (at least `Q` per period) and those the server runs (at most `Q` per period); that an enforced, replenished budget gives the first while the server's work is pending is the realizer's reading, not proved here. Not told apart: deferrable and sporadic servers. The checker does not use the server route. An enforced per-task budget isolates the other tasks: cut each budgeted job at its budget, and the run still keeps every executor rule when, past its budget, a job runs only while no other job of the core waits and takes no lock (`Check.truncate_obeysCut`), so format 23's answers, format 5's for the facts with every budget cleared, hold of the real run whatever the budgeted jobs cost; a budgeted task's own claim holds of its jobs within budget only (`Check.answerTaskTailRel_budget_sound`). A run whose budgeted task costs three times its budget on every job, demoted past it, meets every premise, and the other task keeps its bound (`Check.BudgetExample`). Demotion to a middle level and a budget that is replenished and resumed (`SCHED_DEADLINE`) are not covered by that route; the second is the periodic server above, with no format yet."
 evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_window" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_sbf_valid" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_sbf_linear" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.server_demand_window" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Rta.Supply.level_after_server_valid" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.truncate_obeysCut" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.answerTaskTailRel_budget_sound" },
 ]
 [property.static]
 status = "partial"
@@ -1223,10 +1225,24 @@ formats = [6, 7, 10, 18, 19, 20, 22]
 note = "an external input's stated bound; in a route, the route's claimed bound"
 
 [[fact_field]]
+key = "budget_enforced"
+class = "assumed"
+labelled = "echo"
+formats = [23]
+note = "every budget enforced: past its budget a job is stopped, or runs only while no other job of the core waits"
+
+[[fact_field]]
+key = "budget_enforced"
+class = "assumed"
+labelled = "input"
+formats = [5]
+note = "that every budget is enforced (format 23); stating it in format 5 is a decode error"
+
+[[fact_field]]
 key = "budgeted"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "whether a task runs under an executor budget"
 
 [[fact_field]]
@@ -1240,7 +1256,7 @@ note = "a pool job's burst size"
 key = "bursts"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "whether a task releases in bursts"
 
 [[fact_field]]
@@ -1268,7 +1284,7 @@ note = "a pool platform premise, interrupts kept off the pool's CPUs; no realize
 key = "cost"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
 realizer_monitor = [{ repo = "nano-ros", kind = "symbol", ref = "sched_context::record_overrun" }]
 note = "a task's worst-case execution time"
 
@@ -1436,7 +1452,7 @@ note = "interrupt sources charged"
 key = "jitter"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
 realizer_monitor = [{ repo = "nano-ros", kind = "monitor-key", ref = "release-jitter-runtime" }]
 note = "release jitter"
 
@@ -1457,7 +1473,7 @@ note = "chain legs assumed from a stated bound"
 [[fact_field]]
 key = "level"
 class = "probed"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
 probes = [{ repo = "nano-ros", kind = "symbol", ref = "nros_orchestration_ir::check_sched_task_priorities" }, { repo = "play_launch", kind = "symbol", ref = "sched::thread_deviations" }]
 note = "an executor level's OS priority: nano-ros refuses at build a priority the kernel does not have; play_launch reads the applied priority back"
 
@@ -1474,7 +1490,7 @@ key = "locks"
 path = "facts.locks"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "whether the core has locks"
 
 [[fact_field]]
@@ -1607,7 +1623,7 @@ note = "the span the clock's drift is stated over"
 key = "period"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
 note = "release spacing"
 
 [[fact_field]]
@@ -1670,7 +1686,7 @@ note = "a lock's protocol: ceiling, inherit or plain"
 key = "rank"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "the order within an executor level, stated by the plan"
 
 [[fact_field]]
@@ -1726,7 +1742,7 @@ note = "the silence the route starts at"
 key = "slot"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "each task's shared slot"
 
 [[fact_field]]
@@ -1747,14 +1763,14 @@ note = "whether a task self-suspends; in formats 11 and 14 a pool platform premi
 key = "suspends"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 18, 19, 20, 21, 22, 23]
 note = "whether a task self-suspends; in formats 11 and 14 a pool platform premise, echoed under `premises`"
 
 [[fact_field]]
 key = "tail"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "whether callbacks have tails"
 
 [[fact_field]]
@@ -1768,7 +1784,7 @@ note = "per-level or per-task tail cost"
 key = "threshold"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "the level a started callback holds, stated by the plan"
 
 [[fact_field]]
@@ -1803,7 +1819,7 @@ note = "timer facts a route assumes"
 key = "waits"
 class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22, 23]
 note = "whether a task waits on another"
 
 [[fact_field]]

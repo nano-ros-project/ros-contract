@@ -4,6 +4,7 @@ import RlmProofs.Check.Tail
 import RlmProofs.Check.OwnTail
 import RlmProofs.Check.OwnTailBursts
 import RlmProofs.Check.Releases
+import RlmProofs.Check.Budget
 import RlmProofs.Check.SystemRuns
 import RlmProofs.Check.SystemJoint
 import RlmProofs.Check.StreamTreeCheck
@@ -223,18 +224,21 @@ structure Decoded where
   claimed : Array (Nat × Nat)
   /-- Format 8: one line per `twca` block. -/
   twca : Array Json := #[]
+  /-- Format 23: every budget stated enforced, so a `bounded` echoes it. -/
+  enforced : Bool := false
 
 /-- One case's line: its facts and claims, and the answer each claim gets
 with the releases a system gives. -/
 def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   let id ← field j "" "id"
   let fmt ← nat j "" "format"
-  unless fmt == 1 || fmt == 2 || fmt == 3 || fmt == 4 || fmt == 5 || fmt == 8 do
+  unless fmt == 1 || fmt == 2 || fmt == 3 || fmt == 4 || fmt == 5 || fmt == 8 || fmt == 23 do
     throw s!"format: {fmt} is not a format this checker knows"
   if inSystem && fmt != 5 then
     throw s!"format: a case of a system is format 5, not {fmt}"
   -- Format 8 (rlm #32) is format 5 plus a `twca` block on any claim.
-  let fmt5 := fmt == 5 || fmt == 8
+  -- Format 23 (ros-contract #35, P7) is format 5 plus `facts.budget_enforced`.
+  let fmt5 := fmt == 5 || fmt == 8 || fmt == 23
   let facts ← field j "" "facts"
   -- A serialised core of a multi-threaded executor (rlm #172) is judged as
   -- the core it is only once the reduction is proved; until then a case that
@@ -409,6 +413,17 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
         let (b, stated) ← twcaBlock n tj s!"{p}twca."
         blocks := blocks.push (⟨t, ht⟩, b, stated)
     else throw s!"claims[{k}].task: {t} is not < {n}"
+  -- Format 23 (ros-contract #35, P7): `facts.budget_enforced`, that every
+  -- budget is enforced. The claims are then answered with every budget
+  -- cleared (`CoreFacts.unbudgeted`), sound by `answerTaskTailRel_budget_sound`,
+  -- which covers `check: "answer"` with `r_ends: "tail"` only.
+  let enforced ← optBool facts "facts." "budget_enforced"
+  if enforced.isSome && fmt != 23 then
+    throw s!"facts.budget_enforced: format {fmt} has no budget enforcement; state format 23"
+  let enforced := enforced == some true
+  if enforced && (all || toCallback) then
+    throw "facts.budget_enforced: judged with check \"answer\" and r_ends \"tail\" only"
+  let f : CoreFacts n := if enforced then f.unbudgeted else f
   -- The answers, with the releases `rel` a caller gives (format 5 only).
   let at? (m : Nat) : Option TaskIn := if h : m < n then some (get ⟨m, h⟩) else none
   let stated (m : Nat) : Bool := ((at? m).map (·.releases)).getD false
@@ -456,10 +471,19 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
     twca
     stream := fun m => ((at? m).map (·.stream)).getD false
     answers
-    claimed }
+    claimed
+    enforced }
 
 def line (id : Json) (m : Nat) (a : Answer) : Json :=
   Json.mkObj [("id", id), ("task", Json.num m), ("answer", answerJson a)]
+
+/-- A format-23 claim's line: a `bounded` answer echoes the enforcement it
+assumed. -/
+def lineEnforced (id : Json) (m : Nat) (a : Answer) : Json :=
+  match a with
+  | .bounded => Json.mkObj [("id", id), ("task", Json.num m), ("answer", answerJson a),
+      ("assumed", Json.mkObj [("budget_enforced", true)])]
+  | _ => line id m a
 
 /-- A format-11 pool, decoded (`RtaCheck.check.poolParse`). -/
 structure PoolParsed where
@@ -488,7 +512,8 @@ def check (line' : String) : Decode (Json × Array Json) := do
   if (j.getObjValAs? Nat "format").toOption == some 11 then return ← checkPool j
   if (j.getObjValAs? Nat "format").toOption == some 14 then return ← checkBelow j
   let d ← decode j false
-  pure (d.id, (d.answers d.stated).map (fun (m, a) => line d.id m a) ++ d.twca)
+  pure (d.id, (d.answers d.stated).map (fun (m, a) =>
+    if d.enforced then lineEnforced d.id m a else line d.id m a) ++ d.twca)
 where
   /-- Format 6 (rlm #165): a system of format-5 cases and its streams. Each
   case is answered with the releases stated proved and those of the streams
