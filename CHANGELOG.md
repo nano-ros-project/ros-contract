@@ -8,6 +8,21 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.103 (unreleased)
 
+- **The middleware's lock facts per RMW** (#250, grammar only).
+  `measured.<target>.middleware_lock_sites.<rmw>`: `protocol` (`value` and
+  `by`: "stock" or the interposer that makes it true), `nested`, `build` (the
+  RMW's version and a content hash, since a `<library>+<site>` key is stable
+  only within one build), and `locks`, each with an optional `ceiling` (under
+  `ceiling` only) and its takers by role: `executor` or a role of
+  `middleware_tasks.<rmw>`, each with its `section`. It is a new key beside the
+  bare `middleware_locks` term, which stays for one release; where both are
+  stated, a consumer reads the table. The participant ceiling and the
+  graph-change curve are deployment requirements and are not target facts.
+- **`measured.<target>.clock.cost_skew`** (play_launch #680): the most the
+  clock costs are measured on and the case's clock differ in rate, per
+  second. `clock.drift` is now documented as including slewing
+  (play_launch #707).
+
 - **A detector counts only where it starts the reaction** (#249, register
   K60). `consequence::detection_ms` and `detection_charge` count the QoS
   deadline and lease only under `fault_reaction.mechanism: qos`, as

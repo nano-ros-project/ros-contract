@@ -2662,6 +2662,12 @@ pub const FIELDS: &[Field] = &[
         "M.middleware_tasks (since v0.3.102, rlm #171): `<rmw>` -> `<role>` -> `{ match, count, unit, cost, releases }`, middleware threads stated as tasks. `<rmw>` is the RMW implementation (`rmw_cyclonedds_cpp`), `<role>` a name the realizer chooses. Each matched thread is a task of its process's level on that CPU, replacing that process's share of `middleware_threads`, and is named among the takers of the process's middleware locks (protocol `plain`, the single-level plain lock of rlm #138). The realizer observes and echoes its premises: no blocking or suspending call while a middleware lock is held; every thread seen taking the lock is a stated task; every taker is pinned to that CPU at the process's level; each hold begins and ends inside one job. A different thread count at run time is a violated premise. Every duration under it is a term with its provenance. Grammar only: a realizer states this or `middleware_threads` for a process's threads (both double-counts, pessimistic, not refused); the check, derive and certificate semantics come later.",
     ),
     live(
+        "middleware_lock_sites",
+        Context::HostMeasured,
+        Kind::Fact,
+        "M.middleware_lock_sites (since v0.3.103, rlm #250): `<rmw>` -> `{ protocol: { value, by }, nested?, build: { version, hash }, locks }`, the facts a single-level lock (rlm #138) rests on for that RMW's middleware locks. `protocol.value` is `plain`, `ceiling`, `stack`, `inherit` or `none`, a fact of the target: `by` is `\"stock\"` (from the libraries' own source at the stated build) or the name and version of the interposer that makes it true, whose loading the run observes. `nested` absent is unknown, and a certificate then states no single-level lock. `build` names the RMW's version and a content hash of the libraries: a lock key `<library>+<site>` is stable only within one build, and a realizer that finds a different library treats these facts as unknown. `locks`: `<library>+<site>` -> `{ ceiling?, takers }`, `ceiling` only under `ceiling`; `takers`: a role -> `{ section }`, the role `executor` or a role of `middleware_tasks.<rmw>` (any other is refused), the section a cost term. The participant ceiling and the graph-change curve are deployment requirements, not target facts, and are not here. Where this and the bare `middleware_locks` are both stated, a consumer reads this and ignores the bare term, with a warning. Grammar only: the check, derive and certificate semantics come later.",
+    ),
+    live(
         "overheads",
         Context::HostMeasured,
         Kind::Fact,
@@ -3398,6 +3404,7 @@ pub const SINCE: &[(Context, &str, &str)] = &[
     (Context::HostTransport, "run", "0.3.94"),
     (Context::RealizationMiddleware, "transport", "0.3.94"),
     (Context::HostMeasured, "middleware_tasks", "0.3.102"),
+    (Context::HostMeasured, "middleware_lock_sites", "0.3.103"),
     (Context::HostMiddlewareTask, "match", "0.3.102"),
     (Context::HostMiddlewareTask, "count", "0.3.102"),
     (Context::HostMiddlewareTask, "unit", "0.3.102"),

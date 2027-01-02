@@ -281,6 +281,18 @@ pub const HOST_FACTS: &[HostFact] = &[
         "measured.middleware_tasks.<rmw>.<role>.releases.extra.jitter",
         Role::Cost,
     ),
+    // the middleware's lock facts per RMW (rlm #250): a lock keyed by its
+    // `<library>+<site>`, its takers by role
+    fact(
+        "M.middleware_lock_sites",
+        "measured.middleware_lock_sites.<rmw>",
+        Role::Group,
+    ),
+    fact(
+        "M.middleware_lock_sites.section",
+        "measured.middleware_lock_sites.<rmw>.locks.<key>.takers.<role>.section",
+        Role::Cost,
+    ),
     // overheads (3.3)
     fact("M.ovh.release", "measured.overheads.release", Role::Cost),
     fact(
@@ -343,6 +355,7 @@ pub const HOST_FACTS: &[HostFact] = &[
         Role::Cost,
     ),
     fact("M.clock.drift", "measured.clock.drift", Role::Cost),
+    fact("M.clock.cost_skew", "measured.clock.cost_skew", Role::Cost),
     fact(
         "M.clock.granularity",
         "measured.clock.granularity",
@@ -1043,6 +1056,14 @@ pub struct HostTerms {
     /// process's share of `middleware_threads`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub middleware_tasks: BTreeMap<String, BTreeMap<String, MiddlewareTask>>,
+    /// M.middleware_lock_sites (rlm #250): `<rmw>` -> the facts a
+    /// single-level lock rests on for that RMW's middleware locks: their
+    /// protocol and what makes it true, nesting, the build they were
+    /// measured on, and each lock's takers by role. Where this and the bare
+    /// `middleware_locks` are both stated, a consumer reads this and ignores
+    /// the bare term, with a warning.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub middleware_lock_sites: BTreeMap<String, MiddlewareLockSites>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overheads: Option<Overheads>,
     /// M.reservation_partition.
@@ -1088,13 +1109,24 @@ pub struct MonitorLags {
 #[serde(deny_unknown_fields)]
 pub struct ClockError {
     /// The most the clock gains or loses per second of real time, as a
-    /// duration (50us is 50 ppm). Less than 1s.
+    /// duration (50us is 50 ppm), slewing included: a clock the system
+    /// slews (Linux `CLOCK_MONOTONIC` under NTP or chrony) can move at the
+    /// slew limit, not only at its residual error (play_launch #707). Less
+    /// than 1s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drift: Option<Term>,
     /// The clock's reading step: a reading is the true local time
     /// truncated by at most this much.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub granularity: Option<Term>,
+    /// M.clock.cost_skew (play_launch #680): the most the clock costs are
+    /// measured on (a thread CPU-time clock) and this clock can differ in
+    /// rate, per second, as `drift` is. A stated term names the
+    /// configuration that bounds it (chrony `maxslewrate`, a fixed tick); a
+    /// measured one gives its window. Unstated, a case in this clock cannot
+    /// use costs from the other without an assumption that names both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_skew: Option<Term>,
 }
 
 /// One interrupt source: a sporadic task above every level. `name` is
@@ -1505,6 +1537,136 @@ pub struct MiddlewareTask {
     pub cost: Term,
     /// How jobs are released.
     pub releases: TaskReleases,
+}
+
+/// `measured.<target>.middleware_lock_sites.<rmw>` (rlm #250): the facts a
+/// single-level lock (#138) rests on, for one RMW's middleware locks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MiddlewareLockSites {
+    /// The locks' protocol, and what makes it true.
+    pub protocol: LockProtocolFact,
+    /// Whether a thread takes one of these locks while holding another.
+    /// Absent: unknown, and a certificate states no single-level lock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nested: Option<bool>,
+    /// The build the lock keys were read from. A `<library>+<site>` key is
+    /// stable only within one build, so a realizer that finds a different
+    /// library at run time treats these facts as unknown.
+    pub build: LockBuild,
+    /// `<library>+<site>` -> the lock.
+    pub locks: BTreeMap<String, MiddlewareLockSite>,
+}
+
+/// `protocol` of a middleware lock table: a fact of the target, since it is
+/// the mutex implementation the binary links.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockProtocolFact {
+    pub value: MiddlewareLockProtocol,
+    /// `"stock"`, where the value comes from the libraries' own source at
+    /// the stated build, or the name and version of the interposer that
+    /// makes it true. That an interposer is loaded is a premise the run
+    /// observes.
+    pub by: String,
+}
+
+/// The protocol of a middleware lock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MiddlewareLockProtocol {
+    /// A plain mutex (stock Fast DDS, Cyclone DDS, rcl and rmw).
+    Plain,
+    /// A priority ceiling.
+    Ceiling,
+    /// A stack resource policy.
+    Stack,
+    /// Priority inheritance.
+    Inherit,
+    /// No lock protocol at all.
+    None,
+}
+
+/// `build` of a middleware lock table: the libraries the keys were read on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockBuild {
+    /// The RMW's version.
+    pub version: String,
+    /// A content hash of the libraries the keys name.
+    pub hash: String,
+}
+
+/// One middleware lock: its ceiling and its takers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MiddlewareLockSite {
+    /// Under protocol `ceiling` only; absent, its most urgent taker's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ceiling: Option<u32>,
+    /// A role -> its hold. A role is `executor` (the process's executor
+    /// thread) or a role of `middleware_tasks.<rmw>`; the realizer expands
+    /// it per process.
+    pub takers: BTreeMap<String, LockTaker>,
+}
+
+/// One taker of a middleware lock.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockTaker {
+    /// The longest the role holds the lock, a cost term.
+    pub section: Term,
+}
+
+impl MiddlewareLockSites {
+    /// The rules beyond the shape, as written at `at`
+    /// (`measured.<target>.middleware_lock_sites.<rmw>`): `by` and the
+    /// build named, at least one lock, each with a taker, every taker
+    /// `executor` or a role `has_role` knows (the RMW's `middleware_tasks`),
+    /// each section a cost term, and a ceiling only under `ceiling`.
+    pub fn check(&self, at: &str, has_role: impl Fn(&str) -> bool) -> Result<(), String> {
+        const P: &str = "measured.middleware_lock_sites.<rmw>.locks.<key>.takers.<role>.section";
+        if self.protocol.by.trim().is_empty() {
+            return Err(format!(
+                "`{at}.protocol.by` is empty: say \"stock\" or name the interposer"
+            ));
+        }
+        if self.build.version.trim().is_empty() || self.build.hash.trim().is_empty() {
+            return Err(format!(
+                "`{at}.build` needs a version and a hash: a lock key is stable only within one build"
+            ));
+        }
+        if self.locks.is_empty() {
+            return Err(format!("`{at}.locks` states no lock: drop the table"));
+        }
+        for (key, lock) in &self.locks {
+            let here = format!("{at}.locks.{key}");
+            if key.trim().is_empty() {
+                return Err(format!("`{at}.locks` names an empty lock key"));
+            }
+            if lock.ceiling.is_some() && self.protocol.value != MiddlewareLockProtocol::Ceiling {
+                return Err(format!(
+                    "`{here}.ceiling` is stated under a protocol other than `ceiling`"
+                ));
+            }
+            if lock.takers.is_empty() {
+                return Err(format!(
+                    "`{here}.takers` is empty: a lock nobody takes states nothing"
+                ));
+            }
+            for (role, t) in &lock.takers {
+                if role != "executor" && !has_role(role) {
+                    return Err(format!(
+                        "`{here}.takers.{role}` is neither `executor` nor a role of this RMW's \
+                         `middleware_tasks`"
+                    ));
+                }
+                t.section
+                    .check(P, &format!("{here}.takers.{role}.section"))?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// `match` of a middleware task: how its threads are found. Only `comm`
@@ -1931,6 +2093,18 @@ impl HostTerms {
                 task.check(&at(&format!("middleware_tasks.{rmw}.{role}")))?;
             }
         }
+        for (rmw, sites) in &self.middleware_lock_sites {
+            if rmw.trim().is_empty() {
+                return Err(format!(
+                    "`{}` names an empty RMW",
+                    at("middleware_lock_sites")
+                ));
+            }
+            let roles = self.middleware_tasks.get(rmw);
+            sites.check(&at(&format!("middleware_lock_sites.{rmw}")), |r| {
+                roles.is_some_and(|m| m.contains_key(r))
+            })?;
+        }
         if let Some(p) = &self.reservation_partition
             && p.cores == 0
         {
@@ -1969,7 +2143,11 @@ impl HostTerms {
             }
         }
         if let Some(c) = &self.clock {
-            for (key, t) in [("drift", &c.drift), ("granularity", &c.granularity)] {
+            for (key, t) in [
+                ("drift", &c.drift),
+                ("granularity", &c.granularity),
+                ("cost_skew", &c.cost_skew),
+            ] {
                 if let Some(t) = t {
                     t.check(
                         &format!("measured.clock.{key}"),
@@ -2724,6 +2902,75 @@ mod tests {
         assert!(e.contains("states no role"), "{e}");
     }
 
+    /// `measured.<target>.middleware_lock_sites` (rlm #250) and
+    /// `clock.cost_skew` (play_launch #680): read, every taker checked
+    /// against the RMW's roles, a ceiling only under `ceiling`, and the
+    /// build and `by` required.
+    #[test]
+    fn a_target_states_its_middleware_lock_sites() {
+        use serde_json::json;
+        let sec = |v: &str| json!({ "section": { "max": v, "source": "measured", "n": 900, "run": "run-9" } });
+        let tasks = json!({ "rmw_cyclonedds_cpp": { "recv_unicast": {
+            "match": { "comm": "recvUC" }, "count": 1, "unit": "receive",
+            "cost": { "max": "40us", "source": "measured", "n": 5000, "run": "run-7" },
+            "releases": { "per_message": true } } } });
+        let sites = |takers: serde_json::Value, proto: &str, ceiling: Option<u32>| {
+            let mut lock = json!({ "takers": takers });
+            if let Some(c) = ceiling {
+                lock["ceiling"] = json!(c);
+            }
+            json!({ "middleware_tasks": tasks.clone(), "middleware_lock_sites": { "rmw_cyclonedds_cpp": {
+                "protocol": { "value": proto, "by": "stock" }, "nested": false,
+                "build": { "version": "0.10.5", "hash": "sha256:ab12" },
+                "locks": { "libddsc.so+0x1a2b3": lock } } },
+                "clock": { "cost_skew": { "max": "500us", "source": "stated",
+                                          "run": "chrony maxslewrate 500" } } })
+        };
+        let h = terms(sites(
+            json!({ "executor": sec("40us"), "recv_unicast": sec("30us") }),
+            "plain",
+            None,
+        ))
+        .unwrap();
+        let t = &h.middleware_lock_sites["rmw_cyclonedds_cpp"];
+        assert_eq!(t.protocol.value, MiddlewareLockProtocol::Plain);
+        assert_eq!(t.nested, Some(false));
+        let lock = &t.locks["libddsc.so+0x1a2b3"];
+        assert_eq!(
+            lock.takers["recv_unicast"].section.bound(Role::Cost),
+            Some(Duration::from_micros(30))
+        );
+        assert_eq!(
+            h.clock
+                .as_ref()
+                .and_then(|c| c.cost_skew.as_ref())
+                .and_then(|t| t.bound(Role::Cost)),
+            Some(Duration::from_micros(500))
+        );
+        let e = terms(sites(
+            json!({ "recv_multicast": sec("30us") }),
+            "plain",
+            None,
+        ))
+        .unwrap_err();
+        assert!(e.contains("neither `executor` nor a role"), "{e}");
+        let e = terms(sites(json!({ "executor": sec("30us") }), "plain", Some(30))).unwrap_err();
+        assert!(e.contains("protocol other than `ceiling`"), "{e}");
+        terms(sites(
+            json!({ "executor": sec("30us") }),
+            "ceiling",
+            Some(30),
+        ))
+        .unwrap();
+        let mut no_build = sites(json!({ "executor": sec("30us") }), "plain", None);
+        no_build["middleware_lock_sites"]["rmw_cyclonedds_cpp"]["build"]["hash"] = json!("");
+        assert!(
+            terms(no_build)
+                .unwrap_err()
+                .contains("needs a version and a hash")
+        );
+    }
+
     /// The byte-size grammar: a whole number, an optional ASCII space, and
     /// B, KiB or MiB; written back in the largest unit that divides it.
     #[test]
@@ -3022,7 +3269,11 @@ mod tests {
                     "cost": term,
                     "releases": { "per_message": true, "extra": { "period": sp, "jitter": term } } },
                 "events": { "match": { "comm": "tev" }, "count": 1, "unit": "timer",
-                    "cost": term, "releases": { "period": sp, "jitter": term } } } }
+                    "cost": term, "releases": { "period": sp, "jitter": term } } } },
+            "middleware_lock_sites": { "rmw_cyclonedds_cpp": {
+                "protocol": { "value": "plain", "by": "stock" }, "nested": false,
+                "build": { "version": "0.10.5", "hash": "h" },
+                "locks": { "libddsc.so+0x1": { "takers": { "executor": { "section": term } } } } } }
         }))
         .unwrap();
         let r = serde_json::to_value(&req).unwrap();
