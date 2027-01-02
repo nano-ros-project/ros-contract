@@ -74,7 +74,7 @@ theorem silence_route_reacts {σ : Trace} {H : HazardName} {ftti settle : Nat}
     (genuine : ∀ κ, (∃ st, ss[s]? = some st ∧ boundT cs ss st.consumer = some κ) →
       ∀ z, credit z = true → start ≤ z → ∃ x, arr x ∧ x ≤ z ∧ z ≤ x + κ)
     (before : ∀ x, arr x → start ≤ x)
-    (within : ∀ x, arr x → x < t_f ∨ x ≤ t_f + Dlate) (started : start ≤ t_f + Dlate)
+    (within : ∀ x, arr x → x ≤ t_f + Dlate) (started : start ≤ t_f + Dlate)
     (noEarly : ∀ a, relT cs run wd a < t_f →
       ¬ Reports (wdMon cs run wd credit start B A) k (relT cs run wd a))
     {fin : EndpointName} (hfin : fin ∈ N.outs (lastS ss cc kc wd hops))
