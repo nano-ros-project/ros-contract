@@ -55,6 +55,7 @@ import RlmProofs.Link.SampledCheck
 import RlmProofs.Link.SampledExample
 import RlmProofs.Link.CurveExample
 import RlmProofs.Link.Silence
+import RlmProofs.Link.SilenceArrival
 import RlmProofs.Link.SilenceExample
 import RlmProofs.Rta.Levels
 import RlmProofs.Rta.Counting
