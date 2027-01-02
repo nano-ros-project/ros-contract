@@ -496,6 +496,41 @@ The `curve-` cases show a certified route through a cache and a curve hop,
 a route of one curve hop, one over its bound, each fault and the decode
 errors.
 
+**A service call with timeout and retry in format 5** (#35, P4e) needs no
+format of its own. A client with `timeout` `τ` and `on_timeout.retry
+{attempts, backoff}` `b` makes `r + 1` attempts, `r = attempts − 1`. State
+the **server callback as `r + 1` tasks**, one per attempt `j`, on the
+server's level with **equal ranks** (the executor may serve them in any
+order, FIFO included), each with the callback's `cost`, the client's
+`period` `T`, and `jitter` `J + j·s`:
+
+- `J` is the spread of the first attempt's **arrival at the server** after
+  the call's nominal release, transport latency and its variation included,
+  not the client's release jitter alone. The same spread holds of every
+  attempt.
+- `s` bounds the gap between two sends: `τ + b + d`, with `d` the most the
+  client's retry dispatch can lag its timer (the client callback's own
+  response or timer latency). The client states its own `d`; it is 0 only
+  where that is argued. A retry sent earlier is harmless; a later one breaks
+  the jitter.
+- **Duplicates are charged.** An attempt that timed out at the client but
+  reached the server still runs, and so does its retry. Only an attempt the
+  client never sent, because an earlier one was answered, is a job of cost 0
+  at its nominal release. A retry is sound only on an `idempotent` server
+  (`call-retry-not-idempotent`).
+
+Then a `bounded` of attempt `j` from the nominal release, `R_j`, holds of
+every attempt of every call, and the server's `max_response` under retry is
+the largest `R_j` (`Check/Retry.lean`, `retry_response`;
+`RetryArrivals.attempt` is the release premise each attempt task meets). The
+attempts charge another task at most the retrying client's arrival curve,
+`Σ_j η(T, J + j·s, Δ)·C ≤ (r + 1)·η(T, J + r·s, Δ)·C` (`retry_demand`).
+From the first send, the success branch is done by `r·s + max_response`,
+which is within the failure branch's charge `attempts·τ + (attempts − 1)·(b +
+d)` exactly when `max_response ≤ τ` (`retry_within_route_charge`). With
+`d = 0` that charge is the contract's `timeout × attempts + backoff ×
+(attempts − 1)`; with `d > 0` the route charge must carry `d` per retry.
+
 **Format 23** (#35, P7) is format 5 plus one optional field,
 `facts.budget_enforced`, a `bool`: **every budget of the core is enforced**.
 Past its budget, a budgeted task's job is stopped, or runs only while no

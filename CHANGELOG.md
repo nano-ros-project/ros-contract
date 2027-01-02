@@ -24,6 +24,20 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   three times its budget and the premises hold. Six golden cases. The
   cert crate reads, writes and (with `check`) answers format 23 too.
 
+- **A service call with timeout and retry** (P4e, #35). `Check/Retry.lean`:
+  the server callback is stated in format 5 as one task per attempt, on its
+  level with equal ranks, attempt `j` with jitter `J + j·s` (`J` the first
+  attempt's arrival spread at the server, `s = timeout + backoff + d`, `d`
+  the client's retry dispatch lag). `retry_demand` bounds what the attempts
+  charge another task by the retrying client's arrival curve
+  `(r + 1)·η(T, J + r·s, Δ)·C`; `retry_response` gives the server's
+  `max_response` under retry as the largest attempt bound; and
+  `retry_within_route_charge` shows the success branch is within the
+  failure branch's charge exactly when `max_response ≤ timeout`, which is
+  the contract's route charge when `d = 0`. A timed-out attempt that reached
+  the server is charged with its retry. No new format: the format document
+  says what to state.
+
 - **Every fact an rta-check certificate uses is labelled** (C1, #33).
   `docs/design/guarantees.toml` gains a fact-field table. Each key the
   decoder reads is structural or has a row, and each row is `monitored`
