@@ -8,6 +8,17 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.103 (unreleased)
 
+- **Across a mode change** (P1b, #35). `Check/ModeChange.lean`: a run
+  across a mode change is a run of the union core, so format 5's check of
+  the union's facts bounds every job across the transient for any offset,
+  asynchronous included. From an idle instant, the check of the new mode's
+  facts alone (an old task at cost 0) bounds every job released from it:
+  `restart_sound` and `answerTaskTailRel_restart_sound`, through the run
+  restarted at that instant (`restart_obeysCut`).
+  `Check/ModeChangeExample.lean` is a run in which the new mode's bound holds
+  where the union's does not. No new format: the format document says which
+  format 5 facts to state.
+
 - **Format 23: an enforced budget isolates the other tasks** (P7, #35).
   A core whose budgets are enforced (`facts.budget_enforced: true`; past
   its budget a job is stopped, or runs only while no other job of the core

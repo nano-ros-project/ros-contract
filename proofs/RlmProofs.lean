@@ -95,6 +95,8 @@ import RlmProofs.Check.PlainLockExample
 import RlmProofs.Check.Releases
 import RlmProofs.Check.Budget
 import RlmProofs.Check.BudgetExample
+import RlmProofs.Check.ModeChange
+import RlmProofs.Check.ModeChangeExample
 import RlmProofs.Check.RouteArrivals
 import RlmProofs.Check.System
 import RlmProofs.Check.SystemRuns
