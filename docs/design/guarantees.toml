@@ -695,7 +695,7 @@ evidence = [
 ]
 [property.static]
 status = "partial"
-note = "rlm publishes reference trace cases with expected verdicts. play_launch's outage, availability, lossless, rate and miss monitors give rlm's verdict on every case; nano-ros's monitor is tested against the min_rate cases only. Monitors with no reference trace, and the time to detect, are not covered."
+note = "rlm publishes reference trace cases with expected verdicts. play_launch's outage, availability, lossless, rate and miss monitors give rlm's verdict on every case; nano-ros's monitor is tested against the min_rate cases only. Monitors with no reference trace, and the time to detect, are not covered. The fact-field table below labels every fact an rta-check certificate can use, checked against the decoder and the golden corpus both ways: each is monitored (a Lean monitor theorem), probed (a realizer checks it at build or launch) or assumed, labelled either by the answer's `assumed` echo or as an input field of the case the certificate carries. So every fact is labelled, which is what C1 asks of a fact no monitor observes. What is not yet proved is a Lean monitor for most inputs (ros-contract #242, cost and release jitter first)."
 evidence = [
   { repo = "rlm", kind = "symbol", ref = "trace_cases" },
   { repo = "play_launch", kind = "test", ref = "rlm_trace_conformance" },
@@ -1091,3 +1091,718 @@ note = "play_launch counts events dropped from a full ring buffer, as a lower bo
 evidence = [
   { repo = "play_launch", kind = "symbol", ref = "drop_counter::dropped_count" },
 ]
+
+# C1 (#33): every fact an rta-check certificate can use, and how it is labelled.
+# `check_guarantees` checks this table against the keys the decoder reads
+# (proofs/RtaCheck.lean) and the golden corpus, both ways. A class is one of
+# monitored (a Lean monitor theorem), probed (a realizer checks it at build or
+# launch) or assumed, labelled by `echo` (named under `assumed` in the answer)
+# or as an `input` (a field of the case the certificate carries).
+
+[fact_fields]
+structural = [
+  "K",
+  "R",
+  "blocking",
+  "cache",
+  "cache_streams",
+  "case",
+  "cases",
+  "chains",
+  "check",
+  "claim",
+  "claims",
+  "clock",
+  "cluster",
+  "consumer",
+  "core",
+  "curve",
+  "curve_streams",
+  "deadline",
+  "distro",
+  "endpoint",
+  "ends",
+  "entry",
+  "executor",
+  "facts",
+  "format",
+  "found",
+  "from",
+  "from_out",
+  "hops",
+  "id",
+  "implementation",
+  "in",
+  "jobs",
+  "legs",
+  "length",
+  "lock",
+  "lock_facts",
+  "max",
+  "max_consecutive",
+  "miss",
+  "name",
+  "omega",
+  "origin",
+  "pinned_by",
+  "pool",
+  "producer",
+  "r_ends",
+  "reduction",
+  "requests",
+  "root",
+  "route",
+  "routes",
+  "s",
+  "silence",
+  "start",
+  "starts",
+  "stream",
+  "streams",
+  "tail_lock",
+  "takers",
+  "task",
+  "tasks",
+  "test",
+  "thread",
+  "timer",
+  "trees",
+  "twca",
+  "value",
+  "version",
+  "y",
+]
+
+[[fact_field]]
+key = "above"
+class = "assumed"
+labelled = "input"
+formats = [11, 14]
+note = "work above a claim's level in any window"
+
+[[fact_field]]
+key = "above_bounds"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = "bounds of work above the claim"
+
+[[fact_field]]
+key = "allowance"
+class = "assumed"
+labelled = "input"
+formats = [20]
+note = "a silence's first-gap discovery allowance"
+
+[[fact_field]]
+key = "base_jitter"
+class = "assumed"
+labelled = "input"
+formats = [4, 5]
+note = "a set_late task's release jitter before its late section"
+
+[[fact_field]]
+key = "best"
+class = "assumed"
+labelled = "echo"
+formats = [6, 13]
+note = "a stream's stated best-case response"
+
+[[fact_field]]
+key = "best"
+class = "assumed"
+labelled = "input"
+formats = [7, 10, 18, 19, 20, 21, 22]
+note = "a stream's stated best-case response"
+
+[[fact_field]]
+key = "bound"
+class = "assumed"
+labelled = "input"
+formats = [6, 7, 10, 18, 19, 20, 22]
+note = "an external input's stated bound; in a route, the route's claimed bound"
+
+[[fact_field]]
+key = "budgeted"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "whether a task runs under an executor budget"
+
+[[fact_field]]
+key = "burst"
+class = "assumed"
+labelled = "input"
+formats = [11]
+note = "a pool job's burst size"
+
+[[fact_field]]
+key = "bursts"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "whether a task releases in bursts"
+
+[[fact_field]]
+key = "ceiling"
+class = "assumed"
+labelled = "input"
+formats = [2, 3, 4, 21]
+note = "a ceiling lock's ceiling"
+
+[[fact_field]]
+key = "clock"
+class = "assumed"
+labelled = "echo"
+formats = [20]
+note = "the receiver clock"
+
+[[fact_field]]
+key = "confined"
+class = "assumed"
+labelled = "input"
+formats = [11, 14]
+note = "a pool platform premise (interrupts kept off the pool's CPUs), echoed as a group under `premises` in format 11; no realizer probe is cited"
+
+[[fact_field]]
+key = "cost"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+realizer_monitor = [{ repo = "nano-ros", kind = "symbol", ref = "sched_context::record_overrun" }]
+note = "a task's worst-case execution time"
+
+[[fact_field]]
+key = "count"
+class = "assumed"
+labelled = "input"
+formats = [15, 16, 17]
+note = "how often a lock request is made"
+
+[[fact_field]]
+key = "cpu"
+class = "assumed"
+labelled = "echo"
+formats = [14]
+note = "a pool job's CPU; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "cpu"
+class = "probed"
+formats = [11]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::read_affinity" }]
+note = "a pool job's CPU; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "cpus"
+class = "probed"
+formats = [9, 12, 15, 16, 17]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::read_affinity" }]
+note = "a cluster's CPU count; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "dispatch"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = "the pool's dispatch rule, pinned by a realizer test (`pinned_by`)"
+
+[[fact_field]]
+key = "dispatch"
+class = "assumed"
+labelled = "input"
+formats = [14]
+note = "the pool's dispatch rule, pinned by a realizer test (`pinned_by`)"
+
+[[fact_field]]
+key = "dmax"
+class = "assumed"
+labelled = "echo"
+formats = [6, 7, 10, 13, 18, 19, 20, 22]
+note = "a stream's greatest delivery delay"
+
+[[fact_field]]
+key = "dmax"
+class = "assumed"
+labelled = "input"
+formats = [21]
+note = "a stream's greatest delivery delay"
+
+[[fact_field]]
+key = "dmin"
+class = "assumed"
+labelled = "echo"
+formats = [6, 7, 10, 13, 18, 19, 20, 22]
+note = "a stream's least delivery delay"
+
+[[fact_field]]
+key = "dmin"
+class = "assumed"
+labelled = "input"
+formats = [21]
+note = "a stream's least delivery delay"
+
+[[fact_field]]
+key = "drift"
+class = "assumed"
+labelled = "input"
+formats = [19, 20]
+host_fact = "M.clock.drift"
+note = "the receiver clock's drift"
+
+[[fact_field]]
+key = "envelope"
+class = "assumed"
+labelled = "echo"
+formats = [22]
+note = "the consumer's stated releases count the producer's messages"
+
+[[fact_field]]
+key = "fifo"
+class = "probed"
+formats = [11, 14]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::thread_deviations" }]
+note = "a pool platform premise, SCHED_FIFO, also echoed as a group under `premises` in format 11; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "granularity"
+class = "assumed"
+labelled = "input"
+formats = [19, 20]
+host_fact = "M.clock.granularity"
+note = "the receiver clock's granularity"
+
+[[fact_field]]
+key = "handoff"
+path = "assumed.handoff"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = ""
+
+[[fact_field]]
+key = "handoff"
+path = "facts.tail_lock.handoff"
+class = "assumed"
+labelled = "input"
+formats = [4]
+note = "whether letting the tail lock go hands it over"
+
+[[fact_field]]
+key = "handoff"
+path = "facts.pool.handoff"
+class = "assumed"
+labelled = "input"
+formats = [14]
+note = "the pool's hand-off cost"
+
+[[fact_field]]
+key = "hold"
+path = "facts.tail_lock.hold"
+class = "assumed"
+labelled = "input"
+formats = [4]
+note = "whether a tail holds its lock per piece or for the whole tail"
+
+[[fact_field]]
+key = "hold"
+path = "facts.tasks[].requests[].hold"
+class = "assumed"
+labelled = "input"
+formats = [15, 16, 17]
+note = "a lock request's hold time"
+
+[[fact_field]]
+key = "hold_resumes_on_event"
+class = "assumed"
+labelled = "echo"
+formats = [15]
+note = "a lock hold resumes on an event"
+
+[[fact_field]]
+key = "hold_resumes_on_event"
+class = "assumed"
+labelled = "input"
+formats = [16, 17]
+note = "a lock hold resumes on an event"
+
+[[fact_field]]
+key = "irq"
+class = "assumed"
+labelled = "echo"
+formats = [12, 15, 16, 17]
+note = "interrupt sources charged"
+
+[[fact_field]]
+key = "jitter"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+realizer_monitor = [{ repo = "nano-ros", kind = "monitor-key", ref = "release-jitter-runtime" }]
+note = "release jitter"
+
+[[fact_field]]
+key = "lag"
+class = "assumed"
+labelled = "input"
+formats = [9, 12]
+note = "a global cluster's dispatch lag"
+
+[[fact_field]]
+key = "legs"
+class = "assumed"
+labelled = "echo"
+formats = [10, 18]
+note = "chain legs assumed from a stated bound"
+
+[[fact_field]]
+key = "level"
+class = "probed"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+probes = [{ repo = "nano-ros", kind = "symbol", ref = "nros_orchestration_ir::check_sched_task_priorities" }, { repo = "play_launch", kind = "symbol", ref = "sched::thread_deviations" }]
+note = "an executor level's OS priority: nano-ros refuses at build a priority the kernel does not have; play_launch reads the applied priority back"
+
+[[fact_field]]
+key = "locks"
+path = "assumed.locks"
+class = "assumed"
+labelled = "echo"
+formats = [15, 16, 17]
+note = "lock implementations (`fifo_spin`, suspension, inheritance) assumed"
+
+[[fact_field]]
+key = "locks"
+path = "facts.locks"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "whether the core has locks"
+
+[[fact_field]]
+key = "lossless"
+class = "assumed"
+labelled = "echo"
+formats = [7, 10, 18, 19, 20, 22]
+note = "streams a certified route assumes lose no message"
+
+[[fact_field]]
+key = "lossless_cache"
+class = "assumed"
+labelled = "echo"
+formats = [19, 20, 22]
+note = "caches a route assumes lose no update"
+
+[[fact_field]]
+key = "lossless_curve"
+class = "assumed"
+labelled = "echo"
+formats = [22]
+note = "curve streams a route assumes lose no message"
+
+[[fact_field]]
+key = "max_gap"
+class = "assumed"
+labelled = "input"
+formats = [18, 19, 20, 22]
+note = "the longest gap between a timer's releases"
+
+[[fact_field]]
+key = "migrations"
+class = "assumed"
+labelled = "echo"
+formats = [12]
+note = ""
+
+[[fact_field]]
+key = "moves_on_events"
+class = "assumed"
+labelled = "echo"
+formats = [12]
+note = ""
+
+[[fact_field]]
+key = "nested"
+class = "assumed"
+labelled = "input"
+formats = [2, 3, 4, 21]
+note = "whether lock sections nest"
+
+[[fact_field]]
+key = "nests"
+class = "assumed"
+labelled = "input"
+formats = [12, 15, 16, 17]
+note = "whether a task's lock requests nest"
+
+[[fact_field]]
+key = "no_midrun_migration"
+class = "assumed"
+labelled = "echo"
+formats = [12]
+note = "a job does not migrate mid-run"
+
+[[fact_field]]
+key = "no_midrun_migration"
+class = "assumed"
+labelled = "input"
+formats = [15, 16, 17]
+note = "a job does not migrate mid-run"
+
+[[fact_field]]
+key = "np"
+class = "assumed"
+labelled = "input"
+formats = [12, 15]
+note = "a task's longest non-preemptive region"
+
+[[fact_field]]
+key = "np_block"
+class = "assumed"
+labelled = "echo"
+formats = [15, 16, 17]
+note = "a lock implementation's non-preemptive blocking"
+
+[[fact_field]]
+key = "omega"
+class = "assumed"
+labelled = "echo"
+formats = [8]
+note = "a stated TWCA omega per overload task"
+
+[[fact_field]]
+key = "one_message_per_job"
+class = "assumed"
+labelled = "echo"
+formats = [21]
+note = "each job of a tree member sends one message"
+
+[[fact_field]]
+key = "one_message_per_job"
+class = "assumed"
+labelled = "input"
+formats = [13]
+note = "each job of a tree member sends one message"
+
+[[fact_field]]
+key = "over"
+class = "assumed"
+labelled = "input"
+formats = [5, 8]
+note = "the TWCA overload tasks"
+
+[[fact_field]]
+key = "per"
+class = "assumed"
+labelled = "input"
+formats = [19, 20]
+note = "the span the clock's drift is stated over"
+
+[[fact_field]]
+key = "period"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+note = "release spacing"
+
+[[fact_field]]
+key = "periodic"
+class = "assumed"
+labelled = "input"
+formats = [5, 8]
+note = "the TWCA claim's task is released by a timer"
+
+[[fact_field]]
+key = "pinned_by"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = "the test that pins the dispatch rule"
+
+[[fact_field]]
+key = "policy"
+class = "probed"
+formats = [9, 12, 15, 16, 17]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::thread_deviations" }]
+note = "a cluster's scheduling policy; nano-ros runs no global cluster and reads it as assumed"
+
+[[fact_field]]
+key = "pool"
+class = "assumed"
+labelled = "echo"
+formats = [14]
+note = "the pool and its response bounds"
+
+[[fact_field]]
+key = "pool_R"
+class = "assumed"
+labelled = "echo"
+formats = [14]
+note = "the pool's response bound"
+
+[[fact_field]]
+key = "premises"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = "the pool's five platform premises, as a group"
+
+[[fact_field]]
+key = "priority"
+class = "probed"
+formats = [11, 14]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "premises::priorities" }]
+note = "a pool job's priority relative to the pool; nano-ros runs no pool and reads it as assumed"
+
+[[fact_field]]
+key = "protocol"
+class = "assumed"
+labelled = "input"
+formats = [2, 3, 4, 15, 16, 17, 21]
+note = "a lock's protocol: ceiling, inherit or plain"
+
+[[fact_field]]
+key = "rank"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "the order within an executor level, stated by the plan"
+
+[[fact_field]]
+key = "releases"
+class = "assumed"
+labelled = "input"
+formats = [4, 5, 6, 7, 8, 10, 11, 13, 14, 18, 19, 20, 21, 22]
+note = "how a task's releases are stated: proved, stream or unproved"
+
+[[fact_field]]
+key = "section"
+class = "assumed"
+labelled = "input"
+formats = [2, 3, 4, 5, 21]
+note = "a lock taker's longest section"
+
+[[fact_field]]
+key = "sends_on_change"
+class = "assumed"
+labelled = "echo"
+formats = [22]
+note = "the producer's first job reading the change sends"
+
+[[fact_field]]
+key = "set"
+class = "probed"
+formats = [5, 11, 14]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::read_affinity" }]
+note = "the pool's CPU set (in format 5 the reserved, refused reduction); nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "set_fixed"
+class = "probed"
+formats = [11, 14]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::read_affinity" }]
+note = "a pool platform premise, a fixed CPU set; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "set_late"
+class = "assumed"
+labelled = "input"
+formats = [4, 5]
+note = "a task's late section and its base jitter"
+
+[[fact_field]]
+key = "silence"
+class = "assumed"
+labelled = "echo"
+formats = [20]
+note = "the silence the route starts at"
+
+[[fact_field]]
+key = "slot"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "each task's shared slot"
+
+[[fact_field]]
+key = "streams"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = "stream releases the pool assumes"
+
+[[fact_field]]
+key = "suspends"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 14, 18, 19, 20, 21, 22]
+note = "whether a task self-suspends; in formats 11 and 14 one of the pool's platform premises, echoed as a group under `premises` in format 11"
+
+[[fact_field]]
+key = "tail"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "whether callbacks have tails"
+
+[[fact_field]]
+key = "tail_cost"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 13, 14, 21]
+note = "per-level or per-task tail cost"
+
+[[fact_field]]
+key = "threshold"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "the level a started callback holds, stated by the plan"
+
+[[fact_field]]
+key = "throttling"
+class = "probed"
+formats = [11, 14]
+probes = [{ repo = "play_launch", kind = "symbol", ref = "premises::throttling" }]
+note = "a pool platform premise, real-time throttling off; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "tie"
+class = "assumed"
+labelled = "echo"
+formats = [19, 20, 22]
+note = "the tie-break order a route assumes"
+
+[[fact_field]]
+key = "timeout"
+class = "monitored"
+formats = [19, 20]
+monitor = "RlmProofs.Monitor.outage_reported"
+note = "a silence's watchdog window: the watchdog is proved to report a gap of it, up to its detection delay"
+
+[[fact_field]]
+key = "timers"
+class = "assumed"
+labelled = "echo"
+formats = [19, 20, 22]
+note = "timer facts a route assumes"
+
+[[fact_field]]
+key = "waits"
+class = "assumed"
+labelled = "input"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 18, 19, 20, 21, 22]
+note = "whether a task waits on another"
+
+[[fact_field]]
+key = "wake"
+class = "assumed"
+labelled = "echo"
+formats = [11]
+note = "the pool's wake-up cost"
+
+[[fact_field]]
+key = "wake"
+class = "assumed"
+labelled = "input"
+formats = [5, 14]
+note = "the pool's wake-up cost"

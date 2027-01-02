@@ -8,6 +8,19 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.103 (unreleased)
 
+- **Every fact an rta-check certificate uses is labelled** (C1, #33).
+  `docs/design/guarantees.toml` gains a fact-field table. Each key the
+  decoder reads is structural or has a row, and each row is `monitored`
+  (a Lean monitor theorem), `probed` (realizer checks, named) or
+  `assumed`. An assumed row is labelled by `echo` (named under `assumed`
+  in the answer) or as an `input` (a field of the case). Inputs with a
+  realizer runtime monitor but no Lean proof carry a `realizer_monitor`
+  note. `scripts/check_guarantees.py` extracts the decoder's keys from
+  `proofs/RtaCheck.lean`, with a self-test and a floor. It checks every
+  row's formats against the golden corpus both ways, and prints the counts
+  (32 labelled by echo, 47 case inputs, 9 probed, 1 monitored). The Lean
+  monitors still to prove are #242.
+
 - **A silence's FTTI when the fault is declared late**
   (`Monitor/SilenceFttiLate.lean`, P6, #33). For a fault inside a gap that
   began earlier, there are two forms. With no report before the fault, the

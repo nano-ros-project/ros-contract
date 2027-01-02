@@ -18,6 +18,19 @@ Pointers into play_launch and nano-ros are checked for form only. Each of
 those repositories resolves its own pointers against the ledger at the rlm
 tag it pins.
 
+It also checks the fact-field table (C1, #33): every key rta-check's decoder
+reads (extracted from proofs/RtaCheck.lean) is structural or has a row, and
+each row's class holds against the golden corpus:
+
+  * `monitored` names the Lean monitor theorem;
+  * `probed` names the realizer checks that probe it at build or launch;
+  * `assumed` is labelled either by `echo` (the name appears under `assumed`
+    in the goldens' answers for each of its formats) or as an `input` (a
+    field of the case, read in each of its formats and echoed in none).
+
+A row's formats are checked against the corpus both ways: each must read
+(or echo) the key, and every format that reads or echoes it must be covered.
+
 Usage: scripts/check_guarantees.py [--lean-decls FILE] [--self-test]
 """
 
@@ -48,6 +61,25 @@ SYMBOL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$")
 TEST_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 LEAN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(\.[A-Za-z_][A-Za-z0-9_']*)*$")
 PLAN_ROW_RE = re.compile(r"^\|\s*(P\d+[a-z]?)\s*\|")
+
+DECODER = ROOT / "proofs/RtaCheck.lean"
+CASES = ROOT / "proofs/tests/rta-check-cases.jsonl"
+EXPECTED = ROOT / "proofs/tests/rta-check-expected.jsonl"
+FACT_CLASSES = ("monitored", "probed", "assumed")
+FACT_LABELS = ("echo", "input")
+FACT_ROW_KEYS = {"key", "class", "labelled", "formats", "path", "monitor", "probes",
+                 "realizer_monitor", "host_fact", "note"}
+# How the decoder reads a key: `field`/`nat`/`optBool`/`str`/`end'` with the key
+# as the last argument, `getObjVal?`, a `for k in [...]` loop, or a
+# `List (String × Bool)` premise list.
+_ACCESSOR_RE = re.compile(
+    r"\b(?:field|nat|optBool|str|end')\s+"
+    r"(?:\(?[A-Za-z_][\w.]*(?:\[[^\]\s]*\])?\)?\s+"
+    r"(?:s!\"[^\"]*\"|\"[^\"]*\"|\([^()]*\)|[A-Za-z_][\w.]*)\s+)?"
+    r"\"([A-Za-z_]\w*)\"")
+_GETOBJ_RE = re.compile(r'getObjVal\?\s+"([A-Za-z_]\w*)"')
+_FOR_RE = re.compile(r"for k in \[([^\]]*)\]")
+_FLAGS_RE = re.compile(r"List \(String × Bool\)\s*:=\s*\[([^\]]*)\]")
 
 # Rust crates of this workspace; their non-test sources are what an rlm
 # `rule` or `symbol` pointer resolves against.
@@ -140,6 +172,187 @@ def resolve_symbol(ref: str, sources: dict[Path, str]) -> str | None:
         where = ", ".join(str(p) for p in hits[:4])
         return f"`{ref}` names {len(hits)} definitions ({where}); qualify it"
     return None
+
+
+def decoder_keys(text: str) -> set[str]:
+    """The JSON keys rta-check's decoder reads."""
+    keys = {m.group(1) for m in _ACCESSOR_RE.finditer(text)}
+    keys |= {m.group(1) for m in _GETOBJ_RE.finditer(text)}
+    for m in _FOR_RE.finditer(text):
+        keys |= set(re.findall(r'"(\w+)"', m.group(1)))
+    for m in _FLAGS_RE.finditer(text):
+        keys |= set(re.findall(r'"(\w+)"', m.group(1)))
+    return keys
+
+
+def corpus_formats(cases_text: str, expected_text: str) -> tuple[dict, dict]:
+    """Per key, the formats whose golden cases carry it; per name, the formats
+    whose golden answers echo it under `assumed`."""
+    import json
+    reads: dict[str, set[int]] = {}
+    echoes: dict[str, set[int]] = {}
+    fmt_of: dict = {}
+
+    def walk(x, f):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                reads.setdefault(k, set()).add(f)
+                walk(v, f)
+        elif isinstance(x, list):
+            for e in x:
+                walk(e, f)
+
+    for line in cases_text.splitlines():
+        if not line.strip():
+            continue
+        case = json.loads(line)
+        f = case.get("format")
+        if isinstance(f, int):
+            fmt_of[case.get("id")] = f
+            walk(case, f)
+
+    def echo(x, f):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "assumed":
+                    names = v.keys() if isinstance(v, dict) else [
+                        n for e in v for n in (e.keys() if isinstance(e, dict) else [str(e)])]
+                    for n in names:
+                        echoes.setdefault(n, set()).add(f)
+                echo(v, f)
+        elif isinstance(x, list):
+            for e in x:
+                echo(e, f)
+
+    for line in expected_text.splitlines():
+        if not line.strip():
+            continue
+        out = json.loads(line)
+        f = fmt_of.get(out.get("id"))
+        if f is not None:
+            echo(out, f)
+    return reads, echoes
+
+
+def _pointer_errors(tag: str, ev: dict) -> list[str]:
+    repo, kind, ref = ev.get("repo"), ev.get("kind"), ev.get("ref", "")
+    if set(ev) - {"repo", "kind", "ref"}:
+        return [f"{tag}: unknown key(s) {sorted(set(ev) - {'repo', 'kind', 'ref'})}"]
+    if repo not in ("play_launch", "nano-ros"):
+        return [f"{tag}: a realizer pointer names play_launch or nano-ros"]
+    if kind not in ("rule", "symbol", "monitor-key", "test"):
+        return [f"{tag}: kind {kind!r} is not rule, symbol, monitor-key or test"]
+    form = {"symbol": SYMBOL_RE, "test": TEST_RE}.get(kind, ID_RE)
+    if not form.match(ref):
+        return [f"{tag}: malformed {kind}"]
+    return []
+
+
+def check_fact_fields(ledger: dict, keys: set[str], reads: dict, echoes: dict,
+                      lean_decls: set[str] | None) -> tuple[list[str], dict]:
+    errors: list[str] = []
+    counts = {"echo": 0, "input": 0, "probed": 0, "monitored": 0}
+    table = ledger.get("fact_fields", {})
+    structural = set(table.get("structural", []))
+    rows = ledger.get("fact_field", [])
+    if not rows and not structural:
+        return errors, counts
+    for k in sorted(structural - keys):
+        errors.append(f"fact_fields.structural: {k!r} is not a key the decoder reads")
+    covered: dict[str, set[int]] = {}
+    by_key: dict[str, list[dict]] = {}
+    nonecho_keys: set[str] = set()
+    for n, row in enumerate(rows):
+        key = row.get("key")
+        tag = f"fact_field[{n}] {key}"
+        extra = set(row) - FACT_ROW_KEYS
+        if extra:
+            errors.append(f"{tag}: unknown key(s) {sorted(extra)}")
+        cls, label = row.get("class"), row.get("labelled")
+        formats = row.get("formats")
+        if not isinstance(key, str) or not key:
+            errors.append(f"{tag}: no key")
+            continue
+        if cls not in FACT_CLASSES:
+            errors.append(f"{tag}: class {cls!r} is not one of {FACT_CLASSES}")
+            continue
+        if not isinstance(formats, list) or not formats or \
+                not all(isinstance(f, int) for f in formats):
+            errors.append(f"{tag}: formats must be a non-empty list of format numbers")
+            continue
+        fs = set(formats)
+        if (cls == "assumed") != (label is not None):
+            errors.append(f"{tag}: `labelled` is required on an assumed row, and only there")
+            continue
+        if label is not None and label not in FACT_LABELS:
+            errors.append(f"{tag}: labelled {label!r} is not one of {FACT_LABELS}")
+            continue
+        if (cls == "monitored") != ("monitor" in row):
+            errors.append(f"{tag}: `monitor` names a Lean declaration on a monitored row, and only there")
+        elif cls == "monitored":
+            ref = row["monitor"]
+            if not isinstance(ref, str) or not LEAN_RE.match(ref):
+                errors.append(f"{tag}: malformed monitor declaration")
+            elif lean_decls is not None and ref not in lean_decls:
+                errors.append(f"{tag}: the Lean build has no declaration {ref}")
+        if (cls == "probed") != bool(row.get("probes")):
+            errors.append(f"{tag}: `probes` is required on a probed row, and only there")
+        for ev in row.get("probes", []):
+            errors += _pointer_errors(f"{tag} probe", ev)
+        if "realizer_monitor" in row and label != "input":
+            errors.append(f"{tag}: `realizer_monitor` is a note on an input row only")
+        for ev in row.get("realizer_monitor", []):
+            errors += _pointer_errors(f"{tag} realizer_monitor", ev)
+        hf = row.get("host_fact")
+        if hf is not None and not (isinstance(hf, str) and hf.startswith("M.")):
+            errors.append(f"{tag}: host_fact names an M.* host fact")
+        by_key.setdefault(key, []).append(row)
+        covered.setdefault(key, set()).update(fs)
+        if label == "echo":
+            counts["echo"] += 1
+            missing = fs - echoes.get(key, set())
+            if missing:
+                errors.append(f"{tag}: labelled by echo, but no golden answer of format(s) "
+                              f"{sorted(missing)} echoes it")
+            continue
+        counts["input" if label == "input" else cls] += 1
+        nonecho_keys.add(key)
+        if key not in keys:
+            errors.append(f"{tag}: not a key the decoder reads")
+        missing = fs - reads.get(key, set())
+        if missing:
+            errors.append(f"{tag}: no golden case of format(s) {sorted(missing)} carries it")
+        if label == "input":
+            both = fs & echoes.get(key, set())
+            if both:
+                errors.append(f"{tag}: an input row, but golden answers of format(s) {sorted(both)} "
+                              "echo it; label those formats by echo")
+    # both ways: each decoder key, and each echoed name, is covered
+    for k in sorted(keys - structural):
+        if k not in by_key:
+            errors.append(f"decoder key {k!r}: neither structural nor in a fact_field row")
+            continue
+        gap = reads.get(k, set()) - covered.get(k, set())
+        if gap:
+            errors.append(f"decoder key {k!r}: format(s) {sorted(gap)} carry it but no row covers them")
+    for name, fs in sorted(echoes.items()):
+        rows_e = [r for r in by_key.get(name, []) if r.get("labelled") == "echo"]
+        got = set().union(*(set(r["formats"]) for r in rows_e)) if rows_e else set()
+        if fs - got:
+            errors.append(f"echoed name {name!r}: golden answers of format(s) {sorted(fs - got)} "
+                          "echo it but no echo row covers them")
+    # a key that means two things in one format needs a path on each row
+    for key, rs in by_key.items():
+        for i in range(len(rs)):
+            for j in range(i + 1, len(rs)):
+                if set(rs[i]["formats"]) & set(rs[j]["formats"]) and \
+                        not (rs[i].get("path") and rs[j].get("path") and rs[i]["path"] != rs[j]["path"]):
+                    errors.append(f"fact_field {key}: two rows share a format; give each a distinct path")
+    # the floor: an extractor that finds too little fails rather than passes
+    if len(keys) < len(structural | nonecho_keys):
+        errors.append(f"decoder key extraction found {len(keys)} keys, fewer than the "
+                      f"{len(structural | nonecho_keys)} the table names; the extractor is broken")
+    return errors, counts
 
 
 def check(ledger: dict, plan: list[str], sources: dict[Path, str] | None,
@@ -290,6 +503,57 @@ def self_test() -> int:
     cases.append(("item cfg(test) keeps later items",
                   [] if "fn kept" in stripped and "fn after" in stripped else ["lost"], 0))
     cases.append(("test module dropped", ["kept"] if "fn gone" in stripped else [], 0))
+    snippet = ('let a ← nat j "" "cost"\nlet b ← optBool t s!"{p}" "waits"\n'
+               'let c ← nat ss[k] p "best"\nmatch o.getObjVal? "releases" with\n'
+               'for k in ["executor", "test"] do\n'
+               'let flags : List (String × Bool) :=\n  [("fifo", true), ("throttling", false)]\n'
+               'out := Json.mkObj [("holds", false)]\n')
+    got = decoder_keys(snippet)
+    want_keys = {"cost", "waits", "best", "releases", "executor", "test", "fifo", "throttling"}
+    cases.append(("decoder keys", [] if got == want_keys else [sorted(got ^ want_keys)], 0))
+    reads = {"cost": {1, 2}, "best": {6}, "locks": {1, 15}}
+    echoes = {"best": {6}, "lossless": {7}, "locks": {15}}
+    keys = {"cost", "best", "locks", "id"}
+    base = {"fact_fields": {"structural": ["id"]}, "fact_field": [
+        {"key": "cost", "class": "assumed", "labelled": "input", "formats": [1, 2]},
+        {"key": "best", "class": "assumed", "labelled": "echo", "formats": [6]},
+        {"key": "lossless", "class": "assumed", "labelled": "echo", "formats": [7]},
+        {"key": "locks", "class": "assumed", "labelled": "input", "formats": [1]},
+        {"key": "locks", "class": "assumed", "labelled": "echo", "formats": [15]}]}
+
+    def ff(ledger, k=keys):
+        return check_fact_fields(ledger, k, reads, echoes, None)[0]
+
+    def with_rows(rows):
+        return {"fact_fields": base["fact_fields"], "fact_field": rows}
+
+    cases.append(("fact table clean", ff(base), 0))
+    cases.append(("decoder key with no row", ff(with_rows(base["fact_field"][1:])), 1))
+    cases.append(("format not covered", ff(with_rows([dict(base["fact_field"][0], formats=[1])]
+                                                     + base["fact_field"][1:])), 1))
+    cases.append(("format that never reads it", ff(with_rows([dict(base["fact_field"][0], formats=[1, 2, 3])]
+                                                            + base["fact_field"][1:])), 1))
+    cases.append(("echoed name without echo row", ff(with_rows(base["fact_field"][:2] + base["fact_field"][3:])), 1))
+    cases.append(("input row that is echoed", ff(with_rows(base["fact_field"][:3] + [
+        {"key": "locks", "class": "assumed", "labelled": "input", "formats": [1, 15]},
+        base["fact_field"][4]])), 2))
+    cases.append(("probed without probes", ff(with_rows([
+        {"key": "cost", "class": "probed", "formats": [1, 2]}] + base["fact_field"][1:])), 1))
+    cases.append(("probed with a probe", ff(with_rows([
+        {"key": "cost", "class": "probed", "formats": [1, 2],
+         "probes": [{"repo": "nano-ros", "kind": "symbol", "ref": "a::b"}]}] + base["fact_field"][1:])), 0))
+    cases.append(("monitored declaration absent", check_fact_fields(with_rows([
+        {"key": "cost", "class": "monitored", "formats": [1, 2], "monitor": "RlmProofs.x"}]
+        + base["fact_field"][1:]), keys, reads, echoes, {"RlmProofs.y"})[0], 1))
+    cases.append(("clash needs paths", ff(with_rows(base["fact_field"] + [
+        {"key": "cost", "class": "assumed", "labelled": "input", "formats": [2]}])), 1))
+    cases.append(("clash with paths", ff(with_rows([dict(base["fact_field"][0], path="a.cost")]
+        + base["fact_field"][1:] + [
+        {"key": "cost", "class": "assumed", "labelled": "input", "formats": [2], "path": "b.cost"}])), 0))
+    cases.append(("structural key the decoder does not read",
+                  ff({"fact_fields": {"structural": ["id", "nope"]}, "fact_field": base["fact_field"]}), 1))
+    floor = [e for e in ff(base, set()) if "extractor is broken" in e]
+    cases.append(("extractor floor", floor, 1))
     failed = [(name, errs) for name, errs, want in cases if len(errs) != want]
     for name, errs in failed:
         print(f"self-test FAILED: {name}: {errs}")
@@ -315,6 +579,11 @@ def main() -> int:
     if args.lean_decls:
         lean = {l.strip() for l in args.lean_decls.read_text().splitlines() if l.strip()}
     errors, notes = check(ledger, plan, rust_sources(ROOT), lean)
+    reads, echoes = corpus_formats(CASES.read_text(encoding="utf-8"),
+                                   EXPECTED.read_text(encoding="utf-8"))
+    ff_errors, ff_counts = check_fact_fields(
+        ledger, decoder_keys(DECODER.read_text(encoding="utf-8")), reads, echoes, lean)
+    errors += ff_errors
     for n in notes:
         print(f"note: {n}")
     if errors:
@@ -330,6 +599,9 @@ def main() -> int:
     summary = "; ".join(f"{c} " + " ".join(f"{s}={n}" for s, n in counts[c].items() if n)
                         for c in COLUMNS)
     print(f"check_guarantees: OK, {len(rows)} properties ({summary})")
+    if ledger.get("fact_field"):
+        print(f"C1: {ff_counts['echo']} facts labelled by echo, {ff_counts['input']} carried only as "
+              f"case inputs, {ff_counts['probed']} probed, {ff_counts['monitored']} monitored")
     return 0
 
 
