@@ -118,6 +118,8 @@ import RlmProofs.Monitor.SupervisedExample
 import RlmProofs.Monitor.MissWindow
 import RlmProofs.Monitor.SilenceFtti
 import RlmProofs.Monitor.SilenceFttiExample
+import RlmProofs.Monitor.SilenceFttiLate
+import RlmProofs.Monitor.SilenceFttiLateExample
 import RlmProofs.Keys.Miss
 import RlmProofs.Monitor.MissKey
 import RlmProofs.Twca.Generic

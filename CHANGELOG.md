@@ -8,6 +8,15 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.103 (unreleased)
 
+- **A silence's FTTI when the fault is declared late**
+  (`Monitor/SilenceFttiLate.lean`, P6, #33). For a fault inside a gap that
+  began earlier, there are two forms. With no report before the fault, the
+  FTTI holds (`Monitor.late_silence_within_ftti`). With a fallback that
+  persists until an on-time take, each fault gets a reaction in its window
+  or the safe state settled and held in `[t_f, t_f + ftti]`
+  (`Monitor.late_silence_ftti_or_held`, `Monitor.SettledAt`). The second
+  case does not discharge the FTTI key, and a run shows it
+  (`Monitor.Example.lateH_not_ftti`, `lateH_held`).
 - **The outage watchdog is proved across modes** (`Monitor/OutageModes.lean`,
   P9, #33). `max_outage` accrues only while the mode has a publishing path,
   summed across interludes. The watchdog is modelled by what it has
