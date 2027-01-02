@@ -399,9 +399,13 @@ evidence = [
 
 [[property]]
 id = "P4c"
-title = "Data age: publish age plus max_latency plus max_outage"
+title = "Data age: along a certified route at most the reaction bound plus the input gap; for one hop, publish age plus max_latency plus max_outage"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "Proved for a certified route over stream and cache hops (#251): when the first task's consecutive takes are at most G apart, every emission on the route's output strictly after the first take plus the route's bound B reflects a take made no earlier than B + G before it. Reflection is provenance through the hops (a cache read takes the write completed latest before it), and its monotonicity is proved as job lineage, with no premise. A cache or a stream with several writers is not covered, and neither is a curve hop (it needs the premise that the route's producer is the consumer's only releaser). The `max_age` key and its check come with v0.3.104."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Link.route_age_sound" },
+]
 [property.static]
 status = "done"
 evidence = [
@@ -561,7 +565,7 @@ id = "P6"
 title = "Safety outside the fault hypothesis: detection plus reaction within the fault-tolerant time interval"
 [property.lean]
 status = "partial"
-note = "Proved for the overrun case of a supervised node path `max_latency`: when each fault of a hazard is the release of an activation that misses the supervised bound, the reaction is the fallback, and the bound plus the mechanism's detection delay plus the settle fit the FTTI, the hazard's FTTI holds on the run. The mechanism's delay comes from the deadline monitor's proof (P9). Proved too for a silence (and the loss and late faults the outage watchdog detects, since a late take counts as lost): when each fault is the start of a gap that lasts until the watchdog has seen it, the watchdog meets its premises and its first report after the gap starts the reaction within `R`, the hazard's FTTI holds when the static check's detection charge (`max_outage + κ + λ + ε`, register K59) plus `R` and the settle fit it. A run carries it to the FTTI. A fault declared later than the silence began, at `t_f` inside the gap, is covered in two forms, and the answer says which it used. With no watchdog report between the gap's start and `t_f` (B2), the reaction comes at or after `t_f` and the hazard's FTTI holds as above. With the stated premise that the fallback persists until an on-time take (B1, a realizer premise listed in its certificate; rta-check has no FTTI format to echo it), each fault has either a reaction in its window, or the safe state settled and held at some instant in `[t_f, t_f + ftti]`. In that second case the FTTI key is not discharged. What is proved is that a reaction started after the gap began has settled by then. That the fallback is still held is the realizer's claim, carried by the premise: the trace has no recovery events, so the premise holds even for a trivial `held`. A run shows exactly this (a reaction at 12, the fault at 15, the key false, the held state true). Making the key itself a statement about the state needs recovery events in the trace model."
+note = "Proved for the overrun case of a supervised node path `max_latency`: when each fault of a hazard is the release of an activation that misses the supervised bound, the reaction is the fallback, and the bound plus the mechanism's detection delay plus the settle fit the FTTI, the hazard's FTTI holds on the run. The mechanism's delay comes from the deadline monitor's proof (P9). Proved too for a silence (and the loss and late faults the outage watchdog detects, since a late take counts as lost): when each fault is the start of a gap that lasts until the watchdog has seen it, the watchdog meets its premises and its first report after the gap starts the reaction within `R`, the hazard's FTTI holds when the static check's detection charge (`max_outage + κ + λ + ε`, register K59) plus `R` and the settle fit it. A run carries it to the FTTI. A fault declared later than the silence began, at `t_f` inside the gap, is covered in two forms, and the answer says which it used. With no watchdog report between the gap's start and `t_f` (B2), the reaction comes at or after `t_f` and the hazard's FTTI holds as above. With the stated premise that the fallback persists until an on-time take (B1, a realizer premise listed in its certificate; rta-check has no FTTI format to echo it), each fault has either a reaction in its window, or the safe state settled and held at some instant in `[t_f, t_f + ftti]`. In that second case the FTTI key is not discharged. What is proved is that a reaction started after the gap began has settled by then. That the fallback is still held is the realizer's claim, carried by the premise: the trace has no recovery events, so the premise holds even for a trivial `held`. A run shows exactly this (a reaction at 12, the fault at 15, the key false, the held state true). Making the key itself a statement about the state needs recovery events in the trace model. Across a host boundary (#252), a certified silence route on the receiving host's clock, counted from the last good E2E frame, gives the FTTI per fault episode, with a stated late-arrival bound D and no fact about the sender: `Ftti` where the watchdog commands at every tick of the outage (`silence_route_reacts_window`, by causality on the system trace), and `FttiOrHeld` with `Persists` where it commands once per episode (`route_ftti_or_held_once`, cache hops refused). rta-check format 24 will answer it."
 evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.overrun_within_ftti" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.hung_ftti" },
@@ -573,6 +577,8 @@ evidence = [
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.lateH_not_ftti" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.lateH_held" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.earlyH_ftti" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Link.silence_route_reacts_window" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Link.route_ftti_or_held_once" },
   { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Monitor.Example.stoppedH_ftti" },
 ]
 [property.static]
@@ -1189,6 +1195,19 @@ structural = [
   "y",
 ]
 
+
+[[property]]
+id = "P23"
+title = "An accelerator as a shared non-preemptive resource with declared segment budgets"
+[property.lean]
+status = "planned"
+note = "Rank 6 of the proof plan (#253): the blocking an accelerator's segments cause, bounded from their declared budgets, reusing the suspension-lock proofs. Segment times are monitored, never proved."
+[property.static]
+status = "planned"
+[property.runtime]
+status = "planned"
+[property.monitor]
+status = "planned"
 [[fact_field]]
 key = "above"
 class = "assumed"

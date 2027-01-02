@@ -1,7 +1,10 @@
 # Proof plan: what the contract's guarantee means, and how it is proved
 
-**Status (2026-12-19): decided by the maintainer. Nothing is mechanised yet.** Tracking: #22 (the umbrella
-issue). Each milestone below has its own issue, listed in section 8.
+**Status (2026-12-19): decided by the maintainer. Revised 2027-01-02** (section 8): the order now puts
+the guarantees where a safety argument crosses a boundary first, as the maintainer adopted for
+play_launch (play_launch #719, with its research note `docs/research/boundary-guarantee-targets-2027-01.md`).
+Much of sections 4 to 7 is mechanised; the ledger, [guarantees.toml](guarantees.toml), says how much.
+Tracking: #22 (the umbrella issue). Each milestone has its own issue, listed in section 8.
 
 Origin:
 - The maintainer asked, on 2026-12-14, for mathematical guarantees of end-to-end timing whenever the
@@ -139,7 +142,7 @@ added here or removed from here also needs its ledger entry added or removed.
 | P3 | Resource sufficiency: pools, tables and queues (deferral included) never overflow | network-calculus backlog (Le Boudec & Thiran) | C | M | L |
 | P4a | Hop latency `max_latency` | 4.3 | C | S | L |
 | P4b | Event-chain latency, latest and earliest route | theorems 1–3; Dürr et al. 2019; Günzel et al. 2023 | C+T | S–M | L |
-| P4c | Data age = publish age + `max_latency` + `max_outage` (K38) | theorem 6; Becker et al. 2017; maximum reaction time equals maximum data age (Günzel et al. ECRTS 2023) | C+T | M | M |
+| P4c | Data age: along a certified route, age ≤ the reaction bound B plus the first task's input gap G (`route_age_sound`); publish age + `max_latency` + `max_outage` for one hop (K38) | theorem 6; Becker et al. 2017; maximum reaction time equals maximum data age (Günzel et al. ECRTS 2023) | C+T | M | M |
 | P4d | Rates and arrival curves of derived topics | theorem 4; compositional performance analysis (Henia et al. 2005); real-time calculus | C | M | M |
 | P4e | Service `max_response`, with timeout and retry | 4.3 | C+T | M | M |
 | P5a | `max_outage` along a chain | theorem 8 (necessary only); needs decision 2 | C+T | M | H |
@@ -163,6 +166,7 @@ added here or removed from here also needs its ledger entry added or removed.
 | P20 | Host premises: preemption model, real-time throttling, interrupts, CPU frequency and memory residency meet the hypotheses of P1, P1a, P7 and P13 | platform assumptions as contract premises (assume-guarantee) | C | M | M |
 | P21 | E2E receive: a receiver detects a corrupted, lost, repeated or misrouted message on a protected topic | AUTOSAR E2E profiles; IEC 61784-3 | C+T | M | M |
 | P22 | Monitor coverage: a monitor sees every event it judges, or reports that it did not (the observation premise of P9) | trace completeness in runtime verification (Bartocci et al. 2018) | T | M | M |
+| P23 | An accelerator (GPU, NPU) as a shared non-preemptive resource: each job's segments on it are declared and budgeted, and the blocking they cause is bounded | suspension-aware analysis; the GPU-as-a-lock models of Elliott & Anderson (GPUSync) and Patel et al.; the FIFO suspension and priority-inheritance proofs already here (formats 16, 17) | C+T | M | M |
 
 ## 5. Known theory gaps and how each is closed
 
@@ -256,22 +260,73 @@ added here or removed from here also needs its ledger entry added or removed.
 
 ## 8. Milestones
 
-Ordered by assurance per effort. Each has an issue.
+### 8.1 Order (revised 2027-01-02)
 
-| M | Deliverable | Size | Issue |
-| --- | --- | --- | --- |
-| M0 | Semantics core: time, traces σ, the 4.3 definitions as predicates, Fact / Requirement / Design as types. Writing it surfaces ambiguities in 4.3. | M | #27 |
-| M1 | C2 honest gap reports, plus the C3 skeleton, over a toy analysis with the same API shape as the real one | S–M | #28 |
-| M2 | Theorems 1–4, 6 and 8, plus publish age, the earliest-route lemma and the silence counterexample | M | #29 |
-| M3 | Certificate checker v1: chain sums and maxima, and the post-fixed-point check for arrival propagation. The first certified build, conditional on per-path bounds. Across cores, each core's case states its output releases as a checked certificate and links compose them (the style of POET and of Roux, Quinton & Boyer's network-calculus bridge); data age follows from reaction time (Günzel et al. 2023) | S–M | #30 |
-| M4 | Abstract RTA port: FP fully preemptive with jitter and a blocking input, plus its certificate checker; differential tests against POET | L | #31 |
-| M5 | Executor levels: limited-preemptive FP on restricted supply, by porting Prosa's restricted-supply abstract RTA onto `Rta/Abstract.lean`, with overhead and ticks as lost supply; SRP blocking; deadlock freedom (P1a, P2, P2a, and the supply side of P8) | L | #32 |
-| M6 | C1 monitor soundness for `max_outage`, `max_latency`, `min_rate` and supervised bounds, after VeriMon's formulation; then FTTI (P6), for which no mechanised precedent exists | M | #33 |
-| M7 | Resource sufficiency (P3) with backlog certificates; `lossless` | M | #34 |
-| M8 | Mode-change transients (P1b), as reduced then restored supply on M5's analysis; overload and budgets (P7); weakly-hard (P1c) by porting the generic Coq proof of TWCA | M–L each | #35 |
-| M9 | Outage and availability composition (P5a, P5b), after decision 2's key exists | M | #36 |
-| M10 | Multi-core (P15): partitioned (P1 per core), then the multi-threaded executor pool under a work-conserving dispatch rule (#172), then clustered fixed priority with the dispatch-lag premise (#151; threads on a cluster with Δ done, v1; per-CPU interrupt time next), then affinity masks, then the reservation set (#146, #148, #152); assume-guarantee across images (P14) | L | #37 |
-| M11 | Fact monotonicity (P18) as sustainability of the analysis: the order on facts, per-core monotonicity of the check, and the premise chains need | M | #173 |
+The first order was by assurance per effort. It is now by where a safety engineer consumes the
+number: fault to safe state, and sensor to actuator, across the seams between hosts and into the
+minimal-risk manoeuvre (play_launch #719). Per-core schedulability, the foundation, is largely done.
+
+| Rank | Item | Properties | Milestone | Status | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Fault to safe state across the Linux to safety-island boundary, on the island's clock, counted from the last good E2E frame | P6, P9, P21 | M12 | Lean done (#254, #256, #257): episode window, late-arrival bound `D`, `Ftti` for a watchdog that commands at every tick, `FttiOrHeld` with `Persists` for one that commands once per episode, no fact about the sender. Format 24 pending | 133 (Lean), 241 (format) | #252 |
+| 2 | Data age and reaction time on a chain: one bound serves both TIMEX kinds | P4b, P4c | M3 | Lean done for stream and cache hops (`route_age_sound`, #255); the `max_age` key and check pending; curve hops need a sole-releaser premise | 133 (Lean), 241 (checker) | #251, #30 |
+| 2b | Cheap certificates of what nano-ros already checks: loss-freedom from queue depth, a timer set late by a whole period (skipped ticks), per-loop feasibility | P3, P5c, P8 | M7, M5 | #248's sketch confirmed; queue depth and per-loop feasibility not started | 241 | #34, #248 |
+| 3 | Cross-host composition without synchronised clocks: a route certificate up to the boundary topic, a typed link term (only a derived link term is proof-checked), the far host's certificate | P14, P4b | M13 | not started; reuses the sampled-hop charge and nano-ros's clock-offset vocabulary | 133, 241 | play_launch #713 |
+| 4 | Schedulability through the switch to the minimal-risk manoeuvre, restricted form | P1b, P7 | M8 | the mode-change union and the idle-instant restart are proved (#245); the restricted MRM form is encoding plus the FRTI link to rank 1 | 133 | #35, play_launch #715 |
+| 5 | A PX4 setpoint-freshness joint certificate over XRCE-DDS, nano-ros the realizer | P4c, P6, P14 | M15 | after ranks 1 to 3 | 241, nano-ros | to file |
+| 6 | An accelerator as a shared non-preemptive resource with declared segment budgets; segment times are monitored, never proved | P23 | M14 | not started; reuses formats 16 and 17 | 133 | #253 |
+| 7 | Chain-level weakly-hard (m, K), feeding control-stability results; availability over windows joins it | P1c, P5a, P5b | M8, M9 | per-task typical worst-case analysis is proved; the chain level is open | 133 | #35, #36, play_launch #716 |
+| 8 | Global fixed priority on clusters, further | P15 | M10 | v1 to v1.7 proved; further work waits for measured PREEMPT_RT dispatch lag | 241 | #37 |
+
+Kept as monitored premises, not proofs: interference between cores sharing an SoC (nano-ros's
+measured `core_sharing` premise), proofs that the implementation refines the model, and statistical
+accelerator execution times.
+
+Differences from play_launch's ranking, and why:
+- Its item 6 (the cheap ones) moves up beside rank 2, as nano-ros proposed: each certifies a check
+  nano-ros already runs, so the cost is small and the guarantee is new.
+- The minimal-risk-manoeuvre switch (its 4) comes before the accelerator (its 3): the mode-change
+  proof it rests on has landed, and it is the reaction interval (FRTI) of rank 1's hazards, so it
+  completes the same safety argument. The accelerator needs a new segment model first.
+- The PX4 joint certificate (nano-ros's addition) sits after ranks 1 to 3, whose pieces it composes.
+
+### 8.2 Milestone register
+
+| M | Deliverable | Size | Issue | Status (2027-01-02) |
+| --- | --- | --- | --- | --- |
+| M0 | Semantics core: time, traces σ, the 4.3 definitions as predicates, Fact / Requirement / Design as types | M | #27 | largely done; open for the definitions new ranks add |
+| M1 | C2 honest gap reports, plus the C3 skeleton | S–M | #28 | done |
+| M2 | Theorems 1–4, 6 and 8, plus publish age, the earliest-route lemma and the silence counterexample | M | #29 | largely done |
+| M3 | Certificate checker v1: chain sums and maxima, arrival propagation, routes across cores; data age from reaction time | S–M | #30 | routes done (formats 6, 7, 13, 18 to 22); data age is rank 2 |
+| M4 | Abstract RTA port: FP fully preemptive with jitter and blocking, and its checker | L | #31 | merged into M5: the aRSA port covers it |
+| M5 | Executor levels: limited-preemptive FP on restricted supply (aRSA port), overhead and ticks as lost supply; SRP blocking; deadlock freedom | L | #32 | largely done; a timer set late by a period (#248) is rank 2b |
+| M6 | C1 monitor soundness; then FTTI (P6) | M | #33 | done; the cross-boundary FTTI continues as M12 |
+| M7 | Resource sufficiency (P3) with backlog certificates; `lossless` | M | #34 | rank 2b (queue depth) |
+| M8 | Mode-change transients (P1b); overload and budgets (P7); weakly-hard (P1c) via TWCA | M–L each | #35 | P1b and P7 partly proved; ranks 4 and 7 |
+| M9 | Outage and availability composition (P5a, P5b) | M | #36 | merged into rank 7 |
+| M10 | Multi-core (P15), the pool (#172), clusters under a dispatch lag (#151), affinity, reservations; assume-guarantee across images (P14) | L | #37 | the pool and clusters v1 to v1.7 done; P14 moves to M13; the rest is rank 8 |
+| M11 | Fact monotonicity (P18) | M | #173 | done |
+| M12 | Fault to safe state across a host boundary, on the receiving host's clock | M | #252 | rank 1 |
+| M13 | Cross-host composition without synchronised clocks, with typed link terms | L | play_launch #713 | rank 3 |
+| M14 | An accelerator as a shared non-preemptive resource | M | #253 | rank 6 |
+| M15 | A PX4 setpoint-freshness joint certificate (nano-ros realizer) | M | to file | rank 5 |
+
+### 8.3 Reporting units for assessors
+
+A certificate's numbers are reported in the units a safety case uses, with the conversion outside
+Lean, printed as arithmetic next to the proved bound:
+- **Per hazard: FTTI, FDTI and FRTI.** FDTI is the detection charge (`consequence::detection_charge`,
+  only detectors that start the reaction, register K60); FRTI is the reaction route plus `settle`;
+  the check is FDTI + FRTI ≤ FTTI. Which answer was given is named: `Ftti` (reaction after the fault)
+  or `FttiOrHeld` (or the safe state already commanded and persisting), and the time base (section
+  on one time base per case in the rta-check format).
+- **Chains: TIMEX names.** A chain's `max_latency` is the TIMEX ReactionConstraint (register K8); its
+  `max_age` is the AgeConstraint (rank 2). Both are reported beside the chain.
+- **Separation distance.** For a mobile robot or a machine guard, a proved reaction time T converts
+  to the minimum separation distance of ISO 13855, S = K · T + C (K the approach speed, C the
+  intrusion allowance, both from the standard or the risk assessment, never from the certificate),
+  and to ISO/TS 15066's protective separation distance, which is linear in the same T. The
+  certificate states T with its provenance; the distance is the producer's arithmetic, labelled as such.
 
 ## 9. Citations
 
