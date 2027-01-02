@@ -21,7 +21,8 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   It is judged with `check: "answer"` and `r_ends: "tail"` only; a budget
   that is replenished and resumed (`SCHED_DEADLINE`) is not covered.
   `Check/BudgetExample.lean` is a run in which every budgeted job costs
-  three times its budget and the premises hold. Six golden cases.
+  three times its budget and the premises hold. Six golden cases. The
+  cert crate reads, writes and (with `check`) answers format 23 too.
 
 - **Every fact an rta-check certificate uses is labelled** (C1, #33).
   `docs/design/guarantees.toml` gains a fact-field table. Each key the

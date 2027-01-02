@@ -55,11 +55,11 @@ impl Line {
     fn check(&self, mode: Mode) -> Result<(), Refusal> {
         match self {
             Line::Core(c) => {
-                if !(1..=5).contains(&c.format) {
+                if !(1..=5).contains(&c.format) && c.format != 23 {
                     return Err(Refusal::new(
                         "format",
                         format!(
-                            "a core case is format 1 to 5, not {}; a format 8 case is a TwcaCase",
+                            "a core case is format 1 to 5 or 23, not {}; a format 8 case is a TwcaCase",
                             c.format
                         ),
                     ));
@@ -148,7 +148,7 @@ impl Line {
                     core_raw(o, 8, "")?;
                     Line::Twca(from_value(v)?)
                 }
-                Some(f @ 1..=5) => {
+                Some(f @ (1..=5 | 23)) => {
                     core_raw(o, f, "")?;
                     Line::Core(from_value(v)?)
                 }

@@ -529,6 +529,10 @@ The budget is the task's `cost`, plus its tail cost when a tail is charged.
   replenished budget, as Linux `SCHED_DEADLINE` does). The second is a
   periodic server (`Rta/Supply/Server.lean`), for which there is no format
   yet.
+- A constant-bandwidth server (Linux `SCHED_DEADLINE`, CBS) does not meet
+  `budget_enforced`: it throttles a job and then resumes it at its own
+  priority. Demotion to the background below every task of the core does
+  meet it, and so does a stop.
 - `budget_enforced: true` with `check: "answerAll"` or `r_ends: "callback"`
   is a decode error, as is `budget_enforced` in another format. A format 23
   case is never a case of a system.

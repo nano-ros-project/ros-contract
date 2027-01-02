@@ -97,10 +97,10 @@ impl<'a> CoreView<'a> {
 /// system. `p` prefixes every path (`cases[1].`).
 pub(crate) fn core(v: &CoreView<'_>, in_system: bool, p: &str) -> R {
     let fmt = v.format;
-    if ![1, 2, 3, 4, 5, 8].contains(&fmt) {
+    if ![1, 2, 3, 4, 5, 8, 23].contains(&fmt) {
         return refuse(
             format!("{p}format"),
-            format!("{fmt} is not a format of one core (1 to 5, or 8)"),
+            format!("{fmt} is not a format of one core (1 to 5, 8 or 23)"),
         );
     }
     if in_system && fmt != 5 {
@@ -283,6 +283,22 @@ pub(crate) fn core(v: &CoreView<'_>, in_system: bool, p: &str) -> R {
                 );
             }
             twca(b, n, &format!("{q}twca."))?;
+        }
+    }
+    // Format 23: every budget stated enforced, judged by `answer` to the
+    // tail only (`answerTaskTailRel_budget_sound`).
+    if let Some(e) = f.budget_enforced {
+        if fmt != 23 {
+            return refuse(
+                format!("{p}facts.budget_enforced"),
+                format!("format {fmt} has no budget enforcement; state format 23"),
+            );
+        }
+        if e && (v.check == Check::AnswerAll || v.r_ends == Some(REnds::Callback)) {
+            return refuse(
+                format!("{p}facts.budget_enforced"),
+                "judged with check \"answer\" and r_ends \"tail\" only",
+            );
         }
     }
     if v.check == Check::AnswerAll {

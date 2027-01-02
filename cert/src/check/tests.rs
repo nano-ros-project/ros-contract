@@ -210,9 +210,9 @@ fn a_case_decodes_as_rta_check_reads_it() {
     assert!(check_lines(&line.replace(r#""format":1"#, r#""format":6"#))[0]["error"].is_string());
 }
 
-/// The formats the port reads: one core (1 to 5), a system (6) and a system
+/// The formats the port reads: one core (1 to 5, 23), a system (6) and a system
 /// judged jointly (13).
-const PORTED: [u64; 7] = [1, 2, 3, 4, 5, SYSTEM_FORMAT, JOINT_SYSTEM_FORMAT];
+const PORTED: [u64; 8] = [1, 2, 3, 4, 5, 23, SYSTEM_FORMAT, JOINT_SYSTEM_FORMAT];
 
 /// Every `id` a case line names, its own and its inner cases', so the lines
 /// the checker prints for it can be told from the next case's.

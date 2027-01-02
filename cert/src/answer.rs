@@ -221,6 +221,15 @@ pub enum UnknownName {
 pub enum ClaimAssumed {
     Below(BelowAssumed),
     Cluster(ClusterAssumed),
+    /// Format 23: the budget enforcement a `bounded` core claim assumed.
+    Budget(BudgetAssumed),
+}
+
+/// `{"budget_enforced": true}`, on a `bounded` format 23 claim.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BudgetAssumed {
+    pub budget_enforced: bool,
 }
 
 /// What a `bounded` cluster claim takes on trust.

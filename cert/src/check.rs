@@ -52,7 +52,7 @@
 /// tails run under (`facts.tail_lock`) and where `R` ends (`r_ends`);
 /// version 5 adds each task's `releases`. Any other version is refused,
 /// never read as one of these.
-pub const CASE_FORMATS: [u64; 5] = [1, 2, 3, 4, 5];
+pub const CASE_FORMATS: [u64; 6] = [1, 2, 3, 4, 5, 23];
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1428,6 +1428,9 @@ struct CaseFacts {
     /// Format 4: the lock the tails run under.
     #[serde(default)]
     tail_lock: Option<CaseTailLock>,
+    /// Format 23: every budget of the core is enforced.
+    #[serde(default)]
+    budget_enforced: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1523,6 +1526,9 @@ pub struct Case {
     pub origin: Origin,
     pub check: Mode,
     pub claims: Vec<Claim>,
+    /// Format 23: every budget stated enforced, so each task is read with
+    /// `budgeted` cleared and a `bounded` answer echoes it.
+    pub enforced: bool,
 }
 
 impl Case {
@@ -1683,6 +1689,21 @@ impl Case {
                 ));
             }
         }
+        // Format 23: every budget stated enforced; the claims are then
+        // answered with every budget cleared (`CoreFacts.unbudgeted`).
+        if raw.facts.budget_enforced.is_some() && raw.format != 23 {
+            return Err(format!(
+                "facts.budget_enforced: format {} has no budget enforcement; state format 23",
+                raw.format
+            ));
+        }
+        let enforced = raw.facts.budget_enforced == Some(true);
+        if enforced && (raw.check == Mode::AnswerAll || r_ends == Some(REnds::Callback)) {
+            return Err(
+                "facts.budget_enforced: judged with check \"answer\" and r_ends \"tail\" only"
+                    .to_string(),
+            );
+        }
         if raw.check == Mode::AnswerAll && seen.iter().any(|s| !s) {
             return Err("answerAll needs a claim for every task".to_string());
         }
@@ -1750,13 +1771,14 @@ impl Case {
                     period: t.period,
                     jitter: t.jitter,
                 },
-                budgeted: t.budgeted,
+                budgeted: if enforced { Some(false) } else { t.budgeted },
                 suspends: t.suspends,
                 waits: t.waits,
                 bursts: t.bursts,
             })
             .collect();
         Ok(Self {
+            enforced,
             id: raw.id,
             facts: CoreFacts {
                 tasks,
@@ -2031,6 +2053,10 @@ pub fn check_lines(input: &str) -> Vec<Value> {
             Ok(case) => {
                 for (task, a) in case.check() {
                     out.push(match a {
+                        Ok(a) if case.enforced && a == Answer::Bounded => json!({
+                            "id": case.id, "task": task, "answer": a.lean_json(),
+                            "assumed": { "budget_enforced": true }
+                        }),
                         Ok(a) => json!({ "id": case.id, "task": task, "answer": a.lean_json() }),
                         Err(e) => json!({ "id": case.id, "task": task, "error": e.to_string() }),
                     });

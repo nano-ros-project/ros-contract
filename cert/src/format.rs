@@ -85,6 +85,9 @@ pub struct CoreFacts {
     /// Formats 4 and up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail_lock: Option<TailLock>,
+    /// Format 23: every budget of the core is enforced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_enforced: Option<bool>,
 }
 
 /// One task of a core.
