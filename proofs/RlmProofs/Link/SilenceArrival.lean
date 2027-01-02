@@ -103,7 +103,7 @@ theorem silence_route_sound_within_D {cs : Array Case5} {ss cc : Array StreamFac
     (genuine : ∀ κ, (∃ st, ss[s]? = some st ∧ boundT cs ss st.consumer = some κ) →
       ∀ z, credit z = true → start ≤ z → ∃ x, arr x ∧ x ≤ z ∧ z ≤ x + κ)
     (before : ∀ x, arr x → start ≤ x)
-    (within : ∀ x, arr x → x < t_f ∨ x ≤ t_f + Dlate) (started : start ≤ t_f + Dlate)
+    (within : ∀ x, arr x → x ≤ t_f + Dlate) (started : start ≤ t_f + Dlate)
     {fin : EndpointName} (hfin : fin ∈ N.outs (lastS ss cc kc wd hops))
     (hSend : ∀ a₀, Reports (wdMon cs run wd credit start B A) k (relT cs run wd a₀) →
       (∀ a', a' < a₀ → ¬ Reports (wdMon cs run wd credit start B A) k (relT cs run wd a')) →
@@ -120,10 +120,8 @@ theorem silence_route_sound_within_D {cs : Array Case5} {ss cc : Array StreamFac
         Reflects (σC cs cc ss run N CN D Dc kc KN Dk) (fun m => ∃ a E t, a₀ ≤ a ∧
           (σC cs cc ss run N CN D Dc kc KN Dk).Has (.emit (N.node wd) (N.path wd) a E m) t) m' ∧
         t' ≤ t_f + (Dlate + Bnd) := by
-  have last : ∀ x, arr x → x ≤ t_f + Dlate := fun x hx => by
-    rcases within x hx with h | h <;> omega
   obtain ⟨a₀, hrep, a, m', t', he, hm, ht⟩ := silence_route_sound_arrival hk hd hc hkd hck hD hC hK
-    drift genuine before last started hfin hSend hR
+    drift genuine before within started hfin hSend hR
   exact ⟨a₀, hrep, a, m', t', he, hm, by rw [← Nat.add_assoc]; exact ht⟩
 
 end RlmProofs.Link
