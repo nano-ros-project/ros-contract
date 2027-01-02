@@ -45,10 +45,12 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   the client's retry dispatch lag). `retry_demand` bounds what the attempts
   charge another task by the retrying client's arrival curve
   `(r + 1)·η(T, J + r·s, Δ)·C`; `retry_response` gives the server's
-  `max_response` under retry as the largest attempt bound; and
-  `retry_within_route_charge` shows the success branch is within the
-  failure branch's charge exactly when `max_response ≤ timeout`, which is
-  the contract's route charge when `d = 0`. A timed-out attempt that reached
+  `max_response` under retry, from the call's nominal release, as the
+  largest attempt bound; `retry_success_within_charge` shows, by the
+  definition of the timeout, that a successful call ends within the failure
+  branch's charge (the contract's route charge when `d = 0`); and
+  `first_attempt_in_time` gives the server-side condition
+  `R_0 + L ≤ timeout` under which a retry happens only on loss. A timed-out attempt that reached
   the server is charged with its retry. No new format: the format document
   says what to state.
 

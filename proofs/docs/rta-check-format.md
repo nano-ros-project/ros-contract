@@ -549,16 +549,22 @@ order, FIFO included), each with the callback's `cost`, the client's
   (`call-retry-not-idempotent`).
 
 Then a `bounded` of attempt `j` from the nominal release, `R_j`, holds of
-every attempt of every call, and the server's `max_response` under retry is
-the largest `R_j` (`Check/Retry.lean`, `retry_response`;
+every attempt of every call, and the server's `max_response` under retry,
+**measured from the call's nominal release**, is the largest `R_j`
+(`Check/Retry.lean`, `retry_response`;
 `RetryArrivals.attempt` is the release premise each attempt task meets). The
 attempts charge another task at most the retrying client's arrival curve,
 `Σ_j η(T, J + j·s, Δ)·C ≤ (r + 1)·η(T, J + r·s, Δ)·C` (`retry_demand`).
-From the first send, the success branch is done by `r·s + max_response`,
-which is within the failure branch's charge `attempts·τ + (attempts − 1)·(b +
-d)` exactly when `max_response ≤ τ` (`retry_within_route_charge`). With
-`d = 0` that charge is the contract's `timeout × attempts + backoff ×
-(attempts − 1)`; with `d > 0` the route charge must carry `d` per retry.
+The success branch is within the failure branch's charge by the definition
+of the timeout: a reply to attempt `j` is accepted only before `send_j + τ`,
+so a call that succeeds at attempt `j ≤ r` ends by `j·s + τ` after the first
+send, within `attempts·τ + (attempts − 1)·(b + d)`
+(`retry_success_within_charge`); no server bound is needed. With `d = 0`
+that charge is the contract's `timeout × attempts + backoff × (attempts − 1)`;
+with `d > 0` the route charge must carry `d` per retry. For **retries only on
+loss**, state `R_0 + L ≤ τ`, `L` a bound on the reply's way back: a first
+attempt the server answered is then never timed out for slowness
+(`first_attempt_in_time`).
 
 **Format 23** (#35, P7) is format 5 plus one optional field,
 `facts.budget_enforced`, a `bool`: **every budget of the core is enforced**.

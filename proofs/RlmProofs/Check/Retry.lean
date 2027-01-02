@@ -37,13 +37,18 @@ sound only on an idempotent server; that is a premise of the contract
   arrival curve of a retrying client.
 * `retry_response`: when format 5 bounds each attempt task `j` by `R j` from
   its nominal release, every attempt of call `k` is done by `nominal k + M`,
-  for any `M` at least each `R j`: the server's `max_response` under retry.
-* `retry_within_route_charge`: from the first send, the success branch is
-  done by `r · s + M`, and that is within the failure branch's charge
-  `attempts · τ + (attempts - 1) · (b + d)` exactly when `M ≤ τ`. With `d = 0`
-  that charge is the contract's `timeout × attempts + backoff × (attempts − 1)`
-  (`route_charge_no_lag`); with `d > 0` the route charge must carry `d` per
-  retry.
+  for any `M` at least each `R j`: the server's `max_response` under retry,
+  measured from the call's nominal release.
+* `retry_success_within_charge`: by the definition of the timeout, a call
+  that succeeds at attempt `j ≤ r` ends by `j · s + τ` after the first send,
+  within the failure branch's charge `attempts · τ + (attempts - 1) · (b + d)`.
+  With `d = 0` that charge is the contract's
+  `timeout × attempts + backoff × (attempts − 1)` (`route_charge_no_lag`); with
+  `d > 0` the route charge must carry `d` per retry.
+* `first_attempt_in_time`: with `R₀ + L ≤ τ` (`R₀` the first attempt's bound
+  from the nominal release, `L` a stated bound on the reply's transport), a
+  first attempt the server answered is never timed out for slowness, so a
+  retry happens only on loss.
 -/
 
 namespace RlmProofs.Check
@@ -133,14 +138,30 @@ theorem retry_response {n r : Nat} {f : CoreFacts n} (att : Fin (r + 1) → Fin 
   simp only [Origin.of, hnom j k] at h
   exact completed_mono (Nat.add_le_add_left (hM j) _) h
 
-/-- **The success branch is within the failure branch's charge exactly when
-the server answers within the timeout.** `r = attempts - 1` retries at most `s`
-apart, `s = τ + b + d`, then the server's response `M`: the success branch is
-done `r · s + M` after the first send. The failure branch is charged
-`attempts · τ + (attempts - 1) · (b + d)`. -/
-theorem retry_within_route_charge (τ b d r M : Nat) :
-    r * (τ + b + d) + M ≤ (r + 1) * τ + r * (b + d) ↔ M ≤ τ := by
-  rw [Nat.add_mul r 1 τ, Nat.one_mul, Nat.mul_add r (τ + b) d, Nat.mul_add r τ b, Nat.mul_add r b d]
+/-- **The success branch is within the failure branch's charge**, by the
+definition of the timeout: a reply to attempt `j` is accepted only before
+`send_j + τ`, and `send_j` is at most `j · s` after the first send, so a call
+that succeeds at attempt `j ≤ r` ends by `j · s + τ` after the first send.
+That is within the failure branch's charge
+`attempts · τ + (attempts − 1) · (b + d)`, `s = τ + b + d`. No server bound is
+needed. -/
+theorem retry_success_within_charge (τ b d r j : Nat) (hj : j ≤ r) :
+    j * (τ + b + d) + τ ≤ (r + 1) * τ + r * (b + d) := by
+  have h := Nat.mul_le_mul_right (τ + b + d) hj
+  have e₁ : r * (τ + b + d) = r * τ + r * b + r * d := by rw [Nat.mul_add, Nat.mul_add]
+  have e₂ : r * (b + d) = r * b + r * d := Nat.mul_add r b d
+  have e₃ : (r + 1) * τ = r * τ + τ := by rw [Nat.add_mul, Nat.one_mul]
+  omega
+
+/-- **Retries only on loss**: a first attempt the server answered is never
+timed out for slowness when `R₀ + L ≤ τ`, `R₀` format 5's bound of the first
+attempt task from the call's nominal release and `L` a stated bound on the
+reply's way back. The server is done by `nominal + R₀` (`retry_response`), the
+reply reaches the client by `done + L`, and the client sent no earlier than the
+nominal release, so the reply is in before `send₀ + τ`. -/
+theorem first_attempt_in_time {nominal send₀ done reply R₀ L τ : Nat}
+    (hdone : done ≤ nominal + R₀) (hreply : reply ≤ done + L) (hsend : nominal ≤ send₀)
+    (h : R₀ + L ≤ τ) : reply ≤ send₀ + τ := by
   omega
 
 /-- **With no dispatch lag the charge is the contract's**,
