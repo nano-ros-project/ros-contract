@@ -6,7 +6,9 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
-## v0.3.103 (unreleased)
+## v0.3.103 - 2027-01-02
+
+GRAMMAR_VERSION moves to 0.3.103; the workspace version stays 0.51.0.
 
 - **The middleware's lock facts per RMW** (#250, grammar only).
   `measured.<target>.middleware_lock_sites.<rmw>`: `protocol` (`value` and
