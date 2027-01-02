@@ -17,8 +17,10 @@ nominal 10. Every later call behaves like call 1.
 * The attempt tasks' charge in a window of 8 is 3 jobs' worth, below the
   retrying client's curve of 4 (`charge`, `curve`): the per-attempt jitter is
   tighter than the curve's.
-* A server answering within 3 keeps the success branch within the failure
-  branch's charge; one answering in 4 does not (`within`, `beyond`).
+* A call that succeeds at its retry ends by `6 + 3 = 9` after the first send,
+  within the failure branch's charge `2·3 + 1·(2 + 1) = 9` (`within`).
+* A first attempt bounded by 2 from its nominal release, with a reply
+  transport of 1, is never timed out for slowness: `2 + 1 ≤ 3` (`in_time`).
 -/
 
 namespace RlmProofs.Check.RetryExample
@@ -55,9 +57,12 @@ theorem charge : sumUpTo 1 (fun j => eta 10 (2 + j * 6) 8) = 3 := by decide
 theorem curve : (1 + 1) * eta 10 (2 + 1 * 6) 8 = 4 := by decide
 
 theorem within : 1 * (3 + 2 + 1) + 3 ≤ (1 + 1) * 3 + 1 * (2 + 1) :=
-  (retry_within_route_charge 3 2 1 1 3).mpr (Nat.le_refl 3)
+  retry_success_within_charge 3 2 1 1 1 (Nat.le_refl 1)
 
-theorem beyond : ¬ (1 * (3 + 2 + 1) + 4 ≤ (1 + 1) * 3 + 1 * (2 + 1)) := fun h =>
-  absurd ((retry_within_route_charge 3 2 1 1 4).mp h) (by decide)
+/-- Call 1's first attempt arrives at its nominal 10, is done by 12 and its
+reply is in by 13, before the client's timer at `10 + 3`. -/
+theorem in_time : (13 : Nat) ≤ 10 + 3 :=
+  first_attempt_in_time (nominal := 10) (done := 12) (R₀ := 2) (L := 1)
+    (by decide) (by decide) (by decide) (by decide)
 
 end RlmProofs.Check.RetryExample
