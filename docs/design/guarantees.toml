@@ -1278,7 +1278,7 @@ key = "confined"
 class = "assumed"
 labelled = "echo"
 formats = [11, 14]
-note = "a pool platform premise, interrupts kept off the pool's CPUs; no realizer probe exists yet"
+note = "a pool platform premise: every other thread and every device IRQ that can run on a CPU of the set is pinned to one CPU of it (per-CPU sources never fail it, and are stated as above entries); play_launch #694 adds the probe"
 
 [[fact_field]]
 key = "cost"

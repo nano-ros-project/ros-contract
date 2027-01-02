@@ -1124,9 +1124,24 @@ core. It is a case of its own, not a core:
   non-empty string.
 - The five platform premises: `fifo` (every thread of the set is
   `SCHED_FIFO`), `set_fixed` (the set does not change), `throttling` (must be
-  `false`), `confined` (every other thread of the set is pinned to one CPU)
-  and `suspends` (must be `false`: no callback suspends mid-run). Absent or
-  the wrong value: `{"unknown": "<premise>"}`.
+  `false`), `confined` (every other thread, and every device interrupt,
+  that can run on a CPU of the set is pinned to one CPU of it) and
+  `suspends` (must be `false`: no callback suspends mid-run). Absent or the
+  wrong value: `{"unknown": "<premise>"}`.
+- Interrupts on the set (ruling on rlm #172, 2027-01-02). The proof charges
+  work above the pool only as `above` entries, each on one CPU
+  (`Rta.Pool.above_cpu`), so every interrupt source that can run on a CPU of
+  the set is one `above` entry on that CPU, `priority: "above"`, by the
+  ticks and interrupts rule below. That means a device IRQ pinned to one CPU
+  of the set, and each per-CPU source on each CPU of the set: the local tick
+  (unless `nohz_full` with one runnable task removes it) and the IPIs. A
+  device IRQ whose affinity misses the set is not stated. `confined` says
+  only that no source can move between CPUs of the set: a device IRQ whose
+  affinity meets two CPUs of the set fails it, and per-CPU sources never do,
+  since each is on one CPU by nature. It does not excuse a source from being
+  stated. An IPI whose rate is not a bound the platform keeps (TLB
+  shootdowns, function-call IPIs) has `releases` `"unproved"`, so the case
+  answers `unanalysable`, as format 12 refuses unbounded shootdowns.
 - `releases` on every `jobs` and `above` entry: `"proved"`, `"stream"` with
   `"from": "<sender>"` (stated, not proved here, echoed), or `"unproved"`
   (absent alike), which answers `{"unknown": {"unanalysable": "releases"}}`.
