@@ -240,11 +240,12 @@ def decode (j : Json) (inSystem : Bool) : Decode Decoded := do
   -- Format 23 (ros-contract #35, P7) is format 5 plus `facts.budget_enforced`.
   let fmt5 := fmt == 5 || fmt == 8 || fmt == 23
   let facts ← field j "" "facts"
-  -- A serialised core of a multi-threaded executor (rlm #172) is judged as
-  -- the core it is only once the reduction is proved; until then a case that
-  -- says it is one is refused, never read as an ordinary core.
+  -- A multi-threaded executor's pool (rlm #172) is its own case, format 11,
+  -- whose reduction to the serialised core is proved (`poolCheck_sound`). A
+  -- core that carries the old `reduction` marker is refused, never read as
+  -- an ordinary core.
   if (j.getObjVal? "reduction").isOk || (facts.getObjVal? "reduction").isOk then
-    throw "reduction: a pool's serialised core is not proved yet (rlm #172)"
+    throw "reduction: a pool is stated as a format 11 case, not as a marker on a core (rlm #172)"
   -- Format 2 (rlm #123): `facts.tail_cost`, each level's tail cost. A level
   -- it does not list costs 0. Format 1 has no such field, so one that names
   -- it is refused rather than read as format 2.

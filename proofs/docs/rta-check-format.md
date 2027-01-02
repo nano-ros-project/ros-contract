@@ -1361,7 +1361,7 @@ unit-free. A negative or fractional number is a decode error.
 | `format` | none | `1` to `21`; required |
 | `facts.tail_lock.lock`, `hold`, `handoff` | `TailLock` of `answerTaskTail` / `answerOwnTail` (`Check/OwnTail.lean`) | formats 4 and 5; `lock` a place in `lock_facts`; `hold` `"per_piece"` or `"whole_tail"`, `handoff` a `bool`, each absent / `null` when not stated; absent means the tails hold their own level |
 | `r_ends` | which checker | formats 4 and 5, and required there: `"tail"` or `"callback"` |
-| `reduction` (or `facts.reduction`) | none | reserved for a multi-threaded executor's serialised core, `{ "pooled", "set", "wake" }` (rlm #172); any case that names it is refused until that reduction is proved, so a serialised core is never read as an ordinary one |
+| `reduction` (or `facts.reduction`) | none | retired: a multi-threaded executor's pool is stated as a format 11 case, whose reduction to the serialised core is proved (`Rta.Pool.poolCheck_sound`, rlm #172); any case that names `reduction` is refused, so a serialised core is never read as an ordinary one |
 | `id` | none | a join key, unique per producer run |
 | `producer.name`, `producer.version` | none | provenance, never parsed out of `id` |
 | `origin` | `Origin` | `"nominal"` or `"actual"` |

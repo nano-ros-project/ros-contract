@@ -193,7 +193,7 @@ fn core_raw(o: &Map<String, Value>, fmt: u64, p: &str) -> Result<(), ParseError>
     if o.contains_key("reduction") || in_facts {
         return Err(Refusal::new(
             format!("{p}reduction"),
-            "a pool's serialised core is not proved yet",
+            "a pool is stated as a format 11 case, not as a marker on a core",
         )
         .into());
     }
