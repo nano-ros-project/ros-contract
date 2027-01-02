@@ -174,6 +174,17 @@ level or a more urgent one (`answerTaskTailRel_sound`). A format 1 to 4 case
 that names `releases` is a decode error, and formats 1 to 4 keep their
 answers.
 
+**A mode change in format 5** (#35, P1b) needs no format of its own. For
+any offset of the new mode, asynchronous included, state the **union**: every
+task of either mode, each at its larger cost. A `bounded` then holds of every
+job across the transient (`answer_sound`: a job a task releases outside its
+mode is a job of cost 0). From an **idle instant** the new mode starts at
+(every job released before it done by it), state the **new mode's facts**:
+the union's tasks, an old one with cost 0. A `bounded` then holds of every job
+released from that instant on (`Check/ModeChange.lean`,
+`answerTaskTailRel_restart_sound`). That the instant is idle is the
+realizer's premise.
+
 **Format 6** (rlm #165) is a *system*: one line holding several cores'
 cases and the **streams** between them, which proves the releases of a
 callback that a message releases instead of taking them on trust.

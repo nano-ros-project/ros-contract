@@ -154,7 +154,13 @@ evidence = [
 id = "P1b"
 title = "Schedulability across mode changes, the transient included"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "Any offset `ω`, asynchronous included: a run across a mode change is a run of the union core, a job an old task would release from the switch, or a new task before `switch + ω`, being a job of cost 0, so format 5's check of the union's facts bounds every job across the transient, old and new. From an idle instant `s` (every job released before it done by it; with an idle-time protocol, `ω` at least the drain), a job released at `s` or later is bounded by the check of the new mode's facts alone, an old task stated with cost 0, on every run that keeps the rules with those costs from `s` only (`Check.restart_sound`, `Check.answerTaskTailRel_restart_sound`): the run restarted at `s` keeps every rule (`Check.restart_obeysCut`). A run whose old task breaks the new mode's facts before the idle instant meets the premises, and the new mode's bound holds where the union's does not (`Check.ModeChangeExample`). A non-preemptive level is charged by the existing blocking term; the carry-over as supply the new mode loses until it drains is not analysed, so between the switch and the idle instant only the union's pessimistic bound holds."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.restart_obeysCut" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.restart_sound" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.answerTaskTailRel_restart_sound" },
+]
 [property.static]
 status = "partial"
 note = "The switch latency is bounded and each mode is analysed, but the transient between modes is not analysed on its own."
