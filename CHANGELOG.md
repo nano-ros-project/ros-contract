@@ -6,6 +6,20 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 `v0.1.37` are lightweight and their notes are their commit messages
 (`git show v0.1.36`).
 
+## v0.3.103 (unreleased)
+
+- **The outage watchdog is proved across modes** (`Monitor/OutageModes.lean`,
+  P9, #33). `max_outage` accrues only while the mode has a publishing path,
+  summed across interludes. The watchdog is modelled by what it has
+  counted, stamped within a poll lag `Lp` and bounded by its clock. It is
+  complete with the bound raised to `Dref + κ + Lp + P`
+  (`Monitor.outage_reported_modes`), where `Dref` also covers one granule
+  per accruing stretch, and sound up to clock error
+  (`Monitor.report_has_gap_modes`). A run shows a watchdog that restarts at
+  each entry missing 40 + 70 against a bound of 100
+  (`Monitor.Example.restart_misses`). nano-ros's watchdog did so until
+  nano-ros #8286.
+
 ## v0.3.102 - 2027-01-01
 
 GRAMMAR_VERSION moves to 0.3.102; the workspace version stays 0.51.0.

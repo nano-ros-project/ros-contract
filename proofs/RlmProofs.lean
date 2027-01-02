@@ -107,6 +107,7 @@ import RlmProofs.Check.RunSustain
 import RlmProofs.Monitor.Clock
 import RlmProofs.Monitor.Outage
 import RlmProofs.Monitor.OutageExample
+import RlmProofs.Monitor.OutageModes
 import RlmProofs.Monitor.Latency
 import RlmProofs.Monitor.LatencyExample
 import RlmProofs.Monitor.Gap
