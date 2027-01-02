@@ -185,12 +185,15 @@ def decoder_keys(text: str) -> set[str]:
     return keys
 
 
-def corpus_formats(cases_text: str, expected_text: str) -> tuple[dict, dict]:
+def corpus_formats(cases_text: str, expected_text: str) -> tuple[dict, dict, dict]:
     """Per key, the formats whose golden cases carry it; per name, the formats
-    whose golden answers echo it under `assumed`."""
+    whose golden answers echo it under `assumed` at its top level; and per
+    name, the formats that echo it at any depth (format 11 echoes its platform
+    premises as a nested `premises` object)."""
     import json
     reads: dict[str, set[int]] = {}
     echoes: dict[str, set[int]] = {}
+    nested: dict[str, set[int]] = {}
     fmt_of: dict = {}
 
     def walk(x, f):
@@ -211,6 +214,13 @@ def corpus_formats(cases_text: str, expected_text: str) -> tuple[dict, dict]:
             fmt_of[case.get("id")] = f
             walk(case, f)
 
+    def inner(x, f):
+        # every name inside an echoed object, at any depth
+        if isinstance(x, dict):
+            for k, v in x.items():
+                nested.setdefault(k, set()).add(f)
+                inner(v, f)
+
     def echo(x, f):
         if isinstance(x, dict):
             for k, v in x.items():
@@ -219,6 +229,10 @@ def corpus_formats(cases_text: str, expected_text: str) -> tuple[dict, dict]:
                         n for e in v for n in (e.keys() if isinstance(e, dict) else [str(e)])]
                     for n in names:
                         echoes.setdefault(n, set()).add(f)
+                        nested.setdefault(n, set()).add(f)
+                    if isinstance(v, dict):
+                        for val in v.values():
+                            inner(val, f)
                 echo(v, f)
         elif isinstance(x, list):
             for e in x:
@@ -231,7 +245,7 @@ def corpus_formats(cases_text: str, expected_text: str) -> tuple[dict, dict]:
         f = fmt_of.get(out.get("id"))
         if f is not None:
             echo(out, f)
-    return reads, echoes
+    return reads, echoes, nested
 
 
 def _pointer_errors(tag: str, ev: dict) -> list[str]:
@@ -249,7 +263,13 @@ def _pointer_errors(tag: str, ev: dict) -> list[str]:
 
 
 def check_fact_fields(ledger: dict, keys: set[str], reads: dict, echoes: dict,
-                      lean_decls: set[str] | None) -> tuple[list[str], dict]:
+                      lean_decls: set[str] | None,
+                      nested: dict | None = None) -> tuple[list[str], dict]:
+    """`echoes` holds the names echoed at the top of `assumed`, which each need
+    an echo row; `nested` the names echoed at any depth, which an echo row may
+    name and an input row may not (default: `echoes`)."""
+    if nested is None:
+        nested = echoes
     errors: list[str] = []
     counts = {"echo": 0, "input": 0, "probed": 0, "monitored": 0}
     table = ledger.get("fact_fields", {})
@@ -310,7 +330,7 @@ def check_fact_fields(ledger: dict, keys: set[str], reads: dict, echoes: dict,
         covered.setdefault(key, set()).update(fs)
         if label == "echo":
             counts["echo"] += 1
-            missing = fs - echoes.get(key, set())
+            missing = fs - nested.get(key, set())
             if missing:
                 errors.append(f"{tag}: labelled by echo, but no golden answer of format(s) "
                               f"{sorted(missing)} echoes it")
@@ -323,7 +343,7 @@ def check_fact_fields(ledger: dict, keys: set[str], reads: dict, echoes: dict,
         if missing:
             errors.append(f"{tag}: no golden case of format(s) {sorted(missing)} carries it")
         if label == "input":
-            both = fs & echoes.get(key, set())
+            both = fs & nested.get(key, set())
             if both:
                 errors.append(f"{tag}: an input row, but golden answers of format(s) {sorted(both)} "
                               "echo it; label those formats by echo")
@@ -552,6 +572,22 @@ def self_test() -> int:
         {"key": "cost", "class": "assumed", "labelled": "input", "formats": [2], "path": "b.cost"}])), 0))
     cases.append(("structural key the decoder does not read",
                   ff({"fact_fields": {"structural": ["id", "nope"]}, "fact_field": base["fact_field"]}), 1))
+    cases_t = '{"id": "a", "format": 11, "facts": {"pool": {"confined": true}}}\n'
+    answers_t = ('{"id": "a", "task": 0, "answer": "bounded", '
+                 '"assumed": {"premises": {"confined": true}, "streams": [0]}}\n')
+    r11, e11, n11 = corpus_formats(cases_t, answers_t)
+    cases.append(("nested echo seen", [] if n11.get("confined") == {11} and "confined" not in e11
+                  and e11.get("premises") == {11} else [str((e11, n11))], 0))
+    nested_input = {"fact_fields": {"structural": ["facts", "pool"]}, "fact_field": [
+        {"key": "confined", "class": "assumed", "labelled": "input", "formats": [11]},
+        {"key": "premises", "class": "assumed", "labelled": "echo", "formats": [11]},
+        {"key": "streams", "class": "assumed", "labelled": "echo", "formats": [11]}]}
+    cases.append(("input row echoed inside a nested object",
+                  check_fact_fields(nested_input, {"facts", "pool", "confined"}, r11, e11, None, n11)[0], 1))
+    nested_echo = dict(nested_input, fact_field=[dict(nested_input["fact_field"][0], labelled="echo")]
+                       + nested_input["fact_field"][1:])
+    cases.append(("nested echo row", check_fact_fields(
+        nested_echo, {"facts", "pool", "confined"}, r11, e11, None, n11)[0], 0))
     floor = [e for e in ff(base, set()) if "extractor is broken" in e]
     cases.append(("extractor floor", floor, 1))
     failed = [(name, errs) for name, errs, want in cases if len(errs) != want]
@@ -579,10 +615,10 @@ def main() -> int:
     if args.lean_decls:
         lean = {l.strip() for l in args.lean_decls.read_text().splitlines() if l.strip()}
     errors, notes = check(ledger, plan, rust_sources(ROOT), lean)
-    reads, echoes = corpus_formats(CASES.read_text(encoding="utf-8"),
-                                   EXPECTED.read_text(encoding="utf-8"))
+    reads, echoes, nested = corpus_formats(CASES.read_text(encoding="utf-8"),
+                                           EXPECTED.read_text(encoding="utf-8"))
     ff_errors, ff_counts = check_fact_fields(
-        ledger, decoder_keys(DECODER.read_text(encoding="utf-8")), reads, echoes, lean)
+        ledger, decoder_keys(DECODER.read_text(encoding="utf-8")), reads, echoes, lean, nested)
     errors += ff_errors
     for n in notes:
         print(f"note: {n}")

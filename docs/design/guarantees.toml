@@ -1184,13 +1184,13 @@ note = "work above a claim's level in any window"
 key = "above_bounds"
 class = "assumed"
 labelled = "echo"
-formats = [11]
+formats = [11, 14]
 note = "bounds of work above the claim"
 
 [[fact_field]]
 key = "allowance"
 class = "assumed"
-labelled = "input"
+labelled = "echo"
 formats = [20]
 note = "a silence's first-gap discovery allowance"
 
@@ -1260,9 +1260,9 @@ note = "the receiver clock"
 [[fact_field]]
 key = "confined"
 class = "assumed"
-labelled = "input"
+labelled = "echo"
 formats = [11, 14]
-note = "a pool platform premise (interrupts kept off the pool's CPUs), echoed as a group under `premises` in format 11; no realizer probe is cited"
+note = "a pool platform premise, interrupts kept off the pool's CPUs; no realizer probe exists yet"
 
 [[fact_field]]
 key = "cost"
@@ -1304,14 +1304,7 @@ note = "a cluster's CPU count; nano-ros reads it as assumed"
 key = "dispatch"
 class = "assumed"
 labelled = "echo"
-formats = [11]
-note = "the pool's dispatch rule, pinned by a realizer test (`pinned_by`)"
-
-[[fact_field]]
-key = "dispatch"
-class = "assumed"
-labelled = "input"
-formats = [14]
+formats = [11, 14]
 note = "the pool's dispatch rule, pinned by a realizer test (`pinned_by`)"
 
 [[fact_field]]
@@ -1345,8 +1338,15 @@ note = "a stream's least delivery delay"
 [[fact_field]]
 key = "drift"
 class = "assumed"
+labelled = "echo"
+formats = [20]
+note = "the receiver clock's drift"
+
+[[fact_field]]
+key = "drift"
+class = "assumed"
 labelled = "input"
-formats = [19, 20]
+formats = [19]
 host_fact = "M.clock.drift"
 note = "the receiver clock's drift"
 
@@ -1362,13 +1362,20 @@ key = "fifo"
 class = "probed"
 formats = [11, 14]
 probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::thread_deviations" }]
-note = "a pool platform premise, SCHED_FIFO, also echoed as a group under `premises` in format 11; nano-ros reads it as assumed"
+note = "a pool platform premise, SCHED_FIFO; also echoed under `premises` in formats 11 and 14; nano-ros reads it as assumed"
+
+[[fact_field]]
+key = "granularity"
+class = "assumed"
+labelled = "echo"
+formats = [20]
+note = "the receiver clock's granularity"
 
 [[fact_field]]
 key = "granularity"
 class = "assumed"
 labelled = "input"
-formats = [19, 20]
+formats = [19]
 host_fact = "M.clock.granularity"
 note = "the receiver clock's granularity"
 
@@ -1377,7 +1384,7 @@ key = "handoff"
 path = "assumed.handoff"
 class = "assumed"
 labelled = "echo"
-formats = [11]
+formats = [11, 14]
 note = ""
 
 [[fact_field]]
@@ -1387,14 +1394,6 @@ class = "assumed"
 labelled = "input"
 formats = [4]
 note = "whether letting the tail lock go hands it over"
-
-[[fact_field]]
-key = "handoff"
-path = "facts.pool.handoff"
-class = "assumed"
-labelled = "input"
-formats = [14]
-note = "the pool's hand-off cost"
 
 [[fact_field]]
 key = "hold"
@@ -1593,8 +1592,15 @@ note = "the TWCA overload tasks"
 [[fact_field]]
 key = "per"
 class = "assumed"
+labelled = "echo"
+formats = [20]
+note = "the span the clock's drift is stated over"
+
+[[fact_field]]
+key = "per"
+class = "assumed"
 labelled = "input"
-formats = [19, 20]
+formats = [19]
 note = "the span the clock's drift is stated over"
 
 [[fact_field]]
@@ -1615,7 +1621,7 @@ note = "the TWCA claim's task is released by a timer"
 key = "pinned_by"
 class = "assumed"
 labelled = "echo"
-formats = [11]
+formats = [11, 14]
 note = "the test that pins the dispatch rule"
 
 [[fact_field]]
@@ -1643,7 +1649,7 @@ note = "the pool's response bound"
 key = "premises"
 class = "assumed"
 labelled = "echo"
-formats = [11]
+formats = [11, 14]
 note = "the pool's five platform premises, as a group"
 
 [[fact_field]]
@@ -1700,7 +1706,7 @@ key = "set_fixed"
 class = "probed"
 formats = [11, 14]
 probes = [{ repo = "play_launch", kind = "symbol", ref = "sched::read_affinity" }]
-note = "a pool platform premise, a fixed CPU set; nano-ros reads it as assumed"
+note = "a pool platform premise, a fixed CPU set; also echoed under `premises` in formats 11 and 14; nano-ros reads it as assumed"
 
 [[fact_field]]
 key = "set_late"
@@ -1727,15 +1733,22 @@ note = "each task's shared slot"
 key = "streams"
 class = "assumed"
 labelled = "echo"
-formats = [11]
+formats = [11, 14]
 note = "stream releases the pool assumes"
 
 [[fact_field]]
 key = "suspends"
 class = "assumed"
+labelled = "echo"
+formats = [11, 14]
+note = "whether a task self-suspends; in formats 11 and 14 a pool platform premise, echoed under `premises`"
+
+[[fact_field]]
+key = "suspends"
+class = "assumed"
 labelled = "input"
-formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 14, 18, 19, 20, 21, 22]
-note = "whether a task self-suspends; in formats 11 and 14 one of the pool's platform premises, echoed as a group under `premises` in format 11"
+formats = [1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 18, 19, 20, 21, 22]
+note = "whether a task self-suspends; in formats 11 and 14 a pool platform premise, echoed under `premises`"
 
 [[fact_field]]
 key = "tail"
@@ -1763,7 +1776,7 @@ key = "throttling"
 class = "probed"
 formats = [11, 14]
 probes = [{ repo = "play_launch", kind = "symbol", ref = "premises::throttling" }]
-note = "a pool platform premise, real-time throttling off; nano-ros reads it as assumed"
+note = "a pool platform premise, real-time throttling off; also echoed under `premises` in formats 11 and 14; nano-ros reads it as assumed"
 
 [[fact_field]]
 key = "tie"
@@ -1797,12 +1810,12 @@ note = "whether a task waits on another"
 key = "wake"
 class = "assumed"
 labelled = "echo"
-formats = [11]
+formats = [11, 14]
 note = "the pool's wake-up cost"
 
 [[fact_field]]
 key = "wake"
 class = "assumed"
 labelled = "input"
-formats = [5, 14]
+formats = [5]
 note = "the pool's wake-up cost"

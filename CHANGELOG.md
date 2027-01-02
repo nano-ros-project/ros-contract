@@ -18,7 +18,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   note. `scripts/check_guarantees.py` extracts the decoder's keys from
   `proofs/RtaCheck.lean`, with a self-test and a floor. It checks every
   row's formats against the golden corpus both ways, and prints the counts
-  (32 labelled by echo, 47 case inputs, 9 probed, 1 monitored). The Lean
+  (38 labelled by echo, 43 case inputs, 9 probed, 1 monitored; names echoed inside a nested object, such as format 11's `premises`, count as echoed). The Lean
   monitors still to prove are #242.
 
 - **A silence's FTTI when the fault is declared late**
