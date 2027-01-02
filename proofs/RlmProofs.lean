@@ -103,6 +103,8 @@ import RlmProofs.Check.SystemRuns
 import RlmProofs.Check.SystemJoint
 import RlmProofs.Check.SystemJointExample
 import RlmProofs.Check.ReleasesExample
+import RlmProofs.Check.Retry
+import RlmProofs.Check.RetryExample
 import RlmProofs.Check.EqualRanks
 import RlmProofs.Check.EqualRankExample
 import RlmProofs.Check.Monotone

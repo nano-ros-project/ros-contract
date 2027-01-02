@@ -460,7 +460,14 @@ evidence = [
 id = "P4e"
 title = "Service max_response, with timeout and retry"
 [property.lean]
-status = "planned"
+status = "partial"
+note = "A client with `timeout` `τ` and `on_timeout.retry {attempts, backoff}` makes `r + 1` attempts (`r = attempts − 1`). The server callback is stated in format 5 as `r + 1` tasks on its level with equal ranks, attempt `j` with the client's period `T` and jitter `J + j·s`: `J` the spread of the first attempt's arrival at the server (transport included, and holding of every attempt), `s = τ + backoff + d` the most two sends are apart (`d` the client's retry dispatch lag, stated by the client). When attempt `j` of call `k` arrives within `[nominal k, nominal k + J + j·s]` (`Check.RetryArrivals`), each attempt task keeps its period and jitter (`Check.RetryArrivals.attempt`); an attempt that timed out but reached the server is a job and so is its retry, and an attempt never sent is a cost-0 job at its nominal (`Check.RetryArrivals.unsent`). The attempts charge another task at most `(r + 1)·η(T, J + r·s, Δ)·C` (`Check.retry_demand`); format 5's bound `R_j` of each attempt from its nominal release holds of every attempt of every call, so the server's `max_response` under retry is the largest (`Check.retry_response`); the success branch, `r·s + max_response` from the first send, is within the failure branch's charge `attempts·τ + (attempts − 1)·(backoff + d)` exactly when `max_response ≤ τ` (`Check.retry_within_route_charge`), the contract's route charge when `d = 0` (`Check.route_charge_no_lag`). Idempotence is the contract's premise (`call-retry-not-idempotent`). A concrete client meets the premise with a duplicate and an unsent attempt (`Check.RetryExample`). Not covered: request transport as its own hop (it is folded into `J`), and the response's way back to the client."
+evidence = [
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.RetryArrivals.attempt" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.retry_demand" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.retry_response" },
+  { repo = "rlm", kind = "lean-decl", ref = "RlmProofs.Check.retry_within_route_charge" },
+]
 [property.static]
 status = "partial"
 note = "A server whose max_response is below the largest max_latency among its node's paths is a warning, and a call on a reaction route with no timeout that bounds it is reported. The timeout is charged on reaction routes only; there is no retry model and no end-to-end check."
