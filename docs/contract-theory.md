@@ -958,12 +958,15 @@ is not counted. Detection is **class-aware**: a mechanism counts only for
 the fault classes it can actually observe, and within one class a
 subscriber detects when any of its counting mechanisms fires, so its
 interval for that class is the **min** over them
-(`detector_interval_ms`, `resolve/src/ros/manifest_loader.rs`):
+(`consequence::detection_ms`). A mechanism counts only where it starts the
+reaction (since v0.3.103, rlm #249, register K60): under `diagnostics` or
+`application` the node reacts on its own check, so a QoS event that fires
+first starts nothing, and the reaction's route must not be charged from it:
 
 | Fault class | Mechanism read |
 |-------------|----------------|
-| `omission` | the effective `qos.lease_duration` and the effective `qos.deadline` (subscriber over topic); and `sub.max_outage`, but **only** under `fault_reaction.mechanism: diagnostics \| application` |
-| `late` | the effective `qos.deadline`, `sub.max_latency` |
+| `omission` | the effective `qos.lease_duration` and the effective `qos.deadline` (subscriber over topic), **only** under `fault_reaction.mechanism: qos` (since v0.3.103); and `sub.max_outage`, **only** under `fault_reaction.mechanism: diagnostics \| application` |
+| `late` | the effective `qos.deadline` (only under `qos`, since v0.3.103), `sub.max_latency` |
 | `loss` | `sub.max_outage` (a run of lost or late samples is a silence; `drop.max_consecutive` × the topic's period before v0.3.48), **only** under `fault_reaction.mechanism: diagnostics \| application` (since v0.3.70) |
 | `reported` | the guard **is** a detector's output: its period + the publishing path's `max_latency` |
 

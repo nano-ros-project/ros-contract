@@ -601,9 +601,16 @@ pub enum DetectionCharge {
 ///   a release the response-time analysis already bounds.
 /// - `late` by `max_latency`: unchanged, decided at the take.
 ///
-/// The charge is the fastest detector whose facts are all known: that is
-/// sound, since the fault is detected by then whatever the others do. With
-/// detectors counting and none known, `Unverified` names what is missing.
+/// A detector counts only where it starts the reaction whose route is added
+/// to this charge (since v0.3.103, rlm #249): the deadline and the lease
+/// under `qos`, `max_outage` under `diagnostics` or `application`. A QoS
+/// event that fires before the node's own check starts nothing there, so
+/// charging it would start the route too early.
+///
+/// The charge is the fastest counting detector whose facts are all known:
+/// that is sound, since the reaction has started by then whatever the others
+/// do. With detectors counting and none known, `Unverified` names what is
+/// missing; it is never the time of a detector that does not count.
 /// [`detection_ms`] stays the detectors' bound, the instant the detection
 /// is judged at run time.
 pub fn detection_charge(
@@ -625,9 +632,13 @@ pub fn detection_charge(
     };
     let mut known: Vec<f64> = Vec::new();
     let mut counts = false;
+    // A QoS event starts the reaction only under `qos` (rlm #249): under
+    // `diagnostics` or `application` the node reacts on its own check, so an
+    // event that fires first starts nothing and is not the route's start.
+    let qos_starts = d.mechanism == crate::DetectMechanism::Qos;
     let qos: &[Option<f64>] = match kind {
-        F::Omission => &[d.deadline_ms, d.lease_ms],
-        F::Late => &[d.deadline_ms],
+        F::Omission if qos_starts => &[d.deadline_ms, d.lease_ms],
+        F::Late if qos_starts => &[d.deadline_ms],
         _ => &[],
     };
     for b in qos.iter().flatten() {
@@ -666,9 +677,11 @@ pub fn detection_charge(
 
 /// The fault detection time of one subscriber for one fault class, in ms:
 /// the fastest of its detectors that counts for the class (the FDTI table of
-/// contract-theory.md). `omission`: the deadline, the lease, and
-/// `max_outage` only under `diagnostics` or `application` (under `qos` only
-/// middleware events fire). `late`: the deadline and `max_latency`. `loss`:
+/// contract-theory.md), each counting only where it starts the reaction
+/// (since v0.3.103, rlm #249). `omission`: the deadline and the lease under
+/// `qos`, and `max_outage` only under `diagnostics` or `application` (under
+/// `qos` only middleware events fire; under the others the node reacts on
+/// its own check). `late`: the deadline under `qos`, and `max_latency`. `loss`:
 /// `max_outage`, gated on the mechanism like `omission`'s (since v0.3.70:
 /// under `qos` nothing in the node times the gap since its last on-time
 /// take, so a stated `max_outage` is a requirement, not a detector). `None` for any other class (`reported` is timed by the
@@ -681,9 +694,15 @@ pub fn detection_ms(kind: crate::FaultKind, d: &Detectors) -> Option<f64> {
         crate::DetectMechanism::Qos => None,
         _ => d.max_outage_ms,
     };
+    // QoS events count only under `qos`, as `max_outage` only outside it
+    // (rlm #249): a detector counts where it starts the reaction.
+    let (deadline, lease) = match d.mechanism {
+        crate::DetectMechanism::Qos => (d.deadline_ms, d.lease_ms),
+        _ => (None, None),
+    };
     let cands: [Option<f64>; 3] = match kind {
-        F::Omission => [d.deadline_ms, d.lease_ms, outage],
-        F::Late => [d.deadline_ms, d.max_latency_ms, None],
+        F::Omission => [deadline, lease, outage],
+        F::Late => [deadline, d.max_latency_ms, None],
         F::Loss => [outage, None, None],
         _ => [None, None, None],
     };
@@ -1190,6 +1209,14 @@ mod tests {
         };
         assert_eq!(detection_ms(F::Omission, &app), Some(10.0));
         assert_eq!(detection_ms(F::Loss, &app), Some(10.0));
+        // rlm #249: a lease or deadline faster than the node's own check
+        // starts nothing under `application`.
+        let app_slow = Detectors {
+            max_outage_ms: Some(200.0),
+            ..app
+        };
+        assert_eq!(detection_ms(F::Omission, &app_slow), Some(200.0));
+        assert_eq!(detection_ms(F::Late, &app_slow), Some(20.0));
         let diag = Detectors {
             mechanism: crate::DetectMechanism::Diagnostics,
             ..d
@@ -1241,7 +1268,8 @@ mod tests {
             "{missing:?}"
         );
         assert!(missing.contains(&"measured.clock.drift"), "{missing:?}");
-        // A known QoS deadline is charged when the outage's facts are not.
+        // rlm #249: under `application` a known QoS deadline starts nothing,
+        // so it is not charged when the outage's facts are unknown.
         let both = Detectors {
             deadline_ms: Some(30.0),
             ..app
@@ -1251,8 +1279,41 @@ mod tests {
             granularity_ms: Some(1.0),
             ..bare
         };
+        let DetectionCharge::Unverified(missing) =
+            detection_charge(F::Omission, &both, &clock_only)
+        else {
+            panic!("a detector that starts nothing is never charged");
+        };
+        assert!(
+            missing.contains(&"measured.monitor.credit_lag"),
+            "{missing:?}"
+        );
+        // play_launch's rt_av_demo (rlm #249): a 100 ms lease, max_outage
+        // 100 ms, credit lag 12 ms, a polled check: the watchdog's path is
+        // charged, never the lease's.
+        let demo = Detectors {
+            lease_ms: Some(100.0),
+            max_outage_ms: Some(100.0),
+            mechanism: crate::DetectMechanism::Application,
+            ..Detectors::default()
+        };
+        let demo_f = SilenceFacts {
+            credit_lag_ms: Some(12.0),
+            check_latency_ms: Some(0.0),
+            drift_ms_per_s: Some(0.0),
+            granularity_ms: Some(0.0),
+        };
         assert_eq!(
-            detection_charge(F::Omission, &both, &clock_only),
+            detection_charge(F::Omission, &demo, &demo_f),
+            DetectionCharge::Ms(112.0)
+        );
+        // Under `qos` the QoS deadline is charged, as before.
+        let qos = Detectors {
+            mechanism: crate::DetectMechanism::Qos,
+            ..both
+        };
+        assert_eq!(
+            detection_charge(F::Omission, &qos, &clock_only),
             DetectionCharge::Ms(31.0)
         );
         assert_eq!(

@@ -8,6 +8,21 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
 
 ## v0.3.103 (unreleased)
 
+- **A detector counts only where it starts the reaction** (#249, register
+  K60). `consequence::detection_ms` and `detection_charge` count the QoS
+  deadline and lease only under `fault_reaction.mechanism: qos`, as
+  `max_outage` already counted only outside it. Under `diagnostics` or
+  `application` the node reacts on its own check, so a lease that lapsed
+  first started nothing, and the FDTI plus the reaction route was charged
+  from too early: unsound, not just loose (play_launch's `rt_av_demo`, 338 ms
+  charged where the watchdog's path is about 350 ms, now 112 ms of detection
+  and the route after it). With the counting detector's facts unknown the
+  charge is unverified, never a non-counting detector's time.
+- **One time base per case** (play_launch #680). The rta-check format now
+  says a case's times are in reference time, or in one host's clock that the
+  producer names, with every quantity, costs included, in it; `max_gap` is
+  in the case's time base. Converting at the edges is the producer's.
+
 - **Across a mode change** (P1b, #35). `Check/ModeChange.lean`: a run
   across a mode change is a run of the union core, so format 5's check of
   the union's facts bounds every job across the transient for any offset,

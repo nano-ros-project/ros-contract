@@ -397,7 +397,7 @@ watchdog or a controller that samples the newest value on its own tick.
   the system check never reads it. Its consumer is the reader, a task of the
   system that states `"timer": {"max_gap": Tmax}`, proved releases and a
   positive period. `max_gap` bounds consecutive nominal releases, and the
-  first from the start, in reference time, a drifting clock included.
+  first from the start, in the case's time base, a drifting clock included.
   `endpoint` names the reader's cache. Two cache streams into one reader
   endpoint is a decode error: a cache has one writer.
 - A route lists `hops`, each `{"stream": i}` (a releasing stream) or
@@ -1317,6 +1317,19 @@ as a task must not also be charged anywhere else in the case: in another
 task's `cost`, in a `blocking`, or as a second task for the same source. The
 checker cannot see where a measured number came from, so this is the
 producer's obligation, as for every stated number.
+
+**One time base per case** (play_launch #680). The checks read times as
+plain numbers, so a case may be stated in reference time or in one host's
+clock, provided every quantity of the case (periods, jitters, costs,
+sections, latencies, gaps, claims) is in that one clock. On Linux, thread CPU
+time and most trace timestamps come from a raw, unslewed clock while
+`CLOCK_MONOTONIC`, which timers fire on, is slewed, so a cost measured on the
+one and a period on the other are in two clocks: either measure in the
+case's clock or widen by the rate bound between the two. The producer names
+the time base (`producer`, or its own certificate text) and converts at the
+edges itself, drift plus granularity each way. That arithmetic is outside
+these checks. An input or link from another host's clock is not in the
+case's time base, so stating it there is a premise the producer echoes.
 
 `format` is required on every case. An executable refuses a case whose
 format it does not know, with an `error` line, so a later extension (for
