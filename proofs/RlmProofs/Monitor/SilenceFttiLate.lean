@@ -24,8 +24,12 @@ ruling B):
   gap excludes), each fault gets either `Keys.Ftti`'s reaction in its
   window, or the safe state **settled and held** at some instant between
   `t_f` and `t_f + ftti` (`SettledAt`). In the second case the key is not
-  discharged: what is shown is that the safe state holds instead.
-  `settled_persists` is the lemma behind it.
+  discharged. `settled_persists` is the lemma behind it.
+
+What `SettledAt` proves in Lean is narrower than its name: a reaction
+started after the gap began has settled by `t`. "Held" is the realizer's
+claim, carried by `Persists`. The trace has no recovery events, so no
+run can refute `held`, and `Persists` holds for `held := True`.
 
 Whether `Keys.Ftti` should itself become a statement about the state
 ("settled and held by `t₀ + ftti`") needs recovery events in the trace, and
@@ -42,7 +46,12 @@ local macro "dur_omega" : tactic =>
 
 /-- **The safe state of `H` is settled and held at `t`**: a reaction at some
 `t_r` has settled by `t` (`t_r + settle ≤ t`), and the fallback it started is
-still in force at `t`, as the realizer's `held t_r t` states. -/
+still in force at `t`, as the realizer's `held t_r t` states.
+
+Its Lean content is the first half only: a reaction, started after the gap
+began, settled by `t`. `held` is arbitrary, and the trace has no recovery
+events, so whether the fallback is really still in force is the realizer's
+claim, carried by the `Persists` premise. -/
 def SettledAt (σ : Trace) (H : HazardName) (settle : Nat) (held : Nat → Nat → Prop)
     (t : Nat) : Prop :=
   ∃ t_r, σ.Has (.react H) t_r ∧ t_r + settle ≤ t ∧ held t_r t
@@ -54,8 +63,9 @@ theorem settled_persists {σ : Trace} {H : HazardName} {settle : Nat}
     (hs : t_r + settle ≤ t_f) (hh : held t_r t_f) : SettledAt σ H settle held t_f :=
   ⟨t_r, hr, hs, hh⟩
 
-/-- **The fallback persists** (a stated realizer premise, echoed under
-`assumed`): a fallback started by a reaction at `f` is still in force at any
+/-- **The fallback persists** (a stated realizer premise, listed in the
+realizer's certificate; rta-check has no FTTI format, so nothing echoes
+it): a fallback started by a reaction at `f` is still in force at any
 later `t` up to which instance `i` has taken nothing on time since `f`. It is
 left only through an explicit recovery, which an on-time take starts, and
 the gap excludes one. -/
