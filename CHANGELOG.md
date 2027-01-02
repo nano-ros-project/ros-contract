@@ -14,7 +14,7 @@ workspace's Cargo version moves only when a crate's API breaks. Tags before
   counted, stamped within a poll lag `Lp` and bounded by its clock. It is
   complete with the bound raised to `Dref + κ + Lp + P`
   (`Monitor.outage_reported_modes`), where `Dref` also covers one granule
-  per accruing stretch, and sound up to clock error
+  per accruing stretch of the gap (counted per gap, not over the run), and sound up to clock error
   (`Monitor.report_has_gap_modes`). A run shows a watchdog that restarts at
   each entry missing 40 + 70 against a bound of 100
   (`Monitor.Example.restart_misses`). nano-ros's watchdog did so until

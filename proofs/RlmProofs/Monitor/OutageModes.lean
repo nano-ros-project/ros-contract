@@ -32,7 +32,11 @@ key counts 110 ms while the restarting count never reaches 100.
   the allowance. With `n` accruing stretches in a window, each reading
   truncated to the clock's granularity, it must satisfy
   `den·(B + A + n·g) ≤ (den − ρ)·Dref`: granularity is lost once per
-  stretch, not once per gap;
+  stretch, not once per gap, because the watchdog reads each stretch's ends
+  separately and each reading is floored. `n` is counted per gap, not over
+  the run. On a monotonic clock read in nanoseconds `g` is 1 ns, so the term
+  is negligible there; it matters for a watchdog that judges in coarser
+  units;
 * `κ` is the credit lag;
 * `Lp` is the poll lag;
 * `P` is the wake latency.
@@ -166,6 +170,36 @@ theorem stretches_le_length (ex : ModeName → Bool) :
     have := ih M (max x t) y
     split <;> dur_omega
 
+/-- A window inside another has no more accruing stretches. -/
+theorem stretches_mono (ex : ModeName → Bool) :
+    ∀ (changes : List (Time × ModeName)) (cur : ModeName) (x x' y y' : Nat), x ≤ x' → y' ≤ y →
+      stretches ex cur changes x' y' ≤ stretches ex cur changes x y := by
+  intro changes
+  induction changes with
+  | nil =>
+    intro cur x x' y y' hx hy
+    simp only [stretches]
+    cases ex cur
+    · simp
+    · by_cases h : x' < y'
+      · have : x < y := by dur_omega
+        simp [h, this]
+      · simp [h]
+  | cons c rest ih =>
+    intro cur x x' y y' hx hy
+    obtain ⟨t, M⟩ := c
+    simp only [stretches]
+    have hr := ih M (max x t) (max x' t) y y' (by dur_omega) hy
+    cases ex cur
+    · simpa using hr
+    · by_cases h : x' < min y' t
+      · have : x < min y t := by dur_omega
+        simp only [h, this, decide_true, Bool.and_self, ↓reduceIte]
+        dur_omega
+      · simp only [h, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+          Nat.zero_add]
+        split <;> dur_omega
+
 /-- One stretch: the clock's slow bound, or nothing for an empty one. -/
 theorem stretch_slow {k : Clock} {ρ den g : Nat} (hk : k.Drift ρ den g) (a b : Nat) :
     (den - ρ) * (b - a) ≤ den * (k.read b - k.read a + (if decide (a < b) then g else 0)) := by
@@ -279,6 +313,25 @@ where
       rw [h1]
       split <;> dur_omega
 
+/-- What the clock shows in accruing modes grows with the window's end. -/
+theorem clockAccrued_mono_right (k : Clock) (ex : ModeName → Bool) :
+    ∀ (changes : List (Time × ModeName)) (cur : ModeName) (x y y' : Nat), y ≤ y' →
+      clockAccrued k ex cur changes x y ≤ clockAccrued k ex cur changes x y' := by
+  intro changes
+  induction changes with
+  | nil =>
+    intro cur x y y' h
+    simp only [clockAccrued]
+    have := k.mono h
+    split <;> dur_omega
+  | cons c rest ih =>
+    intro cur x y y' h
+    obtain ⟨t, M⟩ := c
+    simp only [clockAccrued]
+    have hr := ih M (max x t) y y' h
+    have hm : k.read (min y t) ≤ k.read (min y' t) := k.mono (by dur_omega)
+    split <;> dur_omega
+
 /-! ## The watchdog -/
 
 /-- One instance's watchdog across modes: when it checks and credits, when
@@ -340,10 +393,10 @@ theorem accrued_reported {σ : Trace} {tl : ModeTimeline} {ex : ModeName → Boo
     {m : ModeWatchdog} {k : Clock} {ρ den g n P κ Lp Dref : Nat} (hden : 0 < den)
     (hk : k.Drift ρ den g) (hw : Wakes m.base P) (hc : Credits σ N E i L m.base κ)
     (ho : Opens σ N E i L m.base) (hst : Stamped m k tl ex Lp)
-    (hn : ∀ x y, stretches ex tl.initial tl.changes x y ≤ n)
     (hD : den * (m.B + m.A + n * g) ≤ (den - ρ) * Dref) {s T : Nat}
     (hs : s = m.start ∨ OnTimeTakeAt σ N E i L s) (hsT : s ≤ T)
     (hT : tl.accrued ex s T = Dref + κ)
+    (hn : stretches ex tl.initial tl.changes s T ≤ n)
     (quiet : ∀ x, s < x → x ≤ T + Lp + P → ¬ OnTimeTakeAt σ N E i L x) :
     ∃ w, m.Reports w ∧ T + Lp ≤ w ∧ w ≤ T + Lp + P := by
   obtain ⟨w, hwk, hw₁, hw₂⟩ := hw (T + Lp)
@@ -357,28 +410,32 @@ theorem accrued_reported {σ : Trace} {tl : ModeTimeline} {ex : ModeName → Boo
   -- from any `z` in `[s, s + κ]`, the clock shows the window and allowance by `w`
   have shows : ∀ z, s ≤ z → z ≤ s + κ → m.B + m.A ≤ m.meas z w := by
     intro z hsz hzk
-    have hzW : z ≤ w - Lp := by dur_omega
-    have hacc : Dref ≤ tl.accrued ex z (w - Lp) := by
-      have hsplit := accruedFrom_split (ex := ex) tl.changes tl.initial s z (w - Lp) hsz hzW
+    have hzT : z ≤ T := by dur_omega
+    -- `[z, T)` accrues at least `Dref`: `[s, z)` accrues at most `κ`
+    have hacc : Dref ≤ tl.accrued ex z T := by
+      have hsplit := accruedFrom_split (ex := ex) tl.changes tl.initial s z T hsz hzT
       have hsz' := RlmProofs.Compose.Silence.accrued_le (ex := ex) (cur := tl.initial)
         (changes := tl.changes) s z
-      have hmono := accruedFrom_mono_right (ex := ex) (cur := tl.initial)
-        (changes := tl.changes) (x := s) (show T ≤ w - Lp by dur_omega)
       unfold ModeTimeline.accrued at hT ⊢
       dur_omega
-    have h₁ := clockAccrued_slow hk ex tl.changes tl.initial z (w - Lp)
-    have h₂ := hn z (w - Lp)
-    have h₃ : (den - ρ) * Dref ≤ (den - ρ) * tl.accrued ex z (w - Lp) :=
+    have h₁ := clockAccrued_slow hk ex tl.changes tl.initial z T
+    -- `[z, T)` lies inside the gap's `[s, T)`, so it has no more stretches
+    have h₂ : stretches ex tl.initial tl.changes z T ≤ n :=
+      Nat.le_trans (stretches_mono ex tl.changes tl.initial s z T T hsz (Nat.le_refl _)) hn
+    have h₃ : (den - ρ) * Dref ≤ (den - ρ) * tl.accrued ex z T :=
       Nat.mul_le_mul_left _ hacc
     have h₄ : den * (m.B + m.A + n * g) ≤
-        den * (clockAccrued k ex tl.initial tl.changes z (w - Lp) + n * g) := by
+        den * (clockAccrued k ex tl.initial tl.changes z T + n * g) := by
       unfold ModeTimeline.accrued at h₃
-      have h₅ : den * (clockAccrued k ex tl.initial tl.changes z (w - Lp) +
-          stretches ex tl.initial tl.changes z (w - Lp) * g) ≤
-          den * (clockAccrued k ex tl.initial tl.changes z (w - Lp) + n * g) :=
+      have h₅ : den * (clockAccrued k ex tl.initial tl.changes z T +
+          stretches ex tl.initial tl.changes z T * g) ≤
+          den * (clockAccrued k ex tl.initial tl.changes z T + n * g) :=
         Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_right _ h₂) _)
       exact Nat.le_trans hD (Nat.le_trans h₃ (Nat.le_trans h₁ h₅))
-    have := Nat.le_of_mul_le_mul_left h₄ hden
+    have hB := Nat.le_of_mul_le_mul_left h₄ hden
+    -- the watchdog looks at `w ≥ T + Lp`, so it has counted `[z, T)` at least
+    have hmono := clockAccrued_mono_right k ex tl.changes tl.initial z T (w - Lp)
+      (by dur_omega)
     have := hst z w (by dur_omega)
     dur_omega
   refine ⟨w, ⟨hwk, by dur_omega, ?_⟩, hw₁, hw₂⟩
@@ -413,8 +470,10 @@ theorem accrued_reported {σ : Trace} {tl : ModeTimeline} {ex : ModeName → Boo
 
 /-- **C1 for `max_outage` across modes, complete up to the detection
 delay.** Every created instance watched (`Watched` for the mode-free
-premises), stamped within `Lp` and with at most `n` accruing stretches in
-any window; every instance with an on-time take created. Then a run that
+premises) and stamped within `Lp`; every gap of the judged prefix (from a
+creation or an on-time take, with no on-time take inside) holding at most
+`n` accruing stretches, a count per gap, not over the run; every instance
+with an on-time take created. Then a run that
 violates `max_outage` with its bound raised to `Dref + κ + Lp + P` has a
 report from the violating instance's watchdog before the end of the judged
 prefix. Accrual is summed across interludes, as the key counts it. -/
@@ -425,7 +484,8 @@ theorem outage_reported_modes {σ : Trace} {tl : ModeTimeline} {ex : ModeName �
     (hm : ∀ i, (∃ c, σ.Has (.create N E i) c) →
       Watched σ N E i L (mon i).base κ P ∧ Stamped (mon i) k tl ex Lp)
     (hcreated : ∀ i x, OnTimeTakeAt σ N E i L x → ∃ c, σ.Has (.create N E i) c)
-    (hn : ∀ x y, stretches ex tl.initial tl.changes x y ≤ n)
+    (hn : ∀ i s y, (s = (mon i).start ∨ OnTimeTakeAt σ N E i L s) → y ≤ h →
+      NoOnTimeTakeBetween σ N E i L s y → stretches ex tl.initial tl.changes s y ≤ n)
     (hD : ∀ i, den * ((mon i).B + (mon i).A + n * g) ≤ (den - ρ) * Dref)
     {A : Nat}
     (hv : ¬ MaxOutage σ tl ex N E L (Dref + κ + Lp + P) (some A) h) :
@@ -458,8 +518,10 @@ theorem outage_reported_modes {σ : Trace} {tl : ModeTimeline} {ex : ModeName �
         (changes := tl.changes) T y
       unfold ModeTimeline.accrued at hlong
       dur_omega
-    obtain ⟨w, hr, _, hw₂⟩ := accrued_reported hden hk W.wakes W.credits W.opens hst hn (hD i)
-      hs hTs hT (fun x hx hx' => hnb x hx (by dur_omega))
+    obtain ⟨w, hr, _, hw₂⟩ := accrued_reported hden hk W.wakes W.credits W.opens hst (hD i)
+      hs hTs hT
+      (Nat.le_trans (stretches_mono ex tl.changes tl.initial s s y T (Nat.le_refl _) hTy)
+        (hn i s y hs hyh hnb)) (fun x hx hx' => hnb x hx (by dur_omega))
     exact ⟨w, hr, by dur_omega⟩
   unfold MaxOutage at hv
   rcases (Classical.not_and_iff_not_or_not.mp hv) with hv | hv
